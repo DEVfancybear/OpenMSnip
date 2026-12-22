@@ -22,7 +22,6 @@ public sealed class OcrView : Component
     OcrView(Bitmap image, OcrOutput? known)
     {
         _picture = new LiveTextView(image);
-        _picture.CodeClicked += code => { ImageActions.CopyText(code, L.T("Copied the content of the code")); };
         if (known is not null) SetOutput(known);
         else Ui.Run("ocr", async () =>
         {

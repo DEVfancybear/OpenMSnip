@@ -27,6 +27,7 @@ RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();
 DisplayTests.Run();
+PinTests.Run();
 await UiTests.RunAsync();
 Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
 return T.Failed == 0 ? 0 : 1;

@@ -111,5 +111,7 @@ public static unsafe partial class Win32
         return new string(buffer, 0, GetClassNameW(hwnd, buffer, 256));
     }
 
-    public static POINT CursorPosition { get { GetCursorPos(out var p); return p; } }
+    /// <summary>Tests put the pointer here instead of reading the real one.</summary>
+    internal static POINT? SimulatedCursor;
+    public static POINT CursorPosition { get { if (SimulatedCursor is { } simulated) return simulated; GetCursorPos(out var p); return p; } }
 }

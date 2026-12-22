@@ -62,6 +62,8 @@ public sealed class AppConfig
     public float CornerRadiusRatio { get; set; }
     public ShelfTrigger ShelfTrigger { get; set; } = ShelfTrigger.TopEdgeHover;
     public bool AutoAddToShelf { get; set; } = true;
+    /// <summary>Strength of the light around pins in percent. 0 leaves only the picture.</summary>
+    public int PinGlow { get; set; } = 45;
     public QuickAccessMode QuickAccess { get; set; } = QuickAccessMode.SaveAndCapture;
     public double ToastSeconds { get; set; } = 2;
     public int HistoryLimit { get; set; } = 15;
@@ -119,6 +121,7 @@ public sealed class AppConfig
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { Log.Warn("config", $"Ignoring setting {property.Name}", e); }
         }
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
+        config.PinGlow = Math.Clamp(config.PinGlow, 0, 100);
         config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
         return config;
