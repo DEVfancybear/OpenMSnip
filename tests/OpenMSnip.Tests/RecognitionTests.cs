@@ -1,4 +1,5 @@
 using AwAUI;
+using AwAUI.Graphics;
 using OpenMSnip.Core;
 using static OpenMSnip.Tests.T;
 
@@ -23,7 +24,47 @@ static class RecognitionTests
 
     static OcrPage Page(params OcrLine[] lines) => new([.. lines], 600, 400);
 
-    public static void Run() => LiveTextTests();
+    public static void Run() { LiveTextTests(); TableTests(); }
+
+    static void TableTests()
+    {
+        static string Table(params OcrLine[] lines) => OcrTable.Find(Page(lines)) is { } t ? string.Join('/', t.Rows.Select(r => string.Join('|', r))) : "none";
+        // Three columns like in a price list: names on the left, numbers that end at the same place.
+        static IEnumerable<OcrLine> Row(float y, string name, string count, string price)
+        {
+            yield return Line(name, 10, y);
+            if (count.Length > 0) yield return Line(count, 200 - count.Length * 10, y);
+            yield return Line(price, 330 - price.Length * 10, y);
+        }
+        Test("table: found between other text, also with numbers that stand on the right", () =>
+        {
+            OcrLine[] list = [.. Row(80, "Name", "Count", "Price"), .. Row(110, "Apple", "5", "1.20"), .. Row(140, "Pear tree", "12000", "13.75"), .. Row(170, "Fig", "77", "9.99")];
+            const string expected = "Name|Count|Price/Apple|5|1.20/Pear tree|12000|13.75/Fig|77|9.99";
+            Equal(expected, Table(list)); Equal(expected, Table([Line("A title above the table", 10, 0), Line("and one more line of text", 10, 30), .. list, Line("Some words that follow the table", 10, 220)]));
+            Equal(expected, Table([Line("Far above", 10, -400), Line("other", 300, -400), .. list]), "a row far away does not belong to it");
+        });
+        Test("table: one line for a whole row, wide titles and rows with one cell", () =>
+        {
+            Equal("ab cd|ef|gh/i|jk l|m", Table(Line("ab cd      ef      gh", 0, 0), Line("i          jk l    m", 0, 30)));
+            // The title over two columns does not join them.
+            Equal("Fruit|Both numbers|/Apple|5|1.20/Pear|7|2.40/Fig|8|3.10", Table([Line("Fruit", 10, 0), Line("Both numbers", 180, 0), .. Row(30, "Apple", "5", "1.20"), .. Row(60, "Pear", "7", "2.40"), .. Row(90, "Fig", "8", "3.10")]));
+            Equal("Apple|5|1.20/Fruit||/Pear|7|2.40", Table([.. Row(0, "Apple", "5", "1.20"), Line("Fruit", 10, 30), .. Row(60, "Pear", "7", "2.40")]));
+        });
+        Test("table: ordinary text is no table", () =>
+        {
+            Equal("none", Table(Line("just some words", 0, 0), Line("and more words here", 0, 30), Line("end", 0, 60))); Equal("none", Table(Line("one      row", 0, 0))); Equal("none", Table());
+            // Two columns of a newspaper.
+            Equal("none", Table([.. Enumerable.Range(0, 8).SelectMany(i => (OcrLine[])[Line("words of the left column " + i, 0, i * 24), Line("words of the right column", 310, i * 24)])]));
+            Equal("none", Table(Line("a     b", 0, 0), Line("c", 0, 200), Line("d     e", 0, 400)), "rows that are far apart");
+        });
+        Test("table: empty cells are named, so that single characters can be read again", () =>
+        {
+            var table = OcrTable.Find(Page([.. Row(0, "Apple", "15", "1.20"), .. Row(30, "Pear", "", "2.40"), .. Row(60, "Fig", "18", "3.10")]))!;
+            var cell = table.Empty.Single(); True(cell.X < 180 && cell.X > 60 && cell.Right > 200 && cell.Right < 290 && cell.Y < 30 && cell.Bottom > 46, cell.ToString());
+            using var image = Pixels.Render(new PixelSize(100, 40), 1, dc => TextRendering.Layout("7", 16, Color.Black).Paint(dc, new Point(60, 8)), Color.White);
+            True(OcrTable.HasInk(image, new PixelRect(50, 0, 50, 40))); True(!OcrTable.HasInk(image, new PixelRect(0, 0, 50, 40)));
+        });
+    }
 
     static void LiveTextTests()
     {

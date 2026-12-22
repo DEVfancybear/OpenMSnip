@@ -172,6 +172,9 @@ public sealed class LiveText
         }
     }
 
+    /// <summary>The address in a code that holds nothing else, or null.</summary>
+    public static string? WebAddress(string text) => Address(text.Trim()) is (LiveLinkKind.Web, var target) ? target : null;
+
     /// <summary>Reads a web or mail address. Anything else must not look like something to open.</summary>
     static (LiveLinkKind Kind, string Target)? Address(string text)
     {

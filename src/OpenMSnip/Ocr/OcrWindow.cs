@@ -1,9 +1,10 @@
 using AwAUI;
-using AwAUI.Controls;
 using AwAUI.Graphics;
+using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
+using OpenMSnip.Native;
 using OpenMSnip.Services;
 
 namespace OpenMSnip.Ocr;
@@ -13,87 +14,147 @@ public sealed class OcrView : Component
 {
     enum Layout { Paragraphs, Lines, Table }
 
+    closed record State;
+    sealed record Reading(string Engine) : State;
+    sealed record Ready(OcrOutput Output, List<string[]>? Table) : State;
+    sealed record Failed(string Reason) : State;
+
+    readonly Bitmap _image;
     readonly LiveTextView _picture;
-    OcrOutput? _output;
+    readonly Ref<Element> _root = new(), _box = new();
+    State _state = new Reading("");
+    OcrEngineKind _engine;
     Layout _layout = App.Config.OcrMergeParagraphs ? Layout.Paragraphs : Layout.Lines;
     string _text = "";
-    string? _error;
+    CancellationTokenSource? _work;
 
-    OcrView(Bitmap image, OcrOutput? known)
+    OcrView(Bitmap image, Task<OcrOutput>? known)
     {
-        _picture = new LiveTextView(image);
-        if (known is not null) SetOutput(known);
-        else Ui.Run("ocr", async () =>
+        (_image, _picture) = (image, new LiveTextView(image));
+        Read(App.Config.OcrEngine.Kind, known);
+    }
+
+    /// <summary>Shows a picture and reads it, or waits for the reading that is under way.</summary>
+    public static Window Show(Bitmap image, Task<OcrOutput>? known = null)
+    {
+        var size = new Size(Math.Clamp(image.Width, 380, 720) + 480, Math.Clamp(image.Height + 40, 460, 760));
+        return ToolWindow.Show(L.T("Recognized text"), new OcrView(image, known), size, min: new Size(660, 360));
+    }
+
+    protected override void OnMount() => Ui.FocusWhenReady(_root);
+    protected override void OnUnmount() => _work?.Cancel();
+
+    void Read(OcrEngineKind engine, Task<OcrOutput>? known = null) => Ui.Run("ocr", async () =>
+    {
+        _work?.Cancel();
+        var work = _work = new CancellationTokenSource();
+        (_engine, _state) = (engine, new Reading(OcrService.EngineName(engine)));
+        Invalidate();
+        State state;
+        try
         {
-            try { SetOutput(await OcrService.RecognizeAsync(image)); }
-            catch (Exception e) { Log.Warn("ocr", "Recognition failed", e); _error = e.Message; }
-            Invalidate();
-        });
-    }
-
-    public static Window Show(Bitmap image, OcrOutput? known = null)
-    {
-        var size = new Size(Math.Clamp(image.Width, 380, 720) + 460, Math.Clamp(image.Height + 40, 420, 760));
-        return ToolWindow.Show(L.T("Recognized text"), new OcrView(image, known), size, min: new Size(620, 320));
-    }
-
-    void SetOutput(OcrOutput output)
-    {
-        _output = output;
-        _picture.SetResult(output);
-        if (OcrText.Table(output.Page) is not null && output.Page.Lines.Count >= 6) _layout = Layout.Table;
+            var output = await (known ?? OcrService.ReadAsync(_image, engine, work.Token));
+            state = new Ready(output, OcrText.Table(output.Page));
+        }
+        catch (InvalidOperationException e) { state = new Failed(e.Message); }
+        if (work.IsCancellationRequested) return;
+        _state = state;
+        if (state is Ready ready)
+        {
+            _picture.SetResult(ready.Output);
+            if (ready is { Table: not null, Output: { ServiceText: null, Page.Lines.Count: >= 6 } }) _layout = Layout.Table; else if (_layout == Layout.Table && ready.Table is null) _layout = Layout.Paragraphs;
+        }
         Format();
-    }
+    });
 
     void Format()
     {
-        if (_output is not { } o) return;
-        _text = _layout switch
-        {
-            Layout.Table when OcrText.Table(o.Page) is { } table => OcrText.ToTsv(table), Layout.Paragraphs => OcrText.MergeParagraphs(o.Page), _ => OcrText.PreserveLines(o.Page),
-        };
-        if (_text.Length == 0 && o.Codes.Count > 0) _text = string.Join("\n", o.Codes.Select(c => c.Text));
+        _text = _state is not Ready ready ? "" : _layout == Layout.Table && ready.Table is { } table ? OcrText.ToTsv(table) : ready.Output.Text(_layout == Layout.Paragraphs);
+        if (_text.Length == 0 && _state is Ready { Output.Codes: { Count: > 0 } codes }) _text = string.Join("\n", codes.Select(c => c.Text));
         Invalidate();
     }
 
     void Choose(Layout layout) { _layout = layout; if (layout != Layout.Table) { App.Config.OcrMergeParagraphs = layout == Layout.Paragraphs; App.SaveConfig(); } Format(); }
 
-    protected override string GlobalStyleSheet => """
-        .ocr { width: 100%; height: 100%; display: flex; flex-direction: row; gap: 12px; padding: 12px; }
+    /// <summary>The marked words of the picture, else the marked part of the text box, else everything.</summary>
+    string Chosen => _picture.HasSelection ? _picture.SelectedText : (_box.Current as InputElement)?.SelectedText is { Length: > 0 } part ? part : _text;
+
+    void Copy() { if (Chosen is { Length: > 0 } text) ImageActions.CopyText(text, L.T("Copied {0} characters", OcrText.Characters(text))); }
+
+    void KeyFirst(KeyEvent e)
+    {
+        if (TextWindow.SizeKey(e, Invalidate) || !TextWindow.IsEnter(e)) return;
+        e.PreventDefault();
+        e.StopPropagation();
+        Copy();
+    }
+
+    /// <summary>Esc removes the marking first and closes the window after that.</summary>
+    void KeyLast(KeyEvent e)
+    {
+        if (e.PhysicalKey != PhysicalKey.Escape || e.DefaultPrevented) return;
+        e.PreventDefault();
+        if (_picture.HasSelection) _picture.ClearSelection();
+        else if (_box.Current is InputElement { SelectedText.Length: > 0 } box) box.SetSelectionRange(box.SelectionEnd, box.SelectionEnd);
+        else HostWindow?.Close();
+    }
+
+    protected override string GlobalStyleSheet => TextWindow.Css + """
+        .ocr { width: 100%; height: 100%; display: flex; flex-direction: row; gap: 12px; padding: 12px; outline: none; }
         .ocr-picture { position: relative; flex: 1; min-width: 0; min-height: 0; background-color: var(--aw-surface); border: 1px solid var(--aw-border); border-radius: 8px; padding: 8px; }
-        .ocr-side { width: 420px; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-        .ocr-code { border: 1px solid var(--aw-border); border-radius: 8px; padding: 8px 10px; }
-        .bar { display: flex; flex-direction: row; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .ocr-side { width: 440px; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+        .ocr-code { border: 1px solid var(--aw-border); border-radius: 8px; padding: 6px 10px; flex-shrink: 0; }
+        .ocr-code-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         """;
 
     protected override Node Build()
     {
-        bool ready = _output is not null;
+        var ready = _state as Ready;
         var side = new NodeList
         {
+            Ui.Box("bar", [TextWindow.Engines(Enum.GetValues<OcrEngineKind>(), TextRecognizer.Name, _engine, k => Read(k)), Ui.IconButton("retry", L.T("Read again"), _ => Read(_engine), enabled: _state is not Reading), .. TextWindow.Tools(Invalidate)]),
             Ui.Box("bar",
-                Ui.IconButton("text", L.T("Join lines into paragraphs"), _ => Choose(Layout.Paragraphs), _layout == Layout.Paragraphs, ready, label: L.T("Paragraphs")),
-                Ui.IconButton("grip", L.T("Keep every line"), _ => Choose(Layout.Lines), _layout == Layout.Lines, ready, label: L.T("Lines")),
-                ready && OcrText.Table(_output!.Page) is not null ? Ui.IconButton("mosaic", L.T("Table for spreadsheets"), _ => Choose(Layout.Table), _layout == Layout.Table, label: L.T("Table")) : null,
-                _layout == Layout.Table && ready ? Ui.IconButton("copy", L.T("Copy as Markdown"), _ => ImageActions.CopyText(OcrText.ToMarkdown(OcrText.Table(_output!.Page)!)), label: "Markdown") : null),
+                Ui.IconButton("text", L.T("Join lines into paragraphs"), _ => Choose(Layout.Paragraphs), _layout == Layout.Paragraphs, ready is not null, label: L.T("Paragraphs")),
+                Ui.IconButton("grip", L.T("Keep every line"), _ => Choose(Layout.Lines), _layout == Layout.Lines, ready is not null, label: L.T("Lines")),
+                ready?.Table is not null ? Ui.IconButton("mosaic", L.T("Table for spreadsheets"), _ => Choose(Layout.Table), _layout == Layout.Table, label: L.T("Table")) : null,
+                ready?.Table is { } table && _layout == Layout.Table ? Ui.IconButton("copy", L.T("Copy as Markdown"), _ => ImageActions.CopyText(OcrText.ToMarkdown(table)), label: "Markdown") : null),
         };
-        foreach (var code in _output?.Codes ?? [])
-            side.Add(new Div { Class = "ocr-code row", Children = [Icons.Get("qr"), new Text(code.Text) { Class = "grow", Style = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap" },
+        if (ready?.Output.Notice is { } notice) side.Add(new Text(notice) { Class = "tw-note" });
+        foreach (var (i, code) in (ready?.Output.Codes ?? []).Index())
+            side.Add(new Div { Key = "code" + i, Class = "ocr-code row", Children = [Icons.Get("qr"), new Text(OcrText.SingleLine(code.Text)) { Class = "ocr-code-text" },
                 Ui.IconButton("copy", L.T("Copy"), _ => ImageActions.CopyText(code.Text)),
-                .. code.Text.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? [Ui.IconButton("external", L.T("Open link"), _ => ImageActions.OpenLink(code.Text))] : Array.Empty<Node>()] });
-        side.Add(_error is not null ? new Text(_error) { Class = "muted" }
-            : !ready ? new Text(L.T("Recognizing…")) { Class = "muted" }
-            : Ui.TextArea(_text, t => _text = t, "flex:1", L.T("No text was found")));
+                .. LiveText.WebAddress(code.Text) is { } address ? [Ui.IconButton("external", L.T("Open link"), _ => ImageActions.OpenLink(address))] : Array.Empty<Node>()] });
+        side.Add(_state switch
+        {
+            Reading reading => new Text(L.T("Recognizing with {0}…", reading.Engine)) { Class = "muted" },
+            Failed failed => new Text(failed.Reason) { Class = "tw-error" },
+            Ready => Box(),
+        });
         bool any = _text.Length > 0;
         side.Add(Ui.Box("bar",
-            Ui.IconButton("copy", L.T("Copy all"), _ => ImageActions.CopyText(_text), enabled: any, css: "primary", label: L.T("Copy all")),
-            Ui.IconButton("translate", L.T("Translate"), _ => Translation.TranslateView.Show(_text), enabled: any),
-            Ui.IconButton("search", L.T("Search the web"), _ => WebSearch.Open(_text), enabled: any),
-            Ui.IconButton("speaker", L.T("Read aloud"), _ => Speech.Toggle(_text), enabled: any),
-            Ui.IconButton("pin", L.T("Pin to desktop"), _ => App.Controller.Pins.PinText(_text), enabled: any),
-            new Text(ready ? L.T("{0} characters", _text.Count(c => !char.IsWhiteSpace(c))) : "") { Class = "muted" }));
-        return new Div { Class = "ocr", Children = [new Div { Class = "ocr-picture", Children = [_picture] }, new Div { Class = "ocr-side", Children = side }] };
+            Ui.IconButton("copy", L.T("Copy the marked text, or everything") + "  (Ctrl+Enter)", _ => Copy(), enabled: any, css: "primary", label: L.T("Copy")),
+            Ui.IconButton("translate", L.T("Translate"), _ => Translation.TranslateView.Show(Chosen), enabled: any),
+            Ui.IconButton("search", L.T("Search the web"), _ => WebSearch.Open(Chosen), enabled: any),
+            Ui.IconButton("speaker", L.T("Read aloud"), _ => Speech.Toggle(Chosen), enabled: any),
+            Ui.IconButton("pin", L.T("Pin the text to the desktop"), _ => App.Controller.Pins.PinText(Chosen), enabled: any, label: L.T("Text")),
+            Ui.IconButton("pin", L.T("Pin the picture to the desktop"), _ => App.Controller.Pins.Pin(_image, Displays.UnderCursor().Scale), label: L.T("Picture")),
+            Ui.IconButton("formula", L.T("Read the picture as a formula"), _ => LatexView.Show(_image), label: "LaTeX")));
+        side.Add(new Text(ready is null ? "" : Status(ready.Output)) { Class = "muted" });
+        return new Div
+        {
+            Ref = _root, TabIndex = 0, Class = "ocr", OnKeyDownCapture = KeyFirst, OnKeyDown = KeyLast,
+            Children = [new Div { Class = "ocr-picture", Children = [_picture] }, new Div { Class = "ocr-side", Children = side }],
+        };
     }
+
+    Node Box()
+    {
+        var box = Ui.TextArea(_text, t => { _text = t; Invalidate(); }, "flex:1;" + TextWindow.LetterSize, L.T("No text was found"));
+        box.Ref = _box;
+        return box;
+    }
+
+    string Status(OcrOutput output) => string.Join(" · ", output.Engine, L.T("{0} s", output.Elapsed.TotalSeconds.ToString("0.0")), L.T("Lines: {0}", OcrText.LineCount(_text)), L.T("Characters: {0}", OcrText.Characters(_text)));
 }
 
 public static class WebSearch

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AwAUI;
 using AwAUI.Graphics;
@@ -10,9 +11,19 @@ using OcrWord = OpenMSnip.Core.OcrWord;
 
 namespace OpenMSnip.Ocr;
 
-public sealed record OcrOutput(OcrPage Page, List<QrCode> Codes);
+/// <summary>The places of the words and the codes, which always come from this computer, and the text of a service when one was chosen.</summary>
+public sealed record OcrOutput(OcrPage Page, List<QrCode> Codes)
+{
+    public string? ServiceText { get; init; }
+    /// <summary>Who read the text, how long it took, and why it was not the chosen service.</summary>
+    public string Engine { get; init; } = "";
+    public TimeSpan Elapsed { get; init; }
+    public string? Notice { get; init; }
 
-/// <summary>Offline text recognition with the engine that ships with Windows, plus the built-in QR reader.</summary>
+    public string Text(bool paragraphs) => ServiceText is { } text ? paragraphs ? OcrText.MergeLines(text) : text : paragraphs ? OcrText.MergeParagraphs(Page) : OcrText.PreserveLines(Page);
+}
+
+/// <summary>Text recognition with the engine that ships with Windows, or with the service from the settings, plus the built-in reader for codes.</summary>
 public static class OcrService
 {
     public static IReadOnlyList<(string Tag, string Name)> Languages => [.. OcrEngine.AvailableRecognizerLanguages.Select(l => (l.LanguageTag, l.NativeName))];
@@ -27,7 +38,7 @@ public static class OcrService
     public static async Task<OcrOutput> RecognizeAsync(Bitmap image, bool codes = true)
     {
         var engine = CreateEngine() ?? throw new InvalidOperationException(L.T("Windows has no text recognition language installed. Add one under Settings > Time and language > Language"));
-        var qr = codes ? Task.Run(() => QrDecoder.Decode(image)) : Task.FromResult(new List<QrCode>());
+        var found = codes ? CodesAsync(image) : Task.FromResult(new List<QrCode>());
         // The engine reads small screen text much better when it is enlarged.
         float zoom = Math.Max(image.Width, Math.Min(image.Height, 2400)) <= 2000 ? 2 : 1;
         const int tile = 2400, overlap = 160;
@@ -46,7 +57,79 @@ public static class OcrService
             }
             if (y + h >= image.Height) break;
         }
-        return new OcrOutput(new OcrPage(lines, image.Width, image.Height), await qr);
+        // A single small line is sometimes only read when it is larger.
+        if (lines.Count == 0 && zoom > 1 && image.Height < 300) lines = await RecognizeTile(engine, image, 4);
+        await ReadEmptyCells(engine, image, lines);
+        return new OcrOutput(new OcrPage(lines, image.Width, image.Height), await found);
+    }
+
+    static Task<List<QrCode>> CodesAsync(Bitmap image)
+    {
+        bool bars = App.Config.OcrBarcodes;
+        return Task.Run(() => bars ? BarcodeReader.Decode(image) : QrDecoder.Decode(image));
+    }
+
+    /// <summary>The engine often skips single characters in a table. Alone and enlarged it reads them, so the empty cells with ink are read again.</summary>
+    static async Task ReadEmptyCells(OcrEngine engine, Bitmap image, List<OcrLine> lines)
+    {
+        if (OcrTable.Find(new OcrPage(lines, image.Width, image.Height)) is not { } table) return;
+        foreach (var cell in table.Empty)
+        {
+            int x = Math.Max(0, (int)cell.X), y = Math.Max(0, (int)cell.Y);
+            var place = new PixelRect(x, y, Math.Min(image.Width, (int)cell.Right) - x, Math.Min(image.Height, (int)cell.Bottom) - y);
+            if (place.Width < 4 || place.Height < 4 || !OcrTable.HasInk(image, place)) continue;
+            foreach (var line in await RecognizeTile(engine, image.Crop(place), 3))
+                lines.Add(new OcrLine([.. line.Words.Select(w => w with { Bounds = w.Bounds.Offset(x, y) })], line.Bounds.Offset(x, y)));
+        }
+    }
+
+    /// <summary>"Claude · claude-haiku-5-5", for the messages.</summary>
+    public static string EngineName(OcrEngineKind kind) => kind == OcrEngineKind.LanguageModel && Model is { } m ? m.Model.Length > 0 ? $"{m.DisplayName} · {m.Model}" : m.DisplayName : TextRecognizer.Name(kind);
+
+    static TranslatorProfile? Model => TextRecognizer.ModelFor(App.Config.Translators, App.Config.OcrEngine.ProfileId, App.Config.MainTranslator, App.Config.OcrEngine.Model);
+
+    /// <summary>Asks one engine, without a replacement when it fails.</summary>
+    public static async Task<ServiceAnswer> AskAsync(OcrEngineKind kind, Bitmap image, CancellationToken cancel = default)
+    {
+        if (kind == OcrEngineKind.Offline)
+        {
+            try { return new ServiceText(OcrText.PreserveLines((await RecognizeAsync(image, codes: false)).Page)); }
+            catch (InvalidOperationException e) { return new ServiceFailure(e.Message); }
+        }
+        var picture = await ServicePicture.EncodeAsync(image, TextRecognizer.Limits(kind));
+        return await TextRecognizer.Shared.RecognizeAsync(App.Config.OcrEngine with { Kind = kind }, Model, SecretStore.Get, picture, cancel);
+    }
+
+    /// <summary>Reads a picture with the given engine. When a service fails, the text of the engine of Windows takes its place.</summary>
+    public static async Task<OcrOutput> ReadAsync(Bitmap image, OcrEngineKind kind, CancellationToken cancel = default)
+    {
+        long start = Stopwatch.GetTimestamp();
+        if (kind == OcrEngineKind.Offline) return await RecognizeAsync(image) with { Engine = EngineName(kind), Elapsed = Stopwatch.GetElapsedTime(start) };
+        // The service tells no places of words, so the engine of Windows reads at the same time.
+        var local = LocalAsync(image);
+        var answer = await AskAsync(kind, image, cancel);
+        var elapsed = Stopwatch.GetElapsedTime(start);
+        cancel.ThrowIfCancellationRequested();
+        var output = await local;
+        return answer switch
+        {
+            ServiceText text => output with { ServiceText = text.Text, Engine = EngineName(kind), Elapsed = elapsed },
+            ServiceFailure failure => Failed(failure.Reason),
+        };
+
+        OcrOutput Failed(string reason)
+        {
+            // The reason may quote the answer, and with it text of the user, so it is not logged.
+            Log.Warn("ocr", $"The engine {kind} failed");
+            return output with { Engine = EngineName(OcrEngineKind.Offline), Elapsed = Stopwatch.GetElapsedTime(start), Notice = L.T("{0} failed, so Windows read the text: {1}", EngineName(kind), reason) };
+        }
+    }
+
+    /// <summary>A computer without a recognition language still has the codes and the text of the service.</summary>
+    static async Task<OcrOutput> LocalAsync(Bitmap image)
+    {
+        try { return await RecognizeAsync(image); }
+        catch (InvalidOperationException) { return new OcrOutput(new OcrPage([], image.Width, image.Height), await CodesAsync(image)); }
     }
 
     static async Task<List<OcrLine>> RecognizeTile(OcrEngine engine, Bitmap image, float zoom)

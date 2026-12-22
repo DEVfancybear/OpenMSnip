@@ -41,43 +41,45 @@ public sealed class LlmClient(HttpClient http)
         return leaf.StartsWith("o1") || leaf.StartsWith("o3") || leaf.StartsWith("o4") || leaf.StartsWith("gpt-5") || leaf.StartsWith("kimi-k2.5");
     }
 
-    static JsonObject Body(TranslatorKind kind, string model, string system, string user, byte[]? png, bool stream, bool temperature)
+    static JsonObject Body(TranslatorKind kind, string model, string system, string user, byte[]? image, bool stream, bool temperature)
     {
-        var base64 = png is null ? null : Convert.ToBase64String(png);
+        string? base64 = image is null ? null : Convert.ToBase64String(image), mime = EncodedImage.Mime(image);
+        // Reading a picture has one right answer, a translation has several.
+        double heat = image is null ? 0.2 : 0.1;
         JsonObject body;
         switch (kind)
         {
             case TranslatorKind.OpenAiResponses:
                 var input = new JsonArray(new JsonObject { ["type"] = "input_text", ["text"] = user });
-                if (base64 is not null) input.Add((JsonNode)new JsonObject { ["type"] = "input_image", ["image_url"] = "data:image/png;base64," + base64 });
+                if (base64 is not null) input.Add((JsonNode)new JsonObject { ["type"] = "input_image", ["image_url"] = $"data:{mime};base64,{base64}" });
                 body = new JsonObject { ["model"] = model, ["instructions"] = system, ["input"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = input }), ["stream"] = stream, ["store"] = false };
-                if (temperature) body["temperature"] = 0.2;
+                if (temperature) body["temperature"] = heat;
                 return body;
             case TranslatorKind.Anthropic:
                 var content = new JsonArray();
-                if (base64 is not null) content.Add((JsonNode)new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = "image/png", ["data"] = base64 } });
+                if (base64 is not null) content.Add((JsonNode)new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = mime, ["data"] = base64 } });
                 content.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = user });
                 return new JsonObject { ["model"] = model, ["max_tokens"] = 8192, ["system"] = system, ["stream"] = stream, ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content }) };
             case TranslatorKind.Gemini:
                 var parts = new JsonArray(new JsonObject { ["text"] = user });
-                if (base64 is not null) parts.Add((JsonNode)new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = "image/png", ["data"] = base64 } });
+                if (base64 is not null) parts.Add((JsonNode)new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = mime, ["data"] = base64 } });
                 return new JsonObject { ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) }, ["contents"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = parts }) };
             default:
-                JsonNode message = base64 is null ? user : new JsonArray(new JsonObject { ["type"] = "text", ["text"] = user }, new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = "data:image/png;base64," + base64 } });
+                JsonNode message = base64 is null ? user : new JsonArray(new JsonObject { ["type"] = "text", ["text"] = user }, new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = $"data:{mime};base64,{base64}" } });
                 body = new JsonObject { ["model"] = model, ["stream"] = stream, ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = system }, new JsonObject { ["role"] = "user", ["content"] = message }) };
-                if (temperature) body["temperature"] = 0.2;
+                if (temperature) body["temperature"] = heat;
                 return body;
         }
     }
 
     /// <summary>Sends one request. Partial text goes to <paramref name="partial"/> while it arrives.</summary>
-    public async Task<string> AskAsync(TranslatorProfile profile, string key, string system, string user, byte[]? png = null, Action<string>? partial = null, CancellationToken cancel = default)
+    public async Task<string> AskAsync(TranslatorProfile profile, string key, string system, string user, byte[]? image = null, Action<string>? partial = null, CancellationToken cancel = default)
     {
         string model = profile.Model.Trim() is { Length: > 0 } m ? m : profile.Kind switch { TranslatorKind.Anthropic => "claude-haiku-5-5", TranslatorKind.Gemini => "gemini-2.5-flash", _ => "gpt-4o-mini" };
         bool temperature = !FixedTemperature(model), stream = partial is not null;
         for (int attempt = 0; ; attempt++)
         {
-            try { return await Send(profile.Kind, Resolve(profile.Kind, profile.Endpoint, model, stream), key, Body(profile.Kind, model, system, user, png, stream, temperature), stream, partial, cancel); }
+            try { return await Send(profile.Kind, Resolve(profile.Kind, profile.Endpoint, model, stream), key, Body(profile.Kind, model, system, user, image, stream, temperature), stream, partial, cancel); }
             // Some servers refuse optional fields. Drop them and try once more.
             catch (ServiceException e) when (attempt < 2 && e.Status is 400 or 422 && (temperature && e.Message.Contains("temperature", StringComparison.OrdinalIgnoreCase) || stream && e.Message.Contains("stream", StringComparison.OrdinalIgnoreCase)))
             {
@@ -133,7 +135,9 @@ public sealed class LlmClient(HttpClient http)
         int status = (int)response.StatusCode;
         message ??= response.StatusCode switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => L.T("The key was refused"), HttpStatusCode.TooManyRequests => L.T("Too many requests. Try again later"), _ => response.ReasonPhrase ?? "",
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => L.T("The key was refused"), HttpStatusCode.TooManyRequests => L.T("Too many requests. Try again later"),
+            // Small servers answer with plain text. A web page says nothing to the user.
+            _ => text.Trim() is { Length: > 0 and <= 240 } said && said[0] != '<' ? said : response.ReasonPhrase ?? "",
         };
         return new ServiceException($"HTTP {status}: {message}", status);
     }

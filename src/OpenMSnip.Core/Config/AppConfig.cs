@@ -68,6 +68,13 @@ public sealed class AppConfig
     /// <summary>Language tag for text recognition; empty means the languages of the Windows profile.</summary>
     public string OcrLanguage { get; set; } = "";
     public bool OcrMergeParagraphs { get; set; } = true;
+    public OcrEngineOptions OcrEngine { get; set; } = new();
+    public OcrAutoRules OcrAuto { get; set; } = new();
+    /// <summary>Bar codes besides QR are looked for as well.</summary>
+    public bool OcrBarcodes { get; set; } = true;
+    /// <summary>Letter size in the windows for recognized text and formulas.</summary>
+    public float TextWindowFontSize { get; set; } = DefaultTextWindowFontSize;
+    public const float DefaultTextWindowFontSize = 13.5f;
     public List<TranslatorProfile> Translators { get; set; } = [new() { Id = "google", Kind = TranslatorKind.Google }];
     public string TranslateFrom { get; set; } = Languages.Auto;
     /// <summary>Target language, and the one used when the text is already in the target language.</summary>
@@ -121,6 +128,8 @@ public sealed class AppConfig
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
         config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
+        config.TextWindowFontSize = float.IsFinite(config.TextWindowFontSize) ? Math.Clamp(config.TextWindowFontSize, 11, 24) : DefaultTextWindowFontSize;
+        config.OcrAuto = config.OcrAuto.Clamped();
         return config;
     }
 

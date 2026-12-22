@@ -26,6 +26,7 @@ TextTests.Run();
 RecognitionTests.Run();
 FormulaTests.Run();
 BarcodeTests.Run();
+EngineTests.Run();
 RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();

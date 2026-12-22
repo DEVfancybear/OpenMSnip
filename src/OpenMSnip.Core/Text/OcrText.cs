@@ -55,7 +55,7 @@ public static class OcrText
     }
 
     /// <summary>Finds a vertical gap that no line crosses. Rows that belong together (a table) are not split.</summary>
-    static (List<OcrLine> Left, List<OcrLine> Right)? SplitColumns(IReadOnlyList<OcrLine> lines)
+    internal static (List<OcrLine> Left, List<OcrLine> Right)? SplitColumns(IReadOnlyList<OcrLine> lines)
     {
         if (lines.Count < 8) return null;
         float left = lines.Min(l => l.Bounds.X), right = lines.Max(l => l.Bounds.Right), height = lines.Average(l => l.Bounds.Height);
@@ -104,6 +104,32 @@ public static class OcrText
         return string.Join("\n", Paragraphs(page).Select(p => Join(p.Select(l => l.Text))));
     }
 
+    /// <summary>Joins the wrapped lines of a plain text, such as the answer of a recognition service that tells no places.</summary>
+    public static string MergeLines(string text)
+    {
+        var lines = text.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).ToList();
+        int longest = Math.Max(12, lines.Max(Columns)), previous = 0;
+        var paragraphs = new List<StringBuilder>();
+        bool open = false;
+        foreach (var line in lines)
+        {
+            // The rows of a Markdown table are kept.
+            bool row = line.StartsWith('|');
+            if (line.Length > 0 && open && !row && !StartsList(line) && !line.StartsWith('#') && !(EndsSentence(paragraphs[^1].ToString()) && previous * 10 < longest * 8))
+            {
+                var last = paragraphs[^1];
+                if (last.Length > 1 && last[^1] == '-' && char.IsLetter(last[^2]) && char.IsLower(line[0])) last.Length--;
+                else if (NeedsSpace(last[^1], line[0])) last.Append(' ');
+                last.Append(line);
+            }
+            else if (line.Length > 0) paragraphs.Add(new StringBuilder(line));
+            open = line.Length > 0 && !row;
+            previous = Columns(line);
+        }
+        return string.Join("\n", paragraphs);
+        static int Columns(string s) => s.Sum(c => IsCjk(c) ? 2 : 1);
+    }
+
     /// <summary>Groups lines that belong to one paragraph. Used for reading and for translation in place.</summary>
     public static List<List<OcrLine>> Paragraphs(OcrPage page)
     {
@@ -147,48 +173,8 @@ public static class OcrText
         return i > 0 && i < s.Length && s[i] is '.' or ')' or '、' or '）' && (i + 1 >= s.Length || !char.IsDigit(s[i + 1]));
     }
 
-    /// <summary>Rows and columns when the lines line up as a table of at least 2 × 2 cells.</summary>
-    public static List<string[]>? Table(OcrPage page)
-    {
-        // Word gaps matter here: a recognizer often returns a whole table row as one line.
-        var rows = Rows(page.Lines).Select(Cells).ToList();
-        if (rows.Count < 2) return null;
-        float height = page.Lines.Average(l => l.Bounds.Height);
-        var spans = new List<(float Start, float End)>();
-        foreach (var cell in rows.Where(r => r.Count > 1).SelectMany(r => r).OrderBy(c => c.Bounds.X))
-        {
-            if (spans.Count > 0 && cell.Bounds.X < spans[^1].End + height * 0.3f) spans[^1] = (spans[^1].Start, MathF.Max(spans[^1].End, cell.Bounds.Right));
-            else spans.Add((cell.Bounds.X, cell.Bounds.Right));
-        }
-        if (spans.Count < 2 || rows.Count(r => r.Count >= 2) < MathF.Max(2, rows.Count * 0.6f)) return null;
-        var table = new List<string[]>();
-        foreach (var row in rows)
-        {
-            var cells = Enumerable.Repeat("", spans.Count).ToArray();
-            foreach (var cell in row)
-            {
-                int column = Enumerable.Range(0, spans.Count).MinBy(i => cell.Bounds.Center.X < spans[i].Start ? spans[i].Start - cell.Bounds.Center.X : MathF.Max(0, cell.Bounds.Center.X - spans[i].End));
-                cells[column] = cells[column].Length == 0 ? cell.Text : cells[column] + " " + cell.Text;
-            }
-            table.Add(cells);
-        }
-        return table;
-    }
-
-    static List<(string Text, Rect Bounds)> Cells(List<OcrLine> row)
-    {
-        var cells = new List<(List<string> Words, Rect Bounds)>();
-        foreach (var word in row.SelectMany(l => l.Words))
-        {
-            if (cells.Count > 0 && word.Bounds.X - cells[^1].Bounds.Right < word.Bounds.Height * 1.1f)
-            {
-                cells[^1].Words.Add(word.Text);
-                cells[^1] = (cells[^1].Words, Union(cells[^1].Bounds, word.Bounds));
-            }
-            else cells.Add(([word.Text], word.Bounds));
-        }
-        return [.. cells.Select(c => (Join(c.Words), c.Bounds))];
-    }
+    /// <summary>The table of a page, see <see cref="OcrTable.Find"/>.</summary>
+    public static List<string[]>? Table(OcrPage page) => OcrTable.Find(page)?.Rows;
 
     public static Rect Union(Rect a, Rect b)
     {
@@ -203,6 +189,10 @@ public static class OcrText
         static string Row(string[] r) => "| " + string.Join(" | ", r.Select(c => c.Replace("|", "\\|"))) + " |";
         return string.Join("\n", (string[])[Row(table[0]), "|" + string.Concat(Enumerable.Repeat(" --- |", table[0].Length)), .. table.Skip(1).Select(Row)]);
     }
+
+    /// <summary>What a reader counts: letters and signs without spaces, and lines that are not empty.</summary>
+    public static int Characters(string text) => text.Count(c => !char.IsWhiteSpace(c));
+    public static int LineCount(string text) => text.Split('\n').Count(l => !string.IsNullOrWhiteSpace(l));
 
     public static string SingleLine(string text) => Join(text.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 }

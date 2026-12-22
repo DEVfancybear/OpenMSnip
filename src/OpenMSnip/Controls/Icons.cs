@@ -74,6 +74,7 @@ public static class Icons
         ["watermark"] = P("M6 3v12a6 6 0 0 0 12 0V3") + P("M4 21h16"),
         ["history"] = P("M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8") + P("M3 3v5h5") + P("M12 7v5l4 2"),
         ["keyboard"] = """<rect x="2" y="4" width="20" height="16" rx="2"/>""" + P("M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"),
+        ["contrast"] = """<circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M12 2a10 10 0 0 1 0 20z"/>""",
         ["info"] = """<circle cx="12" cy="12" r="10"/>""" + P("M12 16v-4M12 8h.01"),
         ["minus"] = P("M5 12h14"),
         ["plus"] = P("M5 12h14M12 5v14"),
