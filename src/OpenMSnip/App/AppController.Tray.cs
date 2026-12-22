@@ -16,12 +16,11 @@ public sealed partial class AppController
     TrayIcon? _tray;
     RecordingStage _stage;
     long _trayClicked;
-    bool _following;
 
     /// <summary>What the tray knows about a recording.</summary>
     enum RecordingStage { None, Prepared, Recording, Editing }
 
-    static RecordingStage Stage => RecordingSession.Current switch
+    static RecordingStage Stage => RecordingSession.Current?.State switch
     {
         null => ClipEditor.IsOpen ? RecordingStage.Editing : RecordingStage.None,
         RecordingState.Ready or RecordingState.Countdown => RecordingStage.Prepared,
@@ -46,6 +45,8 @@ public sealed partial class AppController
         Pins.Changed += RebuildMenu;
         Updater.Changed += RebuildMenu;
         DelayedCapture.Changed += RebuildMenu;
+        RecordingSession.Changed += FollowRecording;
+        ClipEditor.Changed += FollowRecording;
         Shelf.Library.History.Changed += HistoryChanged;
     }
 
@@ -56,6 +57,8 @@ public sealed partial class AppController
         Pins.Changed -= RebuildMenu;
         Updater.Changed -= RebuildMenu;
         DelayedCapture.Changed -= RebuildMenu;
+        RecordingSession.Changed -= FollowRecording;
+        ClipEditor.Changed -= FollowRecording;
         Shelf.Library.History.Changed -= HistoryChanged;
         if (_tray is not null) _tray.IsVisible = false;
         _tray?.Dispose();
@@ -79,20 +82,7 @@ public sealed partial class AppController
         }
     }
 
-    /// <summary>Follows a recording until its editor is closed, so that icon and menu fit.</summary>
-    void FollowRecording() => Ui.Run("tray", async () =>
-    {
-        if (_following) return;
-        _following = true;
-        do
-        {
-            if (Stage != _stage) ShowStage();
-            await Task.Delay(250);
-        }
-        while (Stage != RecordingStage.None || RecordingSession.IsActive);
-        _following = false;
-        ShowStage();
-    });
+    void FollowRecording() { if (Stage != _stage) ShowStage(); }
 
     void ShowStage()
     {
@@ -135,11 +125,12 @@ public sealed partial class AppController
 
         switch (_stage)
         {
-            case RecordingStage.Recording: Add(Item(L.T("Finish the recording"), () => StopRecording(), GlobalAction.Record), Item(L.T("Discard the recording"), RecordingSession.CancelCurrent)); break;
+            case RecordingStage.Recording: Add(Item(L.T("Finish the recording"), () => StopRecording(), GlobalAction.Record), Item(L.T("Finish and copy the recording"), () => RecordingSession.Current?.Finish(RecordingTarget.Copy)), Item(L.T("Discard the recording"), RecordingSession.CancelCurrent)); break;
             case RecordingStage.Prepared: Add(Item(L.T("Cancel the recording"), RecordingSession.CancelCurrent)); break;
             case RecordingStage.Editing: Add(Item(L.T("Back to the finished recording"), ClipEditor.BringBack)); break;
             case RecordingStage.None: break;
         }
+        if (RecordingRecovery.HasAny) Add(Item(L.T("Open the unfinished recording"), () => RecordingRecovery.Open(RebuildMenu)));
         if (UpdateItem() is { } update) Add(update);
         Add(Item(L.T("Open OpenMSnip"), ShowHome));
         Add([Command(GlobalAction.Capture), Command(GlobalAction.FullScreen), .. App.Config.FullScreenOutput == FullScreenOutput.Save ? Array.Empty<NativeMenuItem>() : [Item(L.T("Save the full screen as a file"), () => CaptureFullScreen(FullScreenOutput.Save))],

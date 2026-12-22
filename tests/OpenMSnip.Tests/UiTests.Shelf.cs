@@ -149,7 +149,7 @@ public static partial class UiTests
         {
             var spool = new FrameSpool(320, 180); for (int i = 0; i < 20; i++) { var frame = new uint[320 * 180]; frame.AsSpan().Fill(0xFFD02020); spool.Add(frame, i * 50); } spool.Finish(1000);
             var path = Path.Combine(Directory.CreateDirectory(AppConfig.Directory).FullName, $"clip-{Guid.NewGuid():N}.mp4");
-            using (var clip = new Clip(spool, [], 1)) await ClipExporter.ExportAsync(clip, new ClipPlan(0, 1000, 1, 20), RecordingFormat.Mp4, false, path, null, default);
+            using (var clip = new Clip(spool, [])) await ClipExporter.ExportAsync(clip, new ClipPlan(0, 1000, 1, 20), RecordingFormat.Mp4, false, path, null, default);
             App.Controller.RecordingSaved(path); Equal(path, Library.Shelf.Items.Single().Path); True(!Library.Shelf.Items[0].Kept, "it came by itself");
             Library.Shelf.AddFile(Written("readme.txt", "Hello"u8.ToArray()));
             shelf.Toggle(); await WaitFor(() => Library.Shelf.Items.All(i => Library.Thumbnail(i, () => { }) is not null), "the previews", 20); await Frames(150); Save(ShelfWindow, "shelf-files");

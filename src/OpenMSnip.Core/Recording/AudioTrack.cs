@@ -1,15 +1,26 @@
+using System.Runtime.InteropServices;
+
 namespace OpenMSnip.Core;
 
-/// <summary>Stereo 48 kHz samples placed on the clock of a recording. Gaps are silence.</summary>
-public sealed class AudioTrack
+/// <summary>
+/// Stereo 48 kHz samples placed on the clock of a recording. Gaps are silence. An hour needs 700 MB, so a recording
+/// keeps them in a file, which also survives when the program ends unexpectedly.
+/// </summary>
+public sealed class AudioTrack(Stream? store = null) : IDisposable
 {
     public const int Rate = 48_000;
-    readonly List<short[]> _blocks = [];
+    const int FrameBytes = 4;
+    readonly Stream _store = store ?? new MemoryStream();
     readonly Lock _lock = new();
-    const int BlockFrames = Rate;
-    long _written;
+    short[] _samples = [];
+    long _written = (store?.Length ?? 0) / FrameBytes;
 
     public bool IsEmpty => _written == 0;
+    /// <summary>Length of the sound in milliseconds.</summary>
+    public long Duration => _written * 1000 / Rate;
+
+    /// <summary>A track in a file that is deleted when the track is not needed any more.</summary>
+    public static AudioTrack ToFile(string path) => new(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 0));
 
     /// <summary>Converts and stores a packet. The time says where its first sample belongs.</summary>
     public void Add(ReadOnlySpan<float> interleaved, int channels, int rate, double milliseconds)
@@ -23,6 +34,7 @@ public sealed class AudioTrack
             if (Math.Abs(start - _written) < Rate / 20) start = _written;
             if (start < 0) return;
             int count = (int)((long)frames * Rate / rate);
+            var samples = Samples(count * 2);
             for (int i = 0; i < count; i++)
             {
                 double at = i * (double)rate / Rate;
@@ -30,31 +42,46 @@ public sealed class AudioTrack
                 float t = (float)(at - a);
                 float left = interleaved[a * channels] * (1 - t) + interleaved[b * channels] * t;
                 float right = channels > 1 ? interleaved[a * channels + 1] * (1 - t) + interleaved[b * channels + 1] * t : left;
-                Set(start + i, left, right);
+                samples[i * 2] = (short)(Math.Clamp(left, -1, 1) * 32767);
+                samples[i * 2 + 1] = (short)(Math.Clamp(right, -1, 1) * 32767);
             }
+            // Writing behind the end fills the gap with silence.
+            _store.Position = start * FrameBytes;
+            _store.Write(MemoryMarshal.AsBytes(samples));
             _written = Math.Max(_written, start + count);
         }
     }
 
-    void Set(long frame, float left, float right)
+    /// <summary>Adds the samples from a position on to a mix. Outside of the track is silence.</summary>
+    public void MixInto(Span<int> stereo, long start)
     {
-        int block = (int)(frame / BlockFrames), at = (int)(frame % BlockFrames) * 2;
-        while (_blocks.Count <= block) _blocks.Add(new short[BlockFrames * 2]);
-        _blocks[block][at] = (short)(Math.Clamp(left, -1, 1) * 32767);
-        _blocks[block][at + 1] = (short)(Math.Clamp(right, -1, 1) * 32767);
+        int skip = (int)Math.Clamp(-start, 0, stereo.Length / 2);
+        long from = start + skip;
+        int count = (int)Math.Clamp(_written - from, 0, stereo.Length / 2 - skip);
+        if (count == 0) return;
+        lock (_lock)
+        {
+            var samples = Samples(count * 2);
+            _store.Position = from * FrameBytes;
+            int read = _store.ReadAtLeast(MemoryMarshal.AsBytes(samples), count * FrameBytes, throwOnEndOfStream: false) / sizeof(short);
+            for (int i = 0; i < read; i++) stereo[skip * 2 + i] += samples[i];
+        }
     }
 
-    /// <summary>Adds this track to a mix. The speed changes the pitch, as in the original.</summary>
-    public void MixInto(Span<int> stereo, double startFrame, double speed)
+    /// <summary>Memory for one packet, used again for the next one.</summary>
+    Span<short> Samples(int count)
     {
-        lock (_lock)
-            for (int i = 0; i * 2 < stereo.Length; i++)
-            {
-                long frame = (long)(startFrame + i * speed);
-                int block = (int)(frame / BlockFrames), at = (int)(frame % BlockFrames) * 2;
-                if (frame < 0 || block >= _blocks.Count) continue;
-                stereo[i * 2] += _blocks[block][at];
-                stereo[i * 2 + 1] += _blocks[block][at + 1];
-            }
+        if (_samples.Length < count) _samples = new short[count];
+        return _samples.AsSpan(0, count);
+    }
+
+    /// <summary>Closes the file and leaves it for the next start.</summary>
+    public void Leave() => _store.Dispose();
+
+    public void Dispose()
+    {
+        string? path = (_store as FileStream)?.Name;
+        _store.Dispose();
+        if (path is not null) FrameSpool.Delete(path);
     }
 }

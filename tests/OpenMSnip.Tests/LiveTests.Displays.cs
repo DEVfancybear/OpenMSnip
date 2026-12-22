@@ -117,7 +117,9 @@ public static partial class LiveTests
                 using (var image = ScreenCapture.Capture(Win32.ExtendedFrame(OwnWindow("Translate"))!.Value)) Keep(image, "display-window-" + display.Name);
                 PostMessageW(OwnWindow("Translate"), 0x10, 0, 0);
                 _ = new LongShotSession(display, region, (_, _) => { }); await Check("OpenMSnip Scrolling Screenshot", 212); LongShotSession.CancelCurrent();
-                _ = new OpenMSnip.Recording.RecordingSession(display, region, _ => { }); await Check("OpenMSnip Recording Controls", 430);
+                App.Config.Recording = App.Config.Recording with { Countdown = true };
+                var recording = new OpenMSnip.Recording.RecordingSession(display, region, _ => { }); await Check("OpenMSnip Recording Region", (int)(display.Bounds.Width / display.Scale));
+                recording.Start(); await Check("OpenMSnip Recording Controls", 440);
                 Equal(region, BoundsOf(await Until("the overlay", () => OwnWindow("OpenMSnip Recording"))));
                 OpenMSnip.Recording.RecordingSession.CancelCurrent();
                 await Until("closing", () => OwnWindow("Translate") == 0);

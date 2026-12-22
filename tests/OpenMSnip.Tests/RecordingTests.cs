@@ -8,7 +8,7 @@ using static OpenMSnip.Tests.T;
 
 namespace OpenMSnip.Tests;
 
-public static class RecordingTests
+public static partial class RecordingTests
 {
     const int W = 320, H = 200;
 
@@ -34,6 +34,14 @@ public static class RecordingTests
     }
 
     public static void Run()
+    {
+        var folder = FrameSpool.Folder;
+        FrameSpool.Folder = Directory.CreateTempSubdirectory("openmsnip-rec").FullName;
+        try { RunAll(); ClipTests(); }
+        finally { Directory.Delete(FrameSpool.Folder, true); FrameSpool.Folder = folder; }
+    }
+
+    static void RunAll()
     {
         Test("rec: frames come back exactly, in any order", () =>
         {
@@ -117,7 +125,7 @@ public static class RecordingTests
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Thread.Sleep(500); r.Pause(); clock.Stop(); long paused = r.Milliseconds; Thread.Sleep(300); Equal(paused, r.Milliseconds); r.Resume(); clock.Start(); Thread.Sleep(400);
             double least = clock.Elapsed.TotalMilliseconds;
-            using var clip = r.Stop(1)!;
+            using var clip = r.Stop()!;
             double most = clock.Elapsed.TotalMilliseconds;
             True(clip.Frames.Count >= 1); True(clip.Frames.Duration > least - 90 && clip.Frames.Duration < most + 90, $"{clip.Frames.Duration} ms, the clock said {least:0} to {most:0}");
             foreach (var w in r.Warnings) Console.WriteLine("     note: " + w);
@@ -128,16 +136,16 @@ public static class RecordingTests
             var tone = Enumerable.Repeat(0.5f, 4410 * 2).ToArray();
             t.Add(tone, 2, 44100, 1000);
             var mix = new int[4];
-            t.MixInto(mix, 48000 + 100, 1); Near(16383, mix[0], 2); Near(16383, mix[1], 2);
-            Array.Clear(mix); t.MixInto(mix, 47000, 1); Equal(0, mix[0]);
-            Array.Clear(mix); t.MixInto(mix, 48000 + 4900, 1); Equal(0, mix[0]);
+            t.MixInto(mix, 48000 + 100); Near(16383, mix[0], 2); Near(16383, mix[1], 2);
+            Array.Clear(mix); t.MixInto(mix, 47000); Equal(0, mix[0]);
+            Array.Clear(mix); t.MixInto(mix, 48000 + 4900); Equal(0, mix[0]);
         });
         TestAsync("rec: MP4 has the right length, size and colors", async () =>
         {
             using var s = Record(40);
             var track = new AudioTrack();
             for (int i = 0; i < 100; i++) track.Add([.. Enumerable.Range(0, 960 * 2).Select(k => MathF.Sin((i * 960 + k / 2) * 0.06f) * 0.3f)], 2, 48000, i * 20);
-            using var clip = new Clip(s, [track], 1);
+            using var clip = new Clip(s, [track]);
             var path = Path.Combine(Path.GetTempPath(), $"openmsnip-test-{Guid.NewGuid():N}.mp4");
             try
             {

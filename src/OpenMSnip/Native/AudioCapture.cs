@@ -5,7 +5,7 @@ using OpenMSnip.Core;
 namespace OpenMSnip.Native;
 
 /// <summary>Records what the computer plays, or the default microphone, through WASAPI in shared mode.</summary>
-public sealed unsafe partial class AudioCapture : IDisposable
+public sealed partial class AudioCapture : IDisposable
 {
     const uint Loopback = 0x20000, AutoConvert = 0x80000000, DefaultQuality = 0x08000000;
     readonly IAudioClient _client;
@@ -24,15 +24,24 @@ public sealed unsafe partial class AudioCapture : IDisposable
         _client = client;
         var format = new WaveFormat { Tag = 3, Channels = 2, Rate = AudioTrack.Rate, BytesPerSecond = AudioTrack.Rate * 8, BlockAlign = 8, Bits = 32 };
         Marshal.ThrowExceptionForHR(_client.Initialize(0, AutoConvert | DefaultQuality | (microphone ? 0 : Loopback), 2_000_000, 0, ref format, 0));
-        Marshal.ThrowExceptionForHR(_client.GetService(typeof(IAudioCaptureClient).GUID, out var capture));
-        _capture = capture;
+        _capture = Service<IAudioCaptureClient>(_client);
         Marshal.ThrowExceptionForHR(_client.Start());
         _thread = new Thread(() => Loop(handler)) { IsBackground = true, Name = microphone ? "Microphone" : "System audio" };
         _thread.Start();
     }
 
+    /// <summary>The recording or the playing side of an opened device.</summary>
+    internal static T Service<T>(IAudioClient client) where T : class
+    {
+        Marshal.ThrowExceptionForHR(client.GetService(typeof(T).GUID, out nint service));
+        // SAFETY: GetService succeeded, so this is an interface pointer that we own until Release; the wrapper takes its own reference.
+        try { return unsafe(ComInterfaceMarshaller<T>.ConvertToManaged((void*)service)!); }
+        finally { Marshal.Release(service); }
+    }
+
     void Loop(PacketHandler handler)
     {
+        float[] silence = [];
         try
         {
             while (!_stop)
@@ -41,7 +50,13 @@ public sealed unsafe partial class AudioCapture : IDisposable
                 {
                     if (_capture.GetBuffer(out nint data, out uint frames, out uint flags, out _, out _) != 0) break;
                     int count = (int)frames * 2;
-                    if ((flags & 2) != 0) handler(new float[count]); else handler(new ReadOnlySpan<float>((void*)data, count));
+                    if ((flags & 2) != 0)
+                    {
+                        if (silence.Length < count) silence = new float[count];
+                        handler(silence.AsSpan(0, count));
+                    }
+                    // SAFETY: the packet has this many stereo samples of the format above and stays valid until ReleaseBuffer.
+                    else handler(unsafe(new ReadOnlySpan<float>((void*)data, count)));
                     _capture.ReleaseBuffer(frames);
                 }
                 Thread.Sleep(10);
@@ -87,7 +102,7 @@ public sealed unsafe partial class AudioCapture : IDisposable
         [PreserveSig] int Stop();
         [PreserveSig] int Reset();
         [PreserveSig] int SetEventHandle(nint handle);
-        [PreserveSig] int GetService(in Guid id, out IAudioCaptureClient service);
+        [PreserveSig] int GetService(in Guid id, out nint service);
     }
 
     [GeneratedComInterface, Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317")]

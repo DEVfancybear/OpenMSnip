@@ -397,12 +397,12 @@ public static partial class UiTests
             var spool = new FrameSpool(160, 120);
             for (int i = 0; i < 40; i++) { var p = new uint[160 * 120]; Array.Fill(p, 0xFF2060C0); for (int y = 40; y < 80; y++) p.AsSpan(y * 160 + i * 3, 30).Fill(0xFFE02020); spool.Add(p, i * 50); }
             spool.Finish(2000);
-            var w = await Opened(() => ClipEditor.Show(new Clip(spool, [], 1)));
+            var w = await Opened(() => ClipEditor.Show(new Clip(spool, [])));
             async Task<bool> Playing() { var a = Picture(w); await Frames(300); return !a.AsSpan().SequenceEqual(Picture(w)); }
             True(await Playing(), "it plays by itself");
             await Stroke(w, PhysicalKey.Space); await Frames(100); True(!await Playing(), "Space stops"); await Stroke(w, PhysicalKey.Space); True(await Playing(), "Space plays");
             // The button that was clicked last must not press itself again.
-            var play = new Point(32, w.Framebuffer!.Height - 72);
+            var play = Named(w, "Play").GetBoundingClientRect().Center;
             await Click(w, play); await Frames(100); True(!await Playing(), "the button stops"); await Stroke(w, PhysicalKey.Space); True(await Playing(), "Space after the button"); await Stroke(w, PhysicalKey.Space); await Frames(100);
             await Stroke(w, PhysicalKey.ArrowRight); await Stroke(w, PhysicalKey.ArrowLeft); await Frames(100);
             var still = Picture(w); await Stroke(w, PhysicalKey.ArrowRight); await Frames(100); True(!still.AsSpan().SequenceEqual(Picture(w)), "one frame on"); await Stroke(w, PhysicalKey.ArrowLeft); await Frames(100); True(still.AsSpan().SequenceEqual(Picture(w)), "and back");

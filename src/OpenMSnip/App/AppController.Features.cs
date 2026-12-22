@@ -17,6 +17,7 @@ public sealed partial class AppController
     {
         _shelf = new Shelf.ShelfWindow();
         ApplySettings();
+        Recording.RecordingRecovery.Search(RebuildMenu);
     }
 
     /// <summary>Starts or stops background features after a settings change.</summary>
@@ -38,7 +39,9 @@ public sealed partial class AppController
         _shelf?.Dispose();
         Shelf.QuickCard.Close();
         LongShot.LongShotSession.CancelCurrent();
-        Recording.RecordingSession.CancelCurrent();
+        Recording.RecordingSession.Leave();
+        Recording.ClipEditor.LeaveAll();
+        Recording.RecordingRecovery.Leave();
     }
 
     public static void ShowSettings() => Settings.SettingsView.Show();
@@ -48,11 +51,7 @@ public sealed partial class AppController
     // ---- recording ----
 
     static bool StopRecording() => Recording.RecordingSession.Toggle();
-    void StartRecording(Display display, PixelRect region)
-    {
-        _ = new Recording.RecordingSession(display, region, clip => Recording.ClipEditor.Show(clip));
-        FollowRecording();
-    }
+    static void StartRecording(Display display, PixelRect region) => _ = new Recording.RecordingSession(display, region, clip => Recording.ClipEditor.Show(clip));
 
     // ---- scrolling screenshot ----
 

@@ -118,10 +118,10 @@ public static partial class LiveTests
             using var recorder = new ScreenRecorder(Target.Region(20, 12, 320, 240), 15, cursor: false, systemAudio: false, microphone: true);
             await Task.Delay(1800);
             Equal(0, recorder.Warnings.Count, string.Join(" ", recorder.Warnings));
-            using var clip = recorder.Stop(1) ?? throw new AssertException("nothing was recorded");
+            using var clip = recorder.Stop() ?? throw new AssertException("nothing was recorded");
             Equal(1, clip.Audio.Count, "tracks");
             var samples = new int[AudioTrack.Rate * 3];
-            clip.Audio[0].MixInto(samples, 0, 1);
+            clip.Audio[0].MixInto(samples, 0);
             int peak = samples.Max(Math.Abs), last = Array.FindLastIndex(samples, s => s != 0) / 2;
             Console.WriteLine($"     microphone level {peak / 327.67:0.0} %, sound until {last * 1000 / AudioTrack.Rate} ms{(peak == 0 ? " (muted?)" : "")}");
             if (peak > 0) True(last > AudioTrack.Rate * 1.2, "sound over the whole length");
@@ -153,7 +153,7 @@ public static partial class LiveTests
             MoveTo(x, y); await Task.Delay(100); MoveTo(x, y);
             Mouse(2); await Task.Delay(120); Mouse(4);
             await Task.Delay(1200);
-            session.Finish();
+            session.Finish(RecordingTarget.Edit);
             using var clip = await Until("the clip", () => result);
             Equal((region.Width, region.Height), (clip.Frames.Width, clip.Frames.Height));
             var pixels = new uint[region.Width * region.Height];

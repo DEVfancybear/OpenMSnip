@@ -149,13 +149,12 @@ public static partial class UiTests
                 spool.Add(p, i * 50);
             }
             spool.Finish(3000);
-            ClipEditor.Show(new Clip(spool, [], 1));
+            ClipEditor.Show(new Clip(spool, []));
             var w = Newest;
             await Frames(500);
             Save(w, "record-editor");
             await Press(w, PhysicalKey.Space);
-            float bar = w.Framebuffer!.Height - 112;
-            await Drag(w, new Point(22, bar), new Point(200, bar)); await Drag(w, new Point(w.Framebuffer!.Width - 22, bar), new Point(w.Framebuffer!.Width - 150, bar));
+            await Drag(w, At(w, 0), At(w, 0.25f)); await Drag(w, At(w, 1), At(w, 0.8f));
             await Frames(200);
             Save(w, "record-trimmed");
             long pressed = Environment.TickCount64;

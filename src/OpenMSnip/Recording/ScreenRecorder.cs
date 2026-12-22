@@ -10,6 +10,9 @@ namespace OpenMSnip.Recording;
 /// <summary>Grabs a region at a steady rate into a <see cref="FrameSpool"/>, with sound on the same clock.</summary>
 public sealed class ScreenRecorder : IDisposable
 {
+    /// <summary>Tests put another picture here, so that nothing of the real screen is recorded.</summary>
+    internal static Action<PixelRect, Span<uint>, long>? Simulated;
+
     readonly PixelRect _region;
     readonly int _fps;
     readonly bool _cursor;
@@ -27,11 +30,13 @@ public sealed class ScreenRecorder : IDisposable
     public bool IsPaused => !_clock.IsRunning;
     /// <summary>Sound that was asked for but is not available.</summary>
     public List<string> Warnings { get; } = [];
+    /// <summary>The microphone is missing or Windows does not allow its use.</summary>
+    public bool MicrophoneMissing { get; private set; }
 
-    public ScreenRecorder(PixelRect region, int fps, bool cursor, bool systemAudio, bool microphone)
+    public ScreenRecorder(PixelRect region, int fps, bool cursor, bool systemAudio, bool microphone, float scale = 1)
     {
-        (_region, _fps, _cursor) = (region, Math.Clamp(fps, 1, 60), cursor);
-        _spool = new FrameSpool(region.Width, region.Height);
+        (_region, _fps, _cursor) = (region, Rate(fps, region), cursor);
+        _spool = new FrameSpool(region.Width, region.Height, scale);
         if (systemAudio) AddSound(false);
         if (microphone) AddSound(true);
         _thread = new Thread(Loop) { IsBackground = true, Name = "Screen recorder", Priority = ThreadPriority.AboveNormal };
@@ -39,9 +44,12 @@ public sealed class ScreenRecorder : IDisposable
         _thread.Start();
     }
 
+    /// <summary>Very large pictures cannot be read more than 60 times a second.</summary>
+    public static int Rate(int fps, PixelRect region) => Math.Clamp(fps, 1, Math.Max(region.Width, region.Height) > 2560 ? 60 : 120);
+
     void AddSound(bool microphone)
     {
-        var track = new AudioTrack();
+        var track = AudioTrack.ToFile(FrameSpool.SoundFiles(_spool.FilePath)[microphone ? 1 : 0]);
         try
         {
             _sources.Add(new AudioCapture(microphone, samples =>
@@ -52,8 +60,10 @@ public sealed class ScreenRecorder : IDisposable
         }
         catch (Exception e) when (e is COMException or UnauthorizedAccessException or InvalidCastException)
         {
+            track.Dispose();
             Log.Warn("audio", microphone ? "Microphone is not available" : "System audio is not available", e);
             Warnings.Add(microphone ? L.T("The microphone is not available") : L.T("System sound is not available"));
+            MicrophoneMissing |= microphone;
         }
     }
 
@@ -63,9 +73,11 @@ public sealed class ScreenRecorder : IDisposable
     void Loop()
     {
         Win32.timeBeginPeriod(1);
+        // Neither the display nor the computer goes to sleep while this thread records, also during a pause.
+        Win32.SetThreadExecutionState(Win32.ES_CONTINUOUS | Win32.ES_SYSTEM_REQUIRED | Win32.ES_DISPLAY_REQUIRED);
         try
         {
-            using var grabber = new ScreenCapture.Grabber(_region.Width, _region.Height);
+            using var grabber = Simulated is null ? new ScreenCapture.Grabber(_region.Width, _region.Height) : null;
             var pixels = new uint[_region.Width * _region.Height];
             double next = 0, step = 1000.0 / _fps;
             while (!_stop)
@@ -74,8 +86,12 @@ public sealed class ScreenRecorder : IDisposable
                 if (_stop) break;
                 double now = _clock.Elapsed.TotalMilliseconds;
                 if (now < next) { Thread.Sleep(Math.Max(1, (int)(next - now))); continue; }
-                grabber.Grab(_region.X, _region.Y, _cursor);
-                Opaque(MemoryMarshal.Cast<byte, uint>(grabber.Pixels), pixels);
+                if (grabber is null) Simulated?.Invoke(_region, pixels, (long)now);
+                else
+                {
+                    grabber.Grab(_region.X, _region.Y, _cursor);
+                    Opaque(MemoryMarshal.Cast<byte, uint>(grabber.Pixels), pixels);
+                }
                 _spool.Add(pixels, (long)now);
                 // A slow computer drops frames instead of falling behind.
                 next = Math.Max(next + step, now - step);
@@ -87,7 +103,11 @@ public sealed class ScreenRecorder : IDisposable
             Log.Error("record", "Recording stopped", e);
             Failed?.Invoke(e);
         }
-        finally { Win32.timeEndPeriod(1); }
+        finally
+        {
+            Win32.SetThreadExecutionState(Win32.ES_CONTINUOUS);
+            Win32.timeEndPeriod(1);
+        }
     }
 
     static void Opaque(ReadOnlySpan<uint> source, Span<uint> target)
@@ -98,7 +118,8 @@ public sealed class ScreenRecorder : IDisposable
         for (; i < source.Length; i++) target[i] = source[i] | 0xFF000000;
     }
 
-    void End()
+    /// <summary>Returns null when not a single frame was recorded.</summary>
+    public Clip? Stop()
     {
         _stop = true;
         _clock.Stop();
@@ -106,18 +127,12 @@ public sealed class ScreenRecorder : IDisposable
         foreach (var s in _sources) s.Dispose();
         _sources.Clear();
         _thread.Join();
-    }
-
-    /// <summary>Returns null when not a single frame was recorded.</summary>
-    public Clip? Stop(float scale)
-    {
-        End();
-        _spool.Finish(_clock.ElapsedMilliseconds);
-        if (_spool.Count > 0) return new Clip(_spool, _tracks, scale);
-        _spool.Dispose();
+        var clip = new Clip(_spool, _tracks);
+        if (_spool.Count > 0) { _spool.Finish(_clock.ElapsedMilliseconds); return clip; }
+        clip.Dispose();
         return null;
     }
 
     /// <summary>Stops and throws the recording away.</summary>
-    public void Dispose() { End(); _spool.Dispose(); }
+    public void Dispose() => Stop()?.Dispose();
 }

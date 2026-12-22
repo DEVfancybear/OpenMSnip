@@ -26,14 +26,30 @@ public enum PictureTranslationView { InPlace, SideBySide }
 /// <summary>Position of a window in physical pixels and its size in logical ones.</summary>
 public sealed record WindowPlace(int X, int Y, float Width, float Height);
 
+/// <summary>What happens with a finished recording.</summary>
+public enum RecordingTarget { Edit, Copy, Save, SaveAs }
+
 public sealed record RecordingOptions
 {
     public int Fps { get; init; } = 30;
-    public int GifFps { get; init; } = 15;
+    public int GifFps { get; init; } = 12;
+    /// <summary>Longest side in pixels, 0 for the original size. Large GIF files open slowly everywhere.</summary>
+    public int GifSize { get; init; } = 960;
+    public int VideoSize { get; init; } = 1920;
+    /// <summary>The shortcut and the end of a GIF finish the recording this way.</summary>
+    public RecordingTarget Finish { get; init; } = RecordingTarget.Edit;
     public bool SystemAudio { get; init; }
     public bool Microphone { get; init; }
     public bool ShowCursor { get; init; } = true;
     public bool Countdown { get; init; } = true;
+
+    /// <summary>Values from an edited or older file that the encoders accept.</summary>
+    public RecordingOptions Limited() => this with
+    {
+        Fps = Math.Clamp(Fps, 1, 120), GifFps = Math.Clamp(GifFps, 1, 50), GifSize = Longest(GifSize), VideoSize = Longest(VideoSize), Finish = Enum.IsDefined(Finish) ? Finish : RecordingTarget.Edit,
+    };
+
+    static int Longest(int size) => size <= 0 ? 0 : Math.Clamp(size, 160, 7680);
 }
 
 /// <summary>Size of a window without its frame, in logical pixels.</summary>
@@ -207,7 +223,7 @@ public sealed class AppConfig
         ToastSeconds = ToastSeconds <= 0 ? 0 : Math.Clamp(ToastSeconds, 0.5, 30);
         CornerRadiusRatio = Clamp(CornerRadiusRatio, 0, 1, 0);
         TranslateTextSize = Clamp(TranslateTextSize, 11, 22, 13.5f);
-        Recording = Recording with { Fps = Math.Clamp(Recording.Fps, 5, 60), GifFps = Math.Clamp(Recording.GifFps, 5, 30) };
+        Recording = (Recording ?? new()).Limited();
         Watermark = Checked(Watermark);
         Collage = Collage with { Gap = Math.Clamp(Collage.Gap, 0, 200), Padding = Math.Clamp(Collage.Padding, 0, 200), Corner = Math.Clamp(Collage.Corner, 0, 200), Columns = Math.Clamp(Collage.Columns, 0, 20), Watermark = Checked(Collage.Watermark) };
         if (!Enum.IsDefined(Latex.Engine)) Latex = Latex with { Engine = default };
