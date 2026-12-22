@@ -25,7 +25,7 @@ public static class Toast
     {
         Close();
         // Everyday messages can be turned off; errors and questions stay.
-        if (App.Config.ToastSeconds <= 0 && kind is ToastKind.Success or ToastKind.Info && actions.Length == 0) return;
+        if (App.Config.ToastSeconds <= 0 && (kind == ToastKind.Success || kind == ToastKind.Info && actions.Length == 0)) return;
         int version = ++s_version;
         var display = Displays.UnderCursor();
         var view = new ToastView(message, kind, swatch, detail, actions);

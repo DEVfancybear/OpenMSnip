@@ -8,6 +8,10 @@ public enum AutoSnapMode { Off, WindowOnly, WindowAndControls }
 public enum RecordingFormat { Gif, Mp4 }
 public enum OcrPresentation { Auto, SilentCopy, DualPane }
 public enum AppearanceMode { System, Light, Dark }
+/// <summary>
+/// When the card with a preview comes. SaveOnly means everything that leaves a file, and pictures that the user could not see
+/// before, such as the whole screen. The names are in the settings files of version 0.1.0.
+/// </summary>
 public enum QuickAccessMode { Off, SaveOnly, SaveAndCapture }
 public enum ShelfTrigger { TopEdgeHover, ManualOnly }
 public enum SearchEngine { Bing, Google, Baidu }
@@ -67,7 +71,7 @@ public sealed class AppConfig
     public float CornerRadiusRatio { get; set; }
     public ShelfTrigger ShelfTrigger { get; set; } = ShelfTrigger.TopEdgeHover;
     public bool AutoAddToShelf { get; set; } = true;
-    public QuickAccessMode QuickAccess { get; set; } = QuickAccessMode.SaveAndCapture;
+    public QuickAccessMode QuickAccess { get; set; } = QuickAccessMode.SaveOnly;
     public double ToastSeconds { get; set; } = 2;
     public int HistoryLimit { get; set; } = 15;
     /// <summary>Language tag for text recognition; empty means the languages of the Windows profile.</summary>

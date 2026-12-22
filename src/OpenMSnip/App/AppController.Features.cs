@@ -112,14 +112,22 @@ public sealed partial class AppController
     Shelf.ShelfWindow? _shelf;
 
     void ToggleShelf() => _shelf?.Toggle();
-    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image); Toast.Show(L.T("Added to the shelf")); });
-    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); Toast.Show(L.T("Added to the shelf")); }
+    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image); SayAdded(); });
+    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); SayAdded(); }
+
+    static void SayAdded()
+    {
+        var added = Shelf.Library.Shelf.Items.FirstOrDefault();
+        Toast.Show(L.T("Added to the shelf"), actions: added is null ? [] : [new ToastAction(L.T("Undo"), () => Shelf.Library.Shelf.Remove([added.Id]))]);
+    }
 
     /// <summary>Keeps every finished picture in the history and offers the next step.</summary>
-    void OnImageProduced(Bitmap image, CaptureResult? result, string? path) => Ui.Run("history", async () =>
+    void OnImageProduced(Bitmap image, CaptureResult? result, string? path, bool unseen = false) => Ui.Run("history", async () =>
     {
         bool copied = result?.Action is null or CaptureAction.Copy, saved = path is not null;
-        if (App.Config.QuickAccess == QuickAccessMode.SaveAndCapture && (copied || saved) || App.Config.QuickAccess == QuickAccessMode.SaveOnly && saved)
+        // A region that was chosen a moment ago needs no preview, a whole screen does.
+        unseen |= result is { Action: CaptureAction.Copy } r && r.Region == r.Display.Bounds;
+        if (App.Config.QuickAccess switch { QuickAccessMode.SaveAndCapture => copied || saved, QuickAccessMode.SaveOnly => saved || unseen, _ => false })
             Shelf.QuickCard.Show(image, (result?.Display ?? Displays.UnderCursor()).Scale, path);
         if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf) await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image);
         if (App.Config.HistoryLimit > 0) await Shelf.Library.AddPictureAsync(Shelf.Library.History, image);

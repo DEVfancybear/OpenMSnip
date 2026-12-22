@@ -49,6 +49,7 @@ public static partial class UiTests
         await ReplaceScenarios();
         await SelectionBarScenarios();
         await ClipboardScenarios();
+        await MessageScenarios();
     }
 
     static async Task ReplaceScenarios()

@@ -158,7 +158,7 @@ public sealed partial class AppController(Action shutdown)
         if (CaptureSession.LastRegion is not { } region) { Run(GlobalAction.Capture); return; }
         var display = Displays.At(region.X + region.Width / 2, region.Y + region.Height / 2);
         var shot = ScreenCapture.Capture(display.Bounds);
-        Ui.Run("capture", () => DeliverAsync(new CaptureResult(CaptureAction.Copy, display, shot, display.ToLocal(region), [], new ExportOptions())));
+        Ui.Run("capture", () => DeliverAsync(new CaptureResult(CaptureAction.Copy, display, shot, display.ToLocal(region), [], new ExportOptions()), unseen: true));
     }
 
     async Task DelayedCapture()
@@ -171,7 +171,8 @@ public sealed partial class AppController(Action shutdown)
 
     internal void OnCaptured(CaptureResult result) => Ui.Run("capture", () => DeliverAsync(result));
 
-    async Task DeliverAsync(CaptureResult r)
+    /// <param name="unseen">The user did not see on the screen what was taken.</param>
+    async Task DeliverAsync(CaptureResult r, bool unseen = false)
     {
         // Let the overlay leave the screen before a feature reads live pixels again.
         if (r.Action is CaptureAction.LongShot or CaptureAction.Record) await Task.Delay(120);
@@ -203,6 +204,6 @@ public sealed partial class AppController(Action shutdown)
                 break;
             case CaptureAction.Shelf: AddToShelf(image); break;
         }
-        OnImageProduced(image, r, path);
+        OnImageProduced(image, r, path, unseen);
     }
 }
