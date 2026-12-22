@@ -226,6 +226,7 @@ public static partial class UiTests
         await RecordingScenarios();
         await LongShotScenarios();
         await TextsScenarios();
+        await TranslationScenarios();
         await SelectionScenarios();
         await PinsScenarios();
         await PicturesScenarios();
