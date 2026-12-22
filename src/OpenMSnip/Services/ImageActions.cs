@@ -150,13 +150,9 @@ public static class ImageActions
         return saved;
     }
 
-    public static void Reveal(string path) => Ui.Run("reveal", async () => await Platform.Launcher.RevealAsync(path));
+    public static void Reveal(string path) => Opener.Reveal(path);
 
-    /// <summary>Opens web links only; anything else could start a program.</summary>
-    public static void OpenLink(string url)
-    {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto") Ui.Run("link", async () => await Platform.Launcher.LaunchUriAsync(uri));
-    }
+    public static void OpenLink(string url) => Opener.Link(url);
 
     public static async Task<Bitmap?> LoadAsync(string path)
     {

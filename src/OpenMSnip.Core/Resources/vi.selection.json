@@ -1,2 +1,17 @@
 {
+  "Settings": "Cài đặt",
+  "This text cannot be changed": "Chữ này không sửa được",
+  "Show translation": "Xem bản dịch",
+  "Translating and replacing…": "Đang dịch và thay thế…",
+  "The service returned no text": "Dịch vụ không trả về chữ nào",
+  "You typed or clicked meanwhile, so nothing was replaced": "Bạn vừa gõ phím hoặc nhấp chuột nên chữ gốc được giữ nguyên",
+  "Replaced with the translation": "Đã thay bằng bản dịch",
+  "Passwords are never read or changed": "Mật khẩu không bao giờ được đọc hay sửa",
+  "At most {0} characters can be replaced at once. Select less text": "Mỗi lần chỉ thay được tối đa {0} ký tự. Hãy bôi đen ít chữ hơn",
+  "Text is selected in several places. Select only one": "Đang bôi đen nhiều chỗ. Hãy chỉ chọn một chỗ",
+  "Another window is active now, so nothing was replaced": "Bạn đã chuyển sang cửa sổ khác nên chữ gốc được giữ nguyên",
+  "The selection changed, so nothing was replaced": "Vùng bôi đen đã thay đổi nên chữ gốc được giữ nguyên",
+  "Copy translation": "Sao chép bản dịch",
+  "Translation copied": "Đã sao chép bản dịch",
+  "Only the first {0} characters were taken": "Chỉ lấy {0} ký tự đầu"
 }

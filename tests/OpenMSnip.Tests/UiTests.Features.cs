@@ -25,6 +25,8 @@ public static partial class UiTests
         readonly HttpListener _listener = new();
         public string Address { get; }
         public List<string> Requests { get; } = [];
+        /// <summary>The answer comes after this.</summary>
+        public Task Ready { get; set; } = Task.CompletedTask;
 
         public LocalModel()
         {
@@ -41,6 +43,7 @@ public static partial class UiTests
                     var content = body["messages"]![1]!["content"]!;
                     var user = content is JsonArray ? "image" : content.ToString();
                     lock (Requests) Requests.Add(user);
+                    await Ready;
                     var answer = user == "image" ? "```latex\nE = mc^2\n```" : string.Join("\n", user.Split('\n').Select(l => l.StartsWith("[[") ? l.Insert(l.IndexOf("]]") + 3, "Dịch: ") : "Dịch: " + l));
                     var bytes = Encoding.UTF8.GetBytes(new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["message"] = new JsonObject { ["content"] = answer } }) }.ToJsonString());
                     c.Response.ContentType = "application/json";

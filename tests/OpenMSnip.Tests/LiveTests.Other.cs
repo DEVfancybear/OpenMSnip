@@ -272,7 +272,7 @@ public static partial class LiveTests
                 Equal("Selected words in a program", selection?.Text.Trim()); 
                 await other.Focus();
                 await Application.Current!.Platform.Clipboard.SetTextAsync("kept");
-                await SelectionReader.ReplaceAsync("Replaced words");
+                Equal(null, await TextReplacement.PutAsync(other.Window, selection!, "Replaced words"));
                 for (int i = 0; i < 3 && await other.Says("text") != "Replaced words"; i++) if (i == 2) throw new AssertException("the text was not replaced");
                 Equal("kept", await Application.Current!.Platform.Clipboard.GetTextAsync(), "the clipboard is put back");
             });

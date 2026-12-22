@@ -97,26 +97,15 @@ public sealed partial class AppController
     public void TranslateImage(Bitmap image, PixelRect? region) =>
         Ui.Run("translate", () => Translation.PictureTranslation.RunAsync(image, Displays.UnderCursor().Scale, region, sideBySide: region is null));
 
-    void TranslateSelection(bool replace) => Ui.Run("translate", async () =>
+    void TranslateSelection(bool replace)
     {
-        var origin = Win32.GetForegroundWindow();
-        var selection = await Translation.SelectionReader.ReadAsync(allowClipboard: true);
-        if (!replace) { Translation.TranslateView.Show(selection?.Text ?? "", selection?.Bounds, selection is null ? 0 : origin); return; }
-        if (selection is null) { Toast.Show(L.T("Select some text first"), ToastKind.Info); return; }
-        if (App.Config.DefaultTranslator is not { } profile) { Toast.Show(L.T("No translation service is enabled. Add one in the settings"), ToastKind.Error); return; }
-        Toast.Show(L.T("Translating with {0}…", profile.DisplayName), ToastKind.Busy);
-        try
+        if (replace) Translation.TextReplacement.Start();
+        else Ui.Run("translate", async () =>
         {
-            var text = selection.Value.Text;
-            var target = Languages.ResolveTarget(text, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond);
-            var translated = await Translator.Shared.TranslateAsync(profile, SecretStore.Get(profile.Id), text, App.Config.TranslateFrom, target);
-            Toast.Close();
-            // Never paste into a window that the user switched to in the meantime.
-            if (Win32.GetForegroundWindow() == origin) await Translation.SelectionReader.ReplaceAsync(translated);
-            else ImageActions.CopyText(translated, L.T("The window changed, so the translation was copied instead"));
-        }
-        catch (Exception e) when (e is ServiceException or HttpRequestException or OperationCanceledException) { Toast.Show(L.T("Translation failed: {0}", Translator.Explain(e)), ToastKind.Error, seconds: 4); }
-    });
+            nint origin = OtherPrograms.Current.Active.Window;
+            Translation.SelectionReader.Show(origin, await Translation.SelectionReader.ReadAsync(allowClipboard: true));
+        });
+    }
 
     // ---- shelf and history ----
 

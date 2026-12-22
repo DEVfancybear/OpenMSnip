@@ -4,6 +4,8 @@ namespace OpenMSnip.Native;
 public static unsafe class InputSimulator
 {
     public const ushort Control = 0x11, Shift = 0x10, Alt = 0x12, LeftWin = 0x5B, RightWin = 0x5C;
+    /// <summary>Tells the hooks of the app that a key came from here.</summary>
+    public const nint Mark = 0x4F4D534E;
 
     public static void Wheel(int delta, bool horizontal = false)
     {
@@ -18,6 +20,7 @@ public static unsafe class InputSimulator
         var input = new Win32.INPUT { type = 1 };
         input.u.ki.wVk = vk;
         input.u.ki.dwFlags = up ? 2u : 0;
+        input.u.ki.dwExtraInfo = Mark;
         Win32.SendInput(1, &input, sizeof(Win32.INPUT));
     }
 
