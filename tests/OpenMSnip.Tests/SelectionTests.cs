@@ -37,6 +37,8 @@ static class SelectionTests
             Environment.SetEnvironmentVariable("OPENMSNIP_TEST", folder);
             Equal(new SelectedThing.Document(code, null), SelectedText.PathIn(@"%OPENMSNIP_TEST%\Main.cs"));
             True(SelectedText.PathIn("~/AppData") is SelectedThing.Folder);
+            foreach (var text in new[] { code, $" \"{code}\" ", $"`{code}`", new Uri(code).AbsoluteUri, code.Replace('\\', '/') }) Equal(code, SelectedText.AddressIn(text), text);
+            foreach (var text in new[] { code + ":12", "see " + code, code + "\n" + code, folder + @"\missing.txt", @"\\server\share\x.txt", "notes", "" }) True(SelectedText.AddressIn(text) is null, text);
             foreach (var text in new[] { folder + @"\missing.txt", @"\\server\share\x.txt", "//server/share", "Main.cs", "notes", file + "\n" + file, "file://server/share/x.txt", "C:" }) True(SelectedText.PathIn(text) is null, text);
         }));
         Test("selection: a color, a link or a path, but only one of them", () => WithFiles(folder =>

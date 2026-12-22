@@ -118,6 +118,14 @@ public static partial class SelectedText
         return null;
     }
 
+    /// <summary>The file or folder of a text that is nothing but its address, with or without quotation marks.</summary>
+    public static string? AddressIn(string text)
+    {
+        return text.Trim() is { Length: >= 3 and <= LongestPath } t ? Found(t) ?? Found(Unwrap(t)) : null;
+
+        static string? Found(string t) => Local(t) is { } path && (File.Exists(path) || Directory.Exists(path)) ? path : null;
+    }
+
     static SelectedThing? Existing(string text)
     {
         foreach (var candidate in (string[])[text, Unwrap(text)])

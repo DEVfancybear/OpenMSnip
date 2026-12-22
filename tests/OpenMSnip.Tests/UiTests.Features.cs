@@ -241,7 +241,7 @@ public static partial class UiTests
             App.Controller.AddTextToShelf("A note that was selected in another program");
             for (int i = 0; i < 4; i++) await OpenMSnip.Shelf.Library.AddPictureAsync(OpenMSnip.Shelf.Library.History, i % 2 == 0 ? Article() : Desktop(1280, 720));
             using var shelf = new OpenMSnip.Shelf.ShelfWindow();
-            shelf.Toggle();
+            shelf.Toggle(); shelf.ToggleKept();
             var w = Newest;
             await Frames(600);
             await Click(w, new Point(240, 100));

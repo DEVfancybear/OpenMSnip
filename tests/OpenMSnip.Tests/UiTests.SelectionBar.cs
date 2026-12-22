@@ -167,7 +167,8 @@ public static partial class UiTests
             var translators = App.Config.Translators; App.Config.Translators = [new TranslatorProfile { Id = "g", Kind = TranslatorKind.Google }];
             await Push(await BarFor(program, "Good morning"), "Improve the text"); await Says("needs a language model"); await Push(MessageWindow!, "Settings"); await Frames(150); True(!Newest.IsClosed && Floating("Translate") is null); CloseAll();
             App.Config.Translators = translators;
-            await Push(await BarFor(program, "Good morning"), "Explain the text"); await WaitFor(() => Has(Newest, "Replace the selected text"), "the window");
+            await Push(await BarFor(program, "Good morning"), "Explain the text"); await WaitFor(() => Floating("Translate") is { } w && Has(w, "Copy") && w.ClientSize.Height > 0, "the explanation"); True(!Has(Floating("Translate")!, "Replace the selected text"), "an explanation is only for reading"); CloseAll();
+            await Push(await BarFor(program, "Good morning"), "Improve the text"); await WaitFor(() => Has(Newest, "Replace the selected text"), "the improved text");
         }));
         await TestAsync("ui selection: programs that report nothing get the bar through a copy without a trace", () => WithBar(async (program, _) =>
         {

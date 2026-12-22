@@ -191,7 +191,9 @@ public static partial class UiTests
             OtherPrograms.Current = program;
             try
             {
-                async Task<HeadlessWindow> Take(string text) { program.Active = program.Active with { Window = 100 }; program.Select(text); return await Opened(() => App.Controller.Run(GlobalAction.TextTranslate)); }
+                // The program is asked for its selection first, so the window comes a moment later.
+                async Task<HeadlessWindow> Ask() { var before = s_platform.Windows.ToList(); App.Controller.Run(GlobalAction.TextTranslate); HeadlessWindow? w = null; await WaitFor(() => (w = s_platform.Windows.Except(before).FirstOrDefault()) is not null, "the window"); await Frames(400); return w!; }
+                Task<HeadlessWindow> Take(string text) { program.Active = program.Active with { Window = 100 }; program.Select(text); return Ask(); }
                 var w = await Take("Good morning"); await WaitFor(() => Answered(w, "Model a"), "the answer"); True(Has(w, "Replace the selected text"));
                 await Press(w, PhysicalKey.Enter, KeyModifiers.Alt); await WaitFor(() => program.Document == "m-a: Good morning", "the answer in the program"); True(w.IsClosed); await Frames(500);
                 // Another window came to the front and stays there: the answer is not lost.
@@ -200,7 +202,7 @@ public static partial class UiTests
                 await Push(MessageWindow!, "Copy translation"); Equal("m-a: Good night", await Copied()); program.StaysBehind = false;
                 // Without a selection the answer is written at the cursor.
                 program.Document = "ab"; program.Select(1, 0); program.Active = program.Active with { Window = 100 };
-                w = await Opened(() => App.Controller.Run(GlobalAction.TextTranslate)); await Type(w, "Hi"); await Press(w, PhysicalKey.Enter); await WaitFor(() => Answered(w, "Model a"), "the answer"); True(Has(w, "Insert at the cursor"));
+                w = await Ask(); await Type(w, "Hi"); await Press(w, PhysicalKey.Enter); await WaitFor(() => Answered(w, "Model a"), "the answer"); True(Has(w, "Insert at the cursor"));
                 await Press(w, PhysicalKey.Enter, KeyModifiers.Alt); await WaitFor(() => program.Document == "am-a: Hib", $"the answer at the cursor: {program.Document}"); await Frames(500);
                 // Without a window: into a fixed language, and with the backup service.
                 App.Config.ReplaceTarget = "ja"; program.Select("Good evening"); App.Controller.Run(GlobalAction.TranslateReplace);

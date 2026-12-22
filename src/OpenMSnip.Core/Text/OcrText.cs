@@ -32,7 +32,7 @@ public static class OcrText
         return sb.ToString();
     }
 
-    static bool NeedsSpace(char left, char right) => !IsCjk(left) && !IsCjk(right) || char.IsAsciiLetterOrDigit(left) != char.IsAsciiLetterOrDigit(right) && (char.IsAsciiLetterOrDigit(left) || char.IsAsciiLetterOrDigit(right)) && !IsPunctuation(left) && !IsPunctuation(right);
+    internal static bool NeedsSpace(char left, char right) => !IsCjk(left) && !IsCjk(right) || char.IsAsciiLetterOrDigit(left) != char.IsAsciiLetterOrDigit(right) && (char.IsAsciiLetterOrDigit(left) || char.IsAsciiLetterOrDigit(right)) && !IsPunctuation(left) && !IsPunctuation(right);
     static bool IsPunctuation(char c) => char.IsPunctuation(c) || c is >= '\u3000' and <= '\u303f' or >= '\uff00' and <= '\uff0f';
 
     /// <summary>Lines sorted top to bottom; pieces at the same height form one row from left to right.</summary>

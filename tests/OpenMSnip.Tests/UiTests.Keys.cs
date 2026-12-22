@@ -421,8 +421,8 @@ public static partial class UiTests
             var w = await Opened(() => OcrView.Show(Article()));
             await Recognized(w);
             Save(w, "keys-ocr");
-            await Twice(w, new Point(90, 97)); await Stroke(w, PhysicalKey.KeyC, Ctrl);
-            Equal("Release notes for March", await Copied(), "a double click takes the line");
+            await Twice(w, new Point(90, 97)); await Click(w, new Point(90, 97)); await Stroke(w, PhysicalKey.KeyC, Ctrl);
+            Equal("Release notes for March", await Copied(), "a triple click takes the line");
             await Stroke(w, PhysicalKey.KeyA, Ctrl); await Stroke(w, PhysicalKey.KeyC, Ctrl);
             var text = await Copied(); True(text?.Contains("Release notes for March") == true && text.Contains("Download now"), text ?? "nothing");
             CloseAll();

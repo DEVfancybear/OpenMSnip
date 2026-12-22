@@ -17,6 +17,18 @@ public sealed class AnnotationDocument
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
 
+    /// <summary>The marks together with their history, for a picture that can be edited again later.</summary>
+    public sealed record State(ImmutableList<Annotation> Items, ImmutableArray<ImmutableList<Annotation>> Undo, ImmutableArray<ImmutableList<Annotation>> Redo);
+
+    public State Save() => new(Items, [.. _undo], [.. _redo]);
+
+    public void Restore(State state)
+    {
+        (_pending, Items) = (null, state.Items);
+        _undo.Clear(); _undo.AddRange(state.Undo);
+        _redo.Clear(); _redo.AddRange(state.Redo);
+    }
+
     public int NextStepNumber() => Items.Where(a => a.Tool == ToolKind.Step).Select(a => a.Number).DefaultIfEmpty(0).Max() + 1;
 
     /// <summary>Groups every change until commit into one undo step (one drag = one undo).</summary>

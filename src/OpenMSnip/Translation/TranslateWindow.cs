@@ -117,7 +117,6 @@ public sealed partial class TranslateView : Component
         var window = view._window = ToolWindow.Show(L.T("Picture and translation"), view, size, min: new Size(760, 380));
         window.Remember(name);
         window.Closed += _ => { view._cancel.Cancel(); Speech.Stop(); };
-        picture.CodeClicked += code => ImageActions.CopyText(code, L.T("Copied the content of the code"));
         if (result is not null) { view._cache.Add(result.Request, result.Answer); view.Start(); }
         Ui.Run("ocr", async () =>
         {

@@ -14,7 +14,7 @@ public enum AppearanceMode { System, Light, Dark }
 /// before, such as the whole screen. The names are in the settings files of version 0.1.0.
 /// </summary>
 public enum QuickAccessMode { Off, SaveOnly, SaveAndCapture }
-public enum ShelfTrigger { TopEdgeHover, ManualOnly }
+public enum ShelfTrigger { TopEdgeHover, ManualOnly, AlwaysShown }
 public enum SearchEngine { Bing, Google, Baidu }
 public enum FullScreenOutput { Copy, Save, CopyAndSave }
 /// <summary>What a left click on the icon next to the clock does.</summary>
@@ -87,6 +87,8 @@ public sealed class AppConfig
     public float CornerRadiusRatio { get; set; }
     public ShelfTrigger ShelfTrigger { get; set; } = ShelfTrigger.TopEdgeHover;
     public bool AutoAddToShelf { get; set; } = true;
+    /// <summary>Strength of the light around pins in percent. 0 leaves only the picture.</summary>
+    public int PinGlow { get; set; } = 45;
     public QuickAccessMode QuickAccess { get; set; } = QuickAccessMode.SaveOnly;
     public double ToastSeconds { get; set; } = 2;
     public int HistoryLimit { get; set; } = 15;
@@ -201,6 +203,7 @@ public sealed class AppConfig
         LineWidth = Clamp(LineWidth, 1, 18, 3);
         DelaySeconds = Math.Clamp(DelaySeconds, 1, 60);
         HistoryLimit = Math.Clamp(HistoryLimit, 0, 200);
+        PinGlow = Math.Clamp(PinGlow, 0, 100);
         ToastSeconds = ToastSeconds <= 0 ? 0 : Math.Clamp(ToastSeconds, 0.5, 30);
         CornerRadiusRatio = Clamp(CornerRadiusRatio, 0, 1, 0);
         TranslateTextSize = Clamp(TranslateTextSize, 11, 22, 13.5f);

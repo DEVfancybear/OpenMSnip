@@ -138,4 +138,5 @@ public static class ImageActions
     public static void OpenLink(string url) => Opener.Link(url);
 
     public static Task<Bitmap?> LoadAsync(string path) => PictureCodecs.LoadAsync(path);
+    public static Task<Bitmap?> DecodeAsync(byte[] file) => PictureCodecs.DecodeAsync(file);
 }

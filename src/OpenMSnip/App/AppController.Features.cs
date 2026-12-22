@@ -24,6 +24,7 @@ public sealed partial class AppController
     {
         // Takes effect with the next picture: a number that is still being typed must not delete anything.
         Shelf.Library.History.Limit = App.Config.HistoryLimit;
+        _shelf?.Apply();
         if (App.Config.SelectionBarEnabled != _selectionBar is not null)
         {
             if (_selectionBar is null) _selectionBar = new Translation.SelectionBar();
@@ -115,13 +116,15 @@ public sealed partial class AppController
     Shelf.ShelfWindow? _shelf;
 
     void ToggleShelf() => _shelf?.Toggle();
-    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image); SayAdded(); });
-    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); SayAdded(); }
+    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.KeepAsync(image); _shelf?.Arrived(); });
+    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); Shelf.Library.SayAdded(); _shelf?.Arrived(); }
 
-    static void SayAdded()
+    /// <summary>A finished recording is on the shelf by itself, as a screenshot is.</summary>
+    public void RecordingSaved(string path)
     {
-        var added = Shelf.Library.Shelf.Items.FirstOrDefault();
-        Toast.Show(L.T("Added to the shelf"), actions: added is null ? [] : [new ToastAction(L.T("Undo"), () => Shelf.Library.Shelf.Remove([added.Id]))]);
+        if (!App.Config.AutoAddToShelf) return;
+        Shelf.Library.Shelf.AddFile(path, keep: false);
+        _shelf?.Arrived();
     }
 
     /// <summary>Keeps every finished picture in the history and offers the next step.</summary>
@@ -132,7 +135,7 @@ public sealed partial class AppController
         unseen |= result is { Action: CaptureAction.Copy } r && r.Region == r.Display.Bounds;
         if (App.Config.QuickAccess switch { QuickAccessMode.SaveAndCapture => copied || saved, QuickAccessMode.SaveOnly => saved || unseen, _ => false })
             Shelf.QuickCard.Show(image, (result?.Display ?? Displays.UnderCursor()).Scale, path);
-        if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf) await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image);
+        if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf && await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image)) _shelf?.Arrived();
         if (App.Config.HistoryLimit > 0) await Shelf.Library.AddPictureAsync(Shelf.Library.History, image);
     });
 }

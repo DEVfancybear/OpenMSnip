@@ -5,6 +5,7 @@ using AwAUI.Graphics;
 using AwAUI.Imaging;
 using OpenMSnip.Core;
 using Windows.Graphics.Imaging;
+using Windows.Storage.FileProperties;
 using Windows.Storage.Streams;
 using PropertyType = Windows.Foundation.PropertyType;
 
@@ -79,20 +80,39 @@ public static class PictureCodecs
         byte[] bytes;
         try { bytes = await File.ReadAllBytesAsync(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("image", "Reading an image file failed", e); return null; }
-        return await Task.Run(async () =>
-        {
-            if (ImageDecoder.CanDecode(bytes)) try { return ImageDecoder.Decode(bytes); } catch (Exception e) { Log.Info("image", $"Windows reads this file instead: {e.GetType().Name}"); }
-            // TIFF, HEIC and AVIF, and unusual files of the other kinds.
-            try { return await DecodeAsync(bytes); }
-            catch (Exception e) { Log.Warn("image", "Decoding an image file failed", e); return null; }
-        });
+        return await DecodeAsync(bytes);
     }
 
-    static async Task<Bitmap> DecodeAsync(byte[] bytes)
+    /// <summary>Null when neither AwAUI nor Windows can read the content of the file.</summary>
+    public static Task<Bitmap?> DecodeAsync(byte[] file) => Task.Run<Bitmap?>(async () =>
     {
-        using var stream = new InMemoryRandomAccessStream();
-        using (var writer = new DataWriter(stream)) { writer.WriteBytes(bytes); await writer.StoreAsync(); writer.DetachStream(); }
-        stream.Seek(0);
+        if (ImageDecoder.CanDecode(file)) try { return ImageDecoder.Decode(file); } catch (Exception e) { Log.Info("image", $"Windows reads this file instead: {e.GetType().Name}"); }
+        // TIFF, HEIC and AVIF, and unusual files of the other kinds.
+        try
+        {
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream)) { writer.WriteBytes(file); await writer.StoreAsync(); writer.DetachStream(); }
+            stream.Seek(0);
+            return await ReadAsync(stream);
+        }
+        catch (Exception e) { Log.Warn("image", "Decoding a picture failed", e); return null; }
+    });
+
+    /// <summary>What Explorer shows for a file: a frame of a video, the first page of a document or the icon of the program.</summary>
+    public static async Task<Bitmap?> PreviewAsync(string path)
+    {
+        try
+        {
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
+            using var preview = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, 256, ThumbnailOptions.ResizeThumbnail);
+            return preview is null ? null : await ReadAsync(preview);
+        }
+        // The system reports every failure as another kind of error; a card without a preview still works.
+        catch (Exception e) { Log.Warn("image", "Windows has no preview for a file", e); return null; }
+    }
+
+    static async Task<Bitmap> ReadAsync(IRandomAccessStream stream)
+    {
         var decoder = await BitmapDecoder.CreateAsync(stream);
         if ((long)decoder.PixelWidth * decoder.PixelHeight > MaxPixels) throw new NotSupportedException("The picture is too large");
         var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, new BitmapTransform(), ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb);

@@ -15,6 +15,15 @@ public sealed partial class PopupMenu
 
     readonly List<Entry> _entries = [];
 
+    /// <summary>What the menu offers, in its order. A separator has no text.</summary>
+    public IEnumerable<(string? Text, Action? Click)> Items => _entries.Select(e => e switch
+    {
+        Entry.Command c => ((string?)c.Text, (Action?)c.Click), Entry.Submenu s => (s.Text, null), Entry.Line => (null, null),
+    });
+    /// <summary>Tests receive the menu here instead of seeing it on the screen.</summary>
+    internal static Action<PopupMenu>? Shown;
+    internal PopupMenu? Below(string text) => _entries.OfType<Entry.Submenu>().FirstOrDefault(s => s.Text == text)?.Menu;
+
     public PopupMenu Add(string text, Action click, bool isChecked = false, bool enabled = true) { _entries.Add(new Entry.Command(text, click, isChecked, enabled)); return this; }
     public PopupMenu Separator() { _entries.Add(new Entry.Line()); return this; }
     public PopupMenu Submenu(string text, PopupMenu menu) { _entries.Add(new Entry.Submenu(text, menu)); return this; }
@@ -47,6 +56,7 @@ public sealed partial class PopupMenu
 
     public void Show(Window owner)
     {
+        if (Shown is { } shown) { shown(this); return; }
         List<Action> commands = [with(capacity: _entries.Count)];
         nint menu = Build(commands);
         var p = Win32.CursorPosition;

@@ -301,22 +301,23 @@ public static partial class LiveTests
                 foreach (var i in Library.Shelf.Items.ToList()) Library.Shelf.Remove([i.Id]);
                 using var picture = Pixels.Render(new PixelSize(200, 100), 1, _ => { }, Color.Parse("#00aa00"));
                 await Library.AddPictureAsync(Library.Shelf, picture);
-                App.Controller.Run(GlobalAction.ToggleShelf);
+                // Always shown, because the pointer leaves the shelf with every drag.
+                App.Config.ShelfTrigger = ShelfTrigger.AlwaysShown; App.Controller.ApplySettings();
                 try
                 {
                     nint shelf = await Until("the shelf", () => OwnWindow("OpenMSnip Shelf"));
                     await Task.Delay(500);
                     Win32.GetWindowRect(shelf, out var r);
                     float s = Displays.At(r.Left, r.Top).Scale;
-                    await RealDrag((r.Left + (int)(80 * s), r.Top + (int)(110 * s)), other.At(100, 200), w => w == other.Window);
+                    await RealDrag((r.Left + (int)(80 * s), r.Top + (int)(80 * s)), other.At(100, 200), w => w == other.Window);
                     var dropped = await other.Says("drop");
                     Equal(Library.Shelf.Items[0].Path, dropped); True(File.Exists(dropped));
                     await Task.Delay(300);
-                    await RealDrag(other.At(300, 200), (r.Left + (int)(500 * s), r.Top + (int)(110 * s)), w => w == shelf);
+                    await RealDrag(other.At(300, 200), ((r.Left + r.Right) / 2, r.Top + (int)(110 * s)), w => w == shelf);
                     await Until("the file on the shelf", () => Library.Shelf.Items.Any(i => i.Path == file));
                     Equal(2, Library.Shelf.Items.Count);
                 }
-                finally { App.Controller.Run(GlobalAction.ToggleShelf); }
+                finally { App.Config.ShelfTrigger = ShelfTrigger.ManualOnly; App.Controller.ApplySettings(); }
                 // The small preview after a capture can be dragged as well.
                 using var fresh = Pixels.Render(new PixelSize(300, 200), 1, _ => { }, Color.Parse("#aa0000"));
                 QuickCard.Show(fresh, 1, null);
@@ -337,6 +338,7 @@ public static partial class LiveTests
         await Live("live mouse: the shelf opens at the top edge and closes again", async () =>
         {
             s_movedMouse = true;
+            Library.Shelf.AddText("An empty shelf stays closed");
             App.Config.ShelfTrigger = ShelfTrigger.TopEdgeHover;
             try
             {
