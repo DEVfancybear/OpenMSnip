@@ -120,6 +120,24 @@ public static class TextTests
 
     public static void Run()
     {
+        Test("text: every interface string has a Vietnamese text with the same placeholders", () =>
+        {
+            foreach (var (english, vietnamese) in L.Vietnamese)
+            {
+                static string Marks(string s) => string.Join(",", System.Text.RegularExpressions.Regex.Matches(s, @"\{+\w+\}+").Select(m => m.Value).Order());
+                True(vietnamese.Trim().Length > 0, english); Equal(Marks(english), Marks(vietnamese), english);
+            }
+            // The sources are next to the tests in a checkout.
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "OpenMSnip"))) root = root.Parent;
+            if (root is null) return;
+            var missing = Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\"))
+                .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "\\b(?:L\\.T|Tip)\\(\"((?:[^\"\\\\]|\\\\.)*)\"").Select(m => System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value)))
+                .Concat(Enum.GetValues<GlobalAction>().Select(a => { L.SetLanguage(AppLanguage.English); return a.Title(); })).Concat(Enum.GetValues<CanvasAction>().Select(a => a.Title()))
+                .Distinct().Where(s => !L.Vietnamese.ContainsKey(s)).ToList();
+            True(missing.Count == 0, "missing: " + string.Join(" | ", missing));
+            L.SetLanguage(AppLanguage.Vietnamese); Equal("Đã lưu: a.png", L.T("Saved: {0}", "a.png")); L.SetLanguage(AppLanguage.English); Equal("Undo", L.T("Undo"));
+        });
         Test("qr: code words and check words of the standard's example", () =>
         {
             // ISO/IEC 18004 Annex I, "01234567" as version 1-M.

@@ -52,7 +52,6 @@ public sealed class AppConfig
     public ExportFormat ExportFormat { get; set; } = ExportFormat.Png;
     public bool ExportAt1x { get; set; }
     public AppearanceMode Appearance { get; set; } = AppearanceMode.Dark;
-    public bool TerminalPasteEnabled { get; set; } = true;
     public string FilenameTemplate { get; set; } = OpenMSnip.Core.FilenameTemplate.Default;
     public BackdropAspect BackdropAspect { get; set; } = BackdropAspect.Auto;
     public WatermarkConfig Watermark { get; set; } = new();
@@ -69,7 +68,7 @@ public sealed class AppConfig
     public string TranslateFrom { get; set; } = Languages.Auto;
     /// <summary>Target language, and the one used when the text is already in the target language.</summary>
     public string TranslateTo { get; set; } = Languages.SystemLanguage;
-    public string TranslateSecond { get; set; } = Languages.SystemLanguage == "en" ? "zh-Hans" : "en";
+    public string TranslateSecond { get; set; } = Languages.SystemLanguage == "en" ? "vi" : "en";
     /// <summary>Service used for pictures and for replacing text. Empty means the first enabled one.</summary>
     public string MainTranslator { get; set; } = "";
     public LatexOptions Latex { get; set; } = new();

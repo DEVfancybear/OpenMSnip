@@ -25,7 +25,8 @@ namespace OpenMSnip.Tests
         public static int Passed, Failed;
         public static string? Filter, Output;
 
-        public static bool Wants(string name) => Filter is null || name.Contains(Filter, StringComparison.OrdinalIgnoreCase);
+        /// <summary>"!text" runs everything else, which lets two runs share the work.</summary>
+        public static bool Wants(string name) => Filter is null || (Filter.StartsWith('!') ? !name.StartsWith(Filter[1..], StringComparison.OrdinalIgnoreCase) : name.Contains(Filter, StringComparison.OrdinalIgnoreCase));
 
         public static void Test(string name, Action body)
         {

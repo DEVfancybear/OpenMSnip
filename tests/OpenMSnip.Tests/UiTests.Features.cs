@@ -159,6 +159,17 @@ public static partial class UiTests
             await Frames(300);
             CloseAll();
         });
+        await TestAsync("ui vietnamese: pages in Vietnamese", async () =>
+        {
+            L.SetLanguage(AppLanguage.Vietnamese);
+            foreach (var page in Enum.GetValues<SettingsPage>()) { SettingsView.Show(page); await Frames(200); Save(Newest, "vi-" + page.ToString().ToLowerInvariant()); }
+            CloseAll();
+            var (w, _) = await OpenCapture();
+            await Drag(w, new Point(200, 150), new Point(900, 450));
+            Save(w, "vi-capture");
+            await Press(w, PhysicalKey.Escape); await Press(w, PhysicalKey.Escape);
+            L.SetLanguage(AppLanguage.English);
+        });
         await TestAsync("ui settings: every page opens, and keys can be recorded", async () =>
         {
             App.Config.Translators.Add(new TranslatorProfile { Id = "claude", Kind = TranslatorKind.Anthropic, Name = "Claude", Endpoint = "https://api.anthropic.com/v1", Model = "claude-haiku-5-5" });

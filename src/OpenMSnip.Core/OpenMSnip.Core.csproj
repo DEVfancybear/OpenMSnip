@@ -5,6 +5,9 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Resources\*.json" LogicalName="OpenMSnip.Core.Resources.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OpenMSnip.Tests" />
     <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
   </ItemGroup>

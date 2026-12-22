@@ -59,7 +59,7 @@ public sealed partial class SettingsView : Component
         .st-last { border-bottom-width: 0; }
         .st-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
         .st-note { font-size: 12px; color: var(--aw-text-muted); line-height: 1.35; }
-        .st-field { width: 230px; flex-shrink: 0; }
+        .st-field { width: 230px; flex-shrink: 0; overflow: hidden; }
         .st-key { min-width: 120px; height: 30px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--aw-border); background-color: var(--aw-control); display: flex; align-items: center; justify-content: center; cursor: pointer; }
         .st-key.on { border-color: #3b82f6; color: #3b82f6; }
         .st-key.bad { border-color: var(--aw-danger); color: var(--aw-danger); }
@@ -138,7 +138,7 @@ public sealed partial class SettingsView : Component
     IEnumerable<Node> General() =>
     [
         Card(
-            Choice(L.T("Language"), null, [(AppLanguage.System, L.T("Same as Windows")), (AppLanguage.English, "English"), (AppLanguage.SimplifiedChinese, "简体中文"), (AppLanguage.TraditionalChinese, "繁體中文")], C.Language, v =>
+            Choice(L.T("Language"), null, [(AppLanguage.System, L.T("Same as Windows")), (AppLanguage.Vietnamese, "Tiếng Việt"), (AppLanguage.English, "English")], C.Language, v =>
             {
                 C.Language = v; L.SetLanguage(v); App.Controller.RebuildMenu();
             }),
@@ -201,7 +201,7 @@ public sealed partial class SettingsView : Component
         [
             Card(
                 Choice(L.T("Recognition language"), L.T("Windows provides the languages. Add more under Windows Settings > Time & language > Language."), [("", L.T("Same as Windows")), .. installed], C.OcrLanguage, v => C.OcrLanguage = v),
-                Choice(L.T("Show the result"), null, [(OcrPresentation.Auto, L.T("Copy short text, open a window for long text")), (OcrPresentation.SilentCopy, L.T("Always copy")), (OcrPresentation.DualPane, L.T("Always open a window"))], C.OcrPresentation, v => C.OcrPresentation = v),
+                Choice(L.T("Show the result"), L.T("Automatic copies short text and opens a window for long text."), [(OcrPresentation.Auto, L.T("Automatic")), (OcrPresentation.SilentCopy, L.T("Always copy")), (OcrPresentation.DualPane, L.T("Always open a window"))], C.OcrPresentation, v => C.OcrPresentation = v),
                 Switch(L.T("Join lines into paragraphs"), null, C.OcrMergeParagraphs, v => C.OcrMergeParagraphs = v),
                 Choice(L.T("Search engine"), null, [.. Enum.GetValues<SearchEngine>().Select(e => (e, e.ToString()))], C.SearchEngine, v => C.SearchEngine = v)),
             Group(L.T("Formulas to LaTeX")),

@@ -6,42 +6,49 @@ OpenMSnip is an **unofficial port** of the macOS app [MSnip](https://github.com/
 [AwAUI](https://github.com/AwAUI/AwAUI). It is not affiliated with or endorsed by the MSnip author.
 
 > **Work in progress.** The list below says what exists today. Most of it is covered by automated tests on a simulated
-> desktop; everyday use on real desktops has barely been tested yet.
+> desktop. On a real desktop, only starting the app, capturing and recording have been tried, on one Windows 10 computer.
 
 ## What works
 
 - **Capture**: drag a region or click a window, magnifier with color values, full screen, delayed and repeated capture.
-- **Annotate**: text, shapes, arrows, pen, highlighter, numbered steps, mosaic, blur, eraser and spotlight, with undo; watermark and export options.
+- **Annotate**: text, shapes, arrows, pen, highlighter, numbered steps, mosaic, blur, eraser and spotlight, with undo; watermark, gradient background and rounded corners. One button covers e-mail addresses, phone numbers, card numbers and keys; always check the result yourself.
 - **Pin**: keep pictures above other windows; zoom, rotate, flip and annotate them.
 - **Scrolling screenshot**: stitches vertically or horizontally while you scroll, with fixed headers and footers removed.
+- **Recording**: a region as GIF or MP4 (H.264), with system sound, microphone, clicks and shortcuts on screen; trim, speed and size before saving.
 - **Text recognition**: uses the OCR built into Windows; reads QR codes; can send a formula to a service of your choice and return LaTeX.
 - **Translation**: selected text, typed text, or a picture in place. Supports Google, Microsoft, DeepL, OpenAI-compatible APIs, Anthropic, Gemini and others.
+- **Shelf, history and collage**: keep pictures, files and text at the top edge of the screen, find recent screenshots, join several pictures into one.
+- **Settings** for all of this, in **English and Vietnamese**.
 
 | Default shortcut | Action |
 | --- | --- |
 | `Alt+A` | Capture |
 | `Alt+S` | Full screen |
 | `Alt+W` | Delayed capture |
-| `Alt+T` | Pin the clipboard |
 | `Alt+F` | Scrolling screenshot |
+| `Alt+R` | Record; again to finish |
+| `Alt+T` | Pin the clipboard |
+| `Alt+Q` | Shelf |
 | `Alt+E` | Recognize text |
+| `Alt+D` | Translate a region |
 | `Alt+X` | Translate the selected text |
 | `Alt+Shift+X` | Replace the selected text with its translation |
-| `Alt+D` | Translate |
 
-## Not there yet
+All of them can be changed in the settings.
 
-- Screen recording (GIF and MP4), the shelf, history and the collage studio. Their menu items and shortcuts do nothing for now.
-- The settings window. Until it exists, settings are changed in the configuration file, and services that need a key cannot be set up.
-- The Chinese interface of the original. The app is in English.
-- Several displays with different scaling have not been tested.
+## Limits
 
-Text recognition only knows the languages whose OCR pack is installed in Windows.
+- Several displays, and displays with different scaling, have not been tested.
+- The translation and formula services have been tested against simulated answers only, not with real accounts.
+- Recording the microphone, and dragging pictures from the shelf into other programs, have not been tested on a real desktop.
+- The preview in the recording window plays without sound; the saved video has it.
+- The Chinese interface of the original is not included.
+- Text recognition only knows the languages whose OCR pack is installed in Windows.
 
 ## Privacy
 
-Translation and formula recognition send the text or picture to the service you use. Google is the default for translation.
-Capturing, annotating, pinning and text recognition stay on your computer.
+"Check now" on the About page asks GitHub for the newest release. Translation and formula recognition send the text or picture to the service you use. Google is the default for translation.
+Capturing, recording, annotating, pinning, history and text recognition stay on your computer.
 
 ## Build
 
@@ -55,6 +62,7 @@ Tests:
 
 ```powershell
 dotnet run --project tests/OpenMSnip.Tests
+dotnet run --project tests/OpenMSnip.Tests -- "ui settings" --out screens
 ```
 
 `src/OpenMSnip.Core` holds the logic without windows, `src/OpenMSnip` the app, `tests/OpenMSnip.Tests` a console test runner.
