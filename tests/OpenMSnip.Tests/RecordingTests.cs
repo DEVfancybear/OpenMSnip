@@ -113,9 +113,13 @@ public static class RecordingTests
         Test("rec: live recording keeps time, also with a pause and with sound", () =>
         {
             using var r = new ScreenRecorder(new PixelRect(0, 0, 320, 200), 30, true, true, false);
-            Thread.Sleep(500); r.Pause(); long paused = r.Milliseconds; Thread.Sleep(300); Equal(paused, r.Milliseconds); r.Resume(); Thread.Sleep(400);
+            // A busy computer sleeps longer than asked, so the length is compared with a clock.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Thread.Sleep(500); r.Pause(); clock.Stop(); long paused = r.Milliseconds; Thread.Sleep(300); Equal(paused, r.Milliseconds); r.Resume(); clock.Start(); Thread.Sleep(400);
+            double least = clock.Elapsed.TotalMilliseconds;
             using var clip = r.Stop(1)!;
-            True(clip.Frames.Count >= 1); Near(900, clip.Frames.Duration, 90);
+            double most = clock.Elapsed.TotalMilliseconds;
+            True(clip.Frames.Count >= 1); True(clip.Frames.Duration > least - 90 && clip.Frames.Duration < most + 90, $"{clip.Frames.Duration} ms, the clock said {least:0} to {most:0}");
             foreach (var w in r.Warnings) Console.WriteLine("     note: " + w);
         });
         Test("rec: sound is placed by time and mixed", () =>

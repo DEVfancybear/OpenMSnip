@@ -26,6 +26,8 @@ public static partial class UiTests
         Log.Directory = Path.Combine(home, "logs");
         s_platform = new HeadlessPlatform();
         Ui.Initialize(s_platform);
+        // The size of windows must not depend on the computer that runs the tests.
+        Displays.Simulated = [new Display(1, "test", new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1040), 1, true)];
         AwAppBuilder.Create().UsePlatform(s_platform).UseShutdownMode(ShutdownMode.OnExplicitShutdown).Run<TestApp>([]);
         Directory.Delete(home, true);
         return Task.CompletedTask;

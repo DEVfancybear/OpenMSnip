@@ -414,7 +414,7 @@ public static partial class UiTests
         await TestAsync("ui actions: text in a picture is selected and copied", async () =>
         {
             var w = await Opened(() => OcrView.Show(Article()));
-            await Frames(1200);
+            await Recognized(w);
             Save(w, "keys-ocr");
             await Twice(w, new Point(90, 97)); await Stroke(w, PhysicalKey.KeyC, Ctrl);
             Equal("Release notes for March", await Copied(), "a double click takes the line");

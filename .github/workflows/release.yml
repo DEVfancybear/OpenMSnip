@@ -1,0 +1,41 @@
+name: Release
+
+# A tag such as v0.2.0 publishes the program. The tag, the version in Directory.Build.props and a section in CHANGELOG.md belong together.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Check the version and take its notes
+        shell: pwsh
+        run: scripts/release-notes.ps1 -Tag $env:GITHUB_REF_NAME -Output notes.md
+      - name: Build the program and the tests natively
+        shell: pwsh
+        run: |
+          scripts/package.ps1
+          dotnet publish tests/OpenMSnip.Tests/OpenMSnip.Tests.csproj -c Release -r win-x64 -o artifacts/tests -p:DebugType=none
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          scripts/test.ps1 -Exe artifacts/tests/OpenMSnip.Tests.exe
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @('artifacts/OpenMSnip.exe') + (Get-ChildItem artifacts/OpenMSnip-*-win-x64.zip).FullName
+          gh release create $env:GITHUB_REF_NAME $files --verify-tag --title "OpenMSnip $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file notes.md
+          exit $LASTEXITCODE
