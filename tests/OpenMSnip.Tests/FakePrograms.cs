@@ -28,6 +28,8 @@ sealed class FakePrograms : IOtherPrograms
     public KeyModifiers Modifiers { get; set; }
     public bool Terminal { get; set; }
     public string Keys = "";
+    /// <summary>Browsers report a line break in another way than they copy it.</summary>
+    public string? LineBreak { get; set; }
     /// <summary>What the program does before it handles a key.</summary>
     public Action<char>? Pressed { get; set; }
 
@@ -48,7 +50,9 @@ sealed class FakePrograms : IOtherPrograms
 
     public SelectionReading Read(int limit) =>
         Secret ? new SelectionReading.Secret() : !Reports ? new SelectionReading.Unknown() : Length == 0 ? new SelectionReading.Empty(Control, Editable == true)
-        : new SelectionReading.Selected(Selection[..Math.Min(limit, Length)], Length <= limit, Bounds, Control, Editable, Parts);
+        : new SelectionReading.Selected(Told(Selection[..Math.Min(limit, Length)]), Length <= limit, Bounds, Control, Editable, Parts);
+
+    string Told(string text) => LineBreak is { } lines ? text.ReplaceLineEndings(lines) : text;
 
     public Task PressAsync(char key)
     {

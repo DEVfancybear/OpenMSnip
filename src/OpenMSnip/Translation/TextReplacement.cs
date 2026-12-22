@@ -97,7 +97,9 @@ public static class TextReplacement
         // A program that did not say that its text is fixed still has the old selection then.
         return selection.Editable is null && Same(await SelectionReader.AskAsync(Limit, copy: false)) ? L.T("This text cannot be changed") : null;
 
-        bool Same(SelectionReading now) => now is SelectionReading.Selected { Complete: true, Parts: 1 } s && s.Text == selection.Text && s.Control == selection.Control;
+        // Browsers begin to answer only after the first question. What was copied until then names no control, and its lines may end in another way.
+        bool Same(SelectionReading now) => now is SelectionReading.Selected { Complete: true, Parts: 1 } s && s.Text.ReplaceLineEndings("\n") == selection.Text.ReplaceLineEndings("\n")
+            && (s.Control == selection.Control || s.Control.Length == 0 || selection.Control.Length == 0);
     }
 
     /// <summary>Writes at the cursor. Text that was selected since would be lost, so then nothing happens.</summary>

@@ -111,6 +111,18 @@ public static partial class UiTests
                 await Push(MessageWindow!, "Copy translation");
                 Equal("Dịch: Good morning", await Copied());
             }));
+        // Browsers prepare their answers only after the first question, so the first reading is a copy and the second one is not.
+        await TestAsync("ui selection: a program that begins to answer meanwhile has the same selection", () => WithProgram(async (program, model) =>
+        {
+            program.Select("Good morning\r\nand good night"); program.Reports = false;
+            var ready = new TaskCompletionSource(); model.Ready = ready.Task;
+            ReplaceSelection();
+            await WaitFor(() => Message().Contains("Translating and replacing") && program.Watching > 0, "the start");
+            program.Reports = true; program.LineBreak = "\n";
+            ready.SetResult();
+            await Says("Replaced with the translation");
+            True(program.Document.StartsWith("Dịch: "), program.Document);
+        }));
         await TestAsync("ui selection: a translation can be cancelled", () => WithProgram(async (program, model) =>
         {
             program.Select("Good morning");

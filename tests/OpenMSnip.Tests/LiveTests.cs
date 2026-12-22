@@ -64,6 +64,7 @@ public static partial class LiveTests
                 await KeyTests();
                 await DisplayTests();
                 await OtherTests();
+                await SelectionTests();
             }
             catch (Exception e) { Failed++; Console.WriteLine("FAIL live: " + e); }
             finally
