@@ -162,9 +162,7 @@ sealed class ShelfView(ShelfWindow owner) : Component
     /// <summary>Chosen cards in the order in which they were chosen, which is the order of a collage.</summary>
     readonly List<string> _chosen = [];
     readonly ScrollController _scroll = new();
-    string? _hover;
-    bool _over, _menu, _dragging;
-    (string Id, Point At)? _pressed;
+    bool _over;
 
     /// <summary>The space for this many cards without scrolling.</summary>
     public static float WidthOf(int cards) => cards * (CardWidth + Gap) - Gap + 42;
@@ -172,7 +170,7 @@ sealed class ShelfView(ShelfWindow owner) : Component
     public void Refresh() => Invalidate();
 
     /// <summary>A menu is open or a card is on its way to another program.</summary>
-    public bool IsBusy => _menu || _dragging;
+    public bool IsBusy { get; set; }
 
     protected override void OnMount() => Library.Shelf.Changed += Changed;
     protected override void OnUnmount() => Library.Shelf.Changed -= Changed;
@@ -213,10 +211,26 @@ sealed class ShelfView(ShelfWindow owner) : Component
 
     IReadOnlyList<StoredItem> Chosen { get { var items = Library.Shelf.Items; return [.. _chosen.Select(id => items.FirstOrDefault(i => i.Id == id)).OfType<StoredItem>()]; } }
 
+    /// <summary>The selection when this card belongs to it, otherwise the card alone.</summary>
+    public IReadOnlyList<StoredItem> With(StoredItem item) => _chosen.Contains(item.Id) ? Chosen : [item];
+
+    public void Choose(StoredItem item)
+    {
+        if (!_chosen.Remove(item.Id)) _chosen.Add(item.Id);
+        Invalidate();
+    }
+
+    public void Hint(string? text) => owner.Hint(text);
+
+    /// <summary>The shelf goes out of the way of a window that it opened, unless it is to stay.</summary>
+    public void Leave() { if (!owner.IsKept) owner.Close(); }
+
     protected override Node Build()
     {
         var items = Library.Shelf.Items;
         var chosen = Chosen;
+        // A button that goes away with the selection does not hear that the pointer left it.
+        Div Button(string icon, string name, Action click, bool active = false, bool enabled = true, string css = "", string? label = null) => Ui.IconButton(icon, name, _ => { Hint(null); click(); }, active, enabled, Hint, css, label);
         int pictures = chosen.Count(Library.IsPicture);
         var join = pictures > 0 ? L.T("Join the pictures ({0})", pictures) : L.T("Join the pictures");
         return new Div
@@ -227,18 +241,18 @@ sealed class ShelfView(ShelfWindow owner) : Component
                 OnDragOver = e => { e.Effect = DragDropEffects.Copy; if (!_over) { _over = true; Invalidate(); } },
                 OnDragLeave = _ => { _over = false; Invalidate(); },
                 // A card dropped back on the shelf is already there.
-                OnDrop = e => { _over = false; e.Effect = DragDropEffects.Copy; Invalidate(); if (!_dragging) { var data = e.Data; Ui.Run("shelf", () => Library.AddAsync(data)); } },
+                OnDrop = e => { _over = false; e.Effect = DragDropEffects.Copy; Invalidate(); if (!IsBusy) { var data = e.Data; Ui.Run("shelf", () => Library.AddAsync(data)); } },
                 Children =
                 [
                     Ui.Row(
                         new Text(chosen.Count > 0 ? L.T("{0} selected", chosen.Count) : L.T("Shelf · {0}", items.Count)) { Class = "ib-label grow sh-title" },
-                        chosen.Count > 0 ? Ui.IconButton("copy", L.T("Copy the files"), _ => CopyFiles(chosen), hover: owner.Hint) : null,
-                        chosen.Count > 0 ? Ui.IconButton("trash", L.T("Remove from the shelf"), _ => Library.Shelf.Remove(chosen.Select(i => i.Id)), hover: owner.Hint, css: "danger") : null,
-                        Ui.IconButton("collage", join, _ => Join(pictures > 0 ? chosen : [.. items.Where(Library.IsPicture).Take(2).Reverse()]), hover: owner.Hint, enabled: items.Any(Library.IsPicture), label: pictures > 0 ? pictures.ToString() : null),
-                        Ui.IconButton("plus", L.T("Add the clipboard"), _ => Ui.Run("shelf", AddClipboard), hover: owner.Hint),
-                        Ui.IconButton("history", L.T("History"), _ => { HistoryView.Show(); Leave(); }, hover: owner.Hint),
-                        Ui.IconButton("pin", owner.IsKept ? L.T("Close by itself again") : L.T("Keep the shelf open"), _ => owner.ToggleKept(), active: owner.IsKept, hover: owner.Hint),
-                        Ui.IconButton("close", L.T("Close"), _ => owner.Close(), hover: owner.Hint, css: "danger")),
+                        chosen.Count > 0 ? Button("copy", L.T("Copy the files"), () => CopyFiles(chosen)) : null,
+                        chosen.Count > 0 ? Button("trash", L.T("Remove from the shelf"), () => Library.Shelf.Remove(chosen.Select(i => i.Id)), css: "danger") : null,
+                        Button("collage", join, () => Join(pictures > 0 ? chosen : [.. items.Where(Library.IsPicture).Take(2).Reverse()]), enabled: items.Any(Library.IsPicture), label: pictures > 0 ? pictures.ToString() : null),
+                        Button("plus", L.T("Add the clipboard"), () => Ui.Run("shelf", AddClipboard)),
+                        Button("history", L.T("History"), () => { HistoryView.Show(); Leave(); }),
+                        Button("pin", owner.IsKept ? L.T("Close by itself again") : L.T("Keep the shelf open"), owner.ToggleKept, active: owner.IsKept),
+                        Button("close", L.T("Close"), owner.Close, css: "danger")),
                     items.Count == 0
                         ? new Div { Class = "sh-empty", Children = [new Text(L.T("Drop pictures, files or text here"))] }
                         : new Div { Class = "sh-body", Children = Cards(items) },
@@ -249,7 +263,7 @@ sealed class ShelfView(ShelfWindow owner) : Component
 
     NodeList Cards(IReadOnlyList<StoredItem> items)
     {
-        var list = new NodeList { new Div { Class = "sh-list", ScrollController = _scroll, Children = [.. items.Select(Card)], OnWheel = e => { e.PreventDefault(); Scroll(e.DeltaY < 0 ? -120 : 120); } } };
+        var list = new NodeList { new Div { Class = "sh-list", ScrollController = _scroll, Children = [.. items.Select(i => new ShelfCard(this, i, _chosen.IndexOf(i.Id) + 1) { Key = i.Id })], OnWheel = e => { e.PreventDefault(); Scroll(e.DeltaY < 0 ? -120 : 120); } } };
         if (owner.Bounds.Width >= WidthOf(items.Count) * owner.Scale) return list;
         Div Arrow(string icon, string name, string css, float by) => new() { Class = "sh-page " + css, Role = Role.Button, AriaLabel = name, Children = [Icons.Get(icon)], OnClick = _ => Scroll(by) };
         list.Add(Arrow("chevron-left", L.T("Previous"), "sh-left", -Page));
@@ -259,114 +273,7 @@ sealed class ShelfView(ShelfWindow owner) : Component
 
     void Scroll(float by) => _ = _scroll.ScrollTo(_scroll.OffsetX + by, 0, new ScrollAnimation());
 
-    /// <summary>The shelf goes out of the way of a window that it opened, unless it is to stay.</summary>
-    void Leave() { if (!owner.IsKept) owner.Close(); }
-
     void Join(IReadOnlyList<StoredItem> items) { Library.OpenCollage(items); Leave(); }
-
-    static string TimeOf(StoredItem item) => item.Added.Date == DateTime.Today ? $"{item.Added:HH:mm}" : $"{item.Added:dd/MM HH:mm}";
-
-    static (string Name, string Kind) Caption(StoredItem item) => item switch
-    {
-        StoredPicture p => (TimeOf(p), Library.SizeOf(p) is { } s ? $"{s.Width}×{s.Height}" : ""),
-        StoredFile f => (Path.GetFileNameWithoutExtension(f.Name), Path.GetExtension(f.Name).TrimStart('.').ToUpperInvariant() is { Length: > 0 } type ? type : L.T("Folder")),
-        StoredText t => (TimeOf(t), L.T("{0} characters", t.Content.Length)),
-    };
-
-    Node Card(StoredItem item)
-    {
-        bool picture = Library.IsPicture(item);
-        int order = _chosen.IndexOf(item.Id) + 1;
-        void BeginDrag(PointerEvent e)
-        {
-            if (_pressed is not { } p || p.Id != item.Id) return;
-            _pressed = null;
-            var source = e.CurrentTarget as Element;
-            Ui.Run("shelf", () => DragOut(source, item));
-        }
-        var (name, kind) = Caption(item);
-        var children = new NodeList();
-        if (item is StoredText { Content: var content }) children.Add(new Text(content.Length > 220 ? content[..220] : content) { Class = "sh-text" });
-        else if (Library.Thumbnail(item, Invalidate) is { } thumb) children.Add(Thumb.Node(thumb, "sh-thumb", cover: picture));
-        else children.Add(new Div { Class = "sh-empty", Children = [Icons.Get(picture ? "image" : Path.HasExtension(item.Path) ? "file" : "folder", 28)] });
-        children.Add(new Div { Class = "sh-foot", Children = [new Text(name) { Class = "sh-name" }, new Text(kind) { Class = "sh-kind" }] });
-        if (order > 0) children.Add(new Div { Class = "sh-order", Children = [new Text(order.ToString())] });
-        if (_hover == item.Id)
-        {
-            var tools = new NodeList { Ui.IconButton("copy", item is StoredText ? L.T("Copy text") : L.T("Copy"), _ => Library.Copy(item), hover: owner.Hint) };
-            if (picture || item is StoredText) tools.Add(Ui.IconButton("pin", L.T("Pin to desktop"), _ => Library.Pin(item, Displays.UnderCursor().Scale), hover: owner.Hint));
-            else tools.Add(Ui.IconButton("folder", L.T("Show in folder"), _ => ImageActions.Reveal(item.Path), hover: owner.Hint));
-            if (picture)
-            {
-                tools.Add(Ui.IconButton("pen", L.T("Edit"), _ => Edit(item), hover: owner.Hint));
-                tools.Add(Ui.IconButton("ocr", L.T("Recognize text"), _ => Recognize(item), hover: owner.Hint));
-            }
-            children.Add(new Div { Key = "tools", Class = "sh-tools", Children = tools });
-            children.Add(new Div { Key = "remove", Class = "sh-remove", Children = [Ui.IconButton("close", L.T("Remove"), _ => Library.Shelf.Remove([item.Id]), hover: owner.Hint, css: "danger")] });
-        }
-        return new Div
-        {
-            Key = item.Id, Class = Cx("sh-card", ("on", order > 0)), Children = children, AriaLabel = item.Name,
-            OnPointerEnter = _ => { _hover = item.Id; Invalidate(); },
-            OnPointerLeave = e =>
-            {
-                if (_hover == item.Id) { _hover = null; Invalidate(); }
-                // A quick movement leaves the card before a move is reported inside it.
-                BeginDrag(e);
-            },
-            OnClick = e =>
-            {
-                if (!e.Modifiers.Has(KeyModifiers.Control)) { Library.Copy(item); return; }
-                if (!_chosen.Remove(item.Id)) _chosen.Add(item.Id);
-                Invalidate();
-            },
-            OnPointerDown = e => { if (e.Button == PointerButtons.Right) ShowMenu(item); else if (e.Button == PointerButtons.Left) _pressed = (item.Id, e.Position); }, OnPointerUp = _ => _pressed = null,
-            OnPointerMove = e => { if (_pressed is { } p && MathF.Abs(e.Position.X - p.At.X) + MathF.Abs(e.Position.Y - p.At.Y) >= 7) BeginDrag(e); },
-        };
-    }
-
-    // ---- commands of a card ----
-
-    void Edit(StoredItem item)
-    {
-        float scale = Displays.UnderCursor().Scale;
-        Library.With(item, image => { Pictures.PictureEditor.Show(image, scale, done: edited => Ui.Run("shelf", () => Library.KeepAsync(edited))); Leave(); });
-    }
-
-    void Recognize(StoredItem item) => Library.With(item, image => { App.Controller.RecognizeText(image, false); Leave(); });
-
-    void ShowMenu(StoredItem item)
-    {
-        if (HostWindow is not { } window) return;
-        _menu = true;
-        try { Menu(item).Show(window); } finally { _menu = false; }
-    }
-
-    PopupMenu Menu(StoredItem item)
-    {
-        var menu = new PopupMenu();
-        if (Library.IsPicture(item))
-            menu.Add(L.T("Show large"), () => { Library.Preview(Library.Shelf.Items, item); Leave(); }).Separator()
-                .Add(L.T("Copy"), () => Library.Copy(item))
-                .Add(L.T("Pin to desktop"), () => Library.Pin(item, Displays.UnderCursor().Scale))
-                .Add(L.T("Edit"), () => Edit(item))
-                .Add(L.T("Recognize text"), () => Recognize(item));
-        else if (item is StoredText)
-            menu.Add(L.T("Copy text"), () => Library.Copy(item)).Add(L.T("Pin as a note"), () => Library.Pin(item, Displays.UnderCursor().Scale));
-        else menu.Add(L.T("Open"), () => Library.Open(item));
-        if (item is not StoredText)
-            menu.Add(L.T("Copy the file"), () => Ui.Run("shelf", () => Library.CopyFileAsync(item))).Add(L.T("Show in folder"), () => ImageActions.Reveal(item.Path));
-        return menu.Separator().Add(L.T("Remove"), () => Library.Shelf.Remove([item.Id]));
-    }
-
-    /// <summary>Drags the selection, or only this card when it is not part of the selection.</summary>
-    async Task DragOut(Element? source, StoredItem item)
-    {
-        var items = _chosen.Contains(item.Id) ? Chosen : [item];
-        if (source is null || await Library.TransferAsync(items) is not { } data) return;
-        _dragging = true;
-        try { await source.StartDragAsync(data); } finally { _dragging = false; }
-    }
 
     static void CopyFiles(IReadOnlyList<StoredItem> items) => Ui.Run("shelf", async () =>
     {

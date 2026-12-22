@@ -20,8 +20,7 @@ public static class NoteCard
         text = text.Trim();
         if (text.Length < 2) return false;
         if (text is ['{', .., '}'] or ['[', .., ']'] || text.IndexOfAny(s_codeWords) >= 0) return true;
-        int symbols = 0;
-        foreach (char c in text) if (s_symbols.Contains(c)) symbols++;
+        int symbols = text.CountAny(s_symbols);
         return symbols >= 6 && symbols >= text.Length * 0.045;
     }
 

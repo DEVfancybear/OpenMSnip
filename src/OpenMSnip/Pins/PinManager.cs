@@ -14,7 +14,9 @@ public sealed class PinManager
     public const int MaxPins = 20;
 
     readonly List<PinWindow> _pins = [];
-    readonly Stack<(PinContent Content, PixelRect Bounds)> _closed = new();
+    /// <summary>Each closed pin still holds a whole picture, so there are only a few, the newest one last.</summary>
+    const int MaxClosed = 10;
+    readonly List<(PinContent Content, PixelRect Bounds)> _closed = [];
     bool _hidden, _discarding;
     /// <summary>Counts pins without a place of their own, which stand a step beside the one before.</summary>
     int _placed;
@@ -101,17 +103,17 @@ public sealed class PinManager
         _pins.Remove(pin);
         if (_pins.Count == 0) { _hidden = false; Bar.Close(); }
         if (_discarding) return;
-        _closed.Push((pin.Content, pin.ImageBounds));
-        // Keep a few closed pins only: each one holds a full image in memory.
-        if (_closed.Count > 10) { var keep = _closed.Take(10).Reverse().ToList(); _closed.Clear(); foreach (var k in keep) _closed.Push(k); }
+        if (_closed.Count == MaxClosed) _closed.RemoveAt(0);
+        _closed.Add((pin.Content, pin.ImageBounds));
         Changed?.Invoke();
     }
 
     public void ReopenLast()
     {
-        if (!_closed.TryPop(out var last)) { Toast.Show(L.T("No pin was closed"), ToastKind.Info); return; }
+        if (_closed is not [.., var (content, bounds)]) { Toast.Show(L.T("No pin was closed"), ToastKind.Info); return; }
+        _closed.RemoveAt(_closed.Count - 1);
         if (_hidden) ShowAll();
-        _pins.Add(new PinWindow(this, last.Content, last.Bounds));
+        _pins.Add(new PinWindow(this, content, bounds));
         Changed?.Invoke();
     }
 
@@ -141,6 +143,6 @@ public sealed class PinManager
     }
 
     internal void Notify() => Changed?.Invoke();
-    public void CloseAll(PinWindow? except = null) { foreach (var p in _pins.Where(p => p != except).ToList()) p.Close(); }
+    public void CloseAll(PinWindow? except = null) { foreach (var p in (PinWindow[])[.. _pins]) if (p != except) p.Close(); }
     public void Shutdown() { _discarding = true; CloseAll(); Bar.Close(); }
 }

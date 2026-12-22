@@ -1,4 +1,3 @@
-using System.Globalization;
 using AwAUI;
 using AwAUI.Platform;
 using AwAUI.UI;
@@ -15,6 +14,7 @@ namespace OpenMSnip.Pins;
 /// </summary>
 sealed class PinPanel : Component
 {
+    /// <summary>The place of .pp-rows.</summary>
     const float Shadow = 8;
 
     readonly PinWindow _pin;
@@ -114,7 +114,7 @@ sealed class PinPanel : Component
         return new Div
         {
             Class = "root " + AnnotationToolbar.Tone,
-            Children = [new Div { Class = _measured ? "pp-rows" : "pp-rows pp-wait", Ref = _box, Style = string.Create(CultureInfo.InvariantCulture, $"left:{Shadow}px;top:{Shadow}px"), Children = [.. all] }],
+            Children = [new Div { Class = Cx("pp-rows", ("pp-wait", !_measured)), Ref = _box, Children = [.. all] }],
         };
     }
 }
