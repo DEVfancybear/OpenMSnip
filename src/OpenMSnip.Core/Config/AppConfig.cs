@@ -8,6 +8,10 @@ public enum AutoSnapMode { Off, WindowOnly, WindowAndControls }
 public enum RecordingFormat { Gif, Mp4 }
 public enum OcrPresentation { Auto, SilentCopy, DualPane }
 public enum AppearanceMode { System, Light, Dark }
+/// <summary>
+/// When the card with a preview comes. SaveOnly means everything that leaves a file, and pictures that the user could not see
+/// before, such as the whole screen. The names are in the settings files of version 0.1.0.
+/// </summary>
 public enum QuickAccessMode { Off, SaveOnly, SaveAndCapture }
 public enum ShelfTrigger { TopEdgeHover, ManualOnly }
 public enum SearchEngine { Bing, Google, Baidu }
@@ -48,7 +52,12 @@ public sealed class AppConfig
     public RecordingOptions Recording { get; set; } = new();
     public OcrPresentation OcrPresentation { get; set; } = OcrPresentation.Auto;
     public bool SelectionBarEnabled { get; set; } = true;
-    public List<string> SelectionBarActions { get; set; } = ["OpenLink", "OpenPath", "Translate", "Search", "Copy", "Pin", "Shelf"];
+    /// <summary>Asks programs that do not report their selection for a copy. The clipboard is put back.</summary>
+    public bool SelectionBarCopies { get; set; } = true;
+    /// <summary>In the order of the buttons. The bar has a menu with the other ones.</summary>
+    public List<string> SelectionBarActions { get; set; } = ["OpenLink", "OpenPath", "Translate", "Speak", "Search", "Copy", "Pin", "Shelf"];
+    /// <summary>Offers a copied picture as a file in Explorer and as a path in terminals.</summary>
+    public bool SmartPaste { get; set; } = true;
     public SearchEngine SearchEngine { get; set; } = SearchEngine.Bing;
     public TranslateWindowPlacement TranslatePlacement { get; set; } = TranslateWindowPlacement.FollowCursor;
     public ExportFormat ExportFormat { get; set; } = ExportFormat.Png;
@@ -62,7 +71,7 @@ public sealed class AppConfig
     public float CornerRadiusRatio { get; set; }
     public ShelfTrigger ShelfTrigger { get; set; } = ShelfTrigger.TopEdgeHover;
     public bool AutoAddToShelf { get; set; } = true;
-    public QuickAccessMode QuickAccess { get; set; } = QuickAccessMode.SaveAndCapture;
+    public QuickAccessMode QuickAccess { get; set; } = QuickAccessMode.SaveOnly;
     public double ToastSeconds { get; set; } = 2;
     public int HistoryLimit { get; set; } = 15;
     /// <summary>Language tag for text recognition; empty means the languages of the Windows profile.</summary>

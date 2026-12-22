@@ -1,62 +1,57 @@
-using AwAUI;
-using AwAUI.Platform;
-using AwAUI.UI;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
+using OpenMSnip.Services;
 
 namespace OpenMSnip.Translation;
 
-/// <summary>Gets the text that is selected in another program and puts a replacement there.</summary>
+/// <summary>Gets the text that is selected in another program.</summary>
 public static class SelectionReader
 {
-    static Clipboard Clipboard => Application.Current!.Platform.Clipboard;
+    /// <summary>More than this is shown and translated only up to here.</summary>
+    const int ShowLimit = 20_000;
 
-    /// <summary>Asks UI Automation first. Only for a direct command, falls back to Ctrl+C and restores the clipboard.</summary>
-    public static async Task<(string Text, PixelRect? Bounds)?> ReadAsync(bool allowClipboard)
+    /// <summary>What was read last for a command, and the window it is in. Its translation may come back much later.</summary>
+    static (nint Window, SelectionReading.Selected? Selection) s_last;
+
+    /// <summary>Asks the program first. Only for a direct command, falls back to Ctrl+C and restores the clipboard.</summary>
+    public static async Task<SelectionReading.Selected?> ReadAsync(bool allowClipboard)
     {
-        var (text, bounds, password) = await Task.Run(() =>
-        {
-            using var uia = Uia.Create();
-            if (uia is null) return ((string?)null, (PixelRect?)null, false);
-            var t = uia.FocusedSelection(out var b, out bool isPassword);
-            return (t, b, isPassword);
-        });
-        if (password) return null;
-        if (!string.IsNullOrWhiteSpace(text)) return (text, bounds);
-        if (!allowClipboard) return null;
-        return await WithClipboard(async () =>
-        {
-            uint before = Win32.GetClipboardSequenceNumber();
-            await InputSimulator.ControlKeyAsync('C');
-            for (int i = 0; i < 40 && Win32.GetClipboardSequenceNumber() == before; i++) await Task.Delay(15);
-            if (Win32.GetClipboardSequenceNumber() == before) return ((string, PixelRect?)?)null;
-            await Task.Delay(30);
-            return await Clipboard.GetTextAsync() is { } copied && copied.Trim().Length > 0 ? (copied, null) : null;
-        });
+        nint window = OtherPrograms.Current.Active.Window;
+        var selection = await AskAsync(ShowLimit, allowClipboard) as SelectionReading.Selected;
+        if (string.IsNullOrWhiteSpace(selection?.Text)) selection = null;
+        s_last = (window, selection);
+        return selection;
     }
 
-    /// <summary>Pastes over the current selection of the focused program.</summary>
-    public static Task ReplaceAsync(string text) => WithClipboard(async () =>
+    /// <summary>Opens the translation window with a selection, or empty. Only text that can be changed as a whole can be replaced from there.</summary>
+    public static void Show(nint window, SelectionReading.Selected? selection)
     {
-        await Clipboard.SetTextAsync(text);
-        await Task.Delay(40);
-        await InputSimulator.ControlKeyAsync('V');
-        // The target reads the clipboard after it handles the key.
-        await Task.Delay(350);
-        return true;
-    });
+        s_last = (window, selection);
+        TranslateView.Show(selection?.Text ?? "", selection?.Bounds, selection is { Complete: true, Parts: 1, Editable: not false } ? window : 0);
+        if (selection is { Complete: false }) Toast.Show(L.T("Only the first {0} characters were taken", ShowLimit.ToString("N0")), ToastKind.Info);
+    }
 
-    static async Task<T> WithClipboard<T>(Func<Task<T>> action)
+    public static async Task<SelectionReading> AskAsync(int limit, bool copy)
     {
-        var files = await Clipboard.GetFilesAsync();
-        var image = files.Count == 0 ? await Clipboard.GetImageAsync() : null;
-        var text = files.Count == 0 && image is null ? await Clipboard.GetTextAsync() : null;
-        try { return await action(); }
-        finally
-        {
-            if (files.Count > 0) await Clipboard.SetFilesAsync(files);
-            else if (image is not null) await Clipboard.SetImageAsync(image);
-            else if (text is not null) await Clipboard.SetTextAsync(text);
-        }
+        var programs = OtherPrograms.Current;
+        var active = programs.Active;
+        if (ProgramKinds.IsSecret(active.Name)) return new SelectionReading.Secret();
+        SelectionReading reading;
+        // A program that hangs answers after a long time or never.
+        try { reading = await Task.Run(() => programs.Read(limit)).WaitAsync(TimeSpan.FromSeconds(2)); }
+        catch (TimeoutException) { return new SelectionReading.Unknown(); }
+        if (reading is SelectionReading.Selected or SelectionReading.Secret || !copy || !ProgramKinds.MayCopy(active.Name, active.WindowClass)) return reading;
+        // Some text boxes are only a small helper of the real text and report nothing although something is selected.
+        var empty = reading as SelectionReading.Empty;
+        if (await BorrowedClipboard.CopyAsync(empty is null ? 600 : 300) is not { } text) return reading;
+        return new SelectionReading.Selected(text.Length <= limit ? text : text[..limit], text.Length <= limit, null, empty?.Control ?? "", empty?.Editable == true ? true : null);
+    }
+
+    /// <summary>Puts a text in the place of the selection that was read last, or at the cursor when nothing was selected.</summary>
+    public static async Task ReplaceAsync(string text)
+    {
+        var (window, selection) = s_last;
+        var problem = selection is null ? await TextReplacement.InsertAsync(window, text) : await TextReplacement.PutAsync(window, selection, text);
+        if (problem is not null) TextReplacement.Refuse(problem, text);
     }
 }

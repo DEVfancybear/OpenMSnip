@@ -10,7 +10,7 @@ using OpenMSnip.Services;
 
 namespace OpenMSnip.Settings;
 
-public enum SettingsPage { Home, General, Shortcuts, Capture, Recording, Text, Translation, Shelf, About }
+public enum SettingsPage { Home, General, Shortcuts, Capture, Recording, Text, Translation, Selection, Shelf, About }
 
 /// <summary>The window of the program: its functions as buttons, then all preferences. Changes apply at once and are saved shortly afterwards.</summary>
 public sealed partial class SettingsView : Component
@@ -76,7 +76,8 @@ public sealed partial class SettingsView : Component
         (SettingsPage Page, string Icon, string Name)[] pages =
         [
             (SettingsPage.Home, "home", L.T("Home")), (SettingsPage.General, "settings", L.T("General")), (SettingsPage.Shortcuts, "keyboard", L.T("Shortcuts")), (SettingsPage.Capture, "camera", L.T("Capture")), (SettingsPage.Recording, "video", L.T("Recording")),
-            (SettingsPage.Text, "ocr", L.T("Text and formulas")), (SettingsPage.Translation, "translate", L.T("Translation")), (SettingsPage.Shelf, "shelf", L.T("Shelf and history")), (SettingsPage.About, "info", L.T("About")),
+            (SettingsPage.Text, "ocr", L.T("Text and formulas")), (SettingsPage.Translation, "translate", L.T("Translation")),
+            (SettingsPage.Selection, "cursor", L.T("Selected text")), (SettingsPage.Shelf, "shelf", L.T("Shelf and history")), (SettingsPage.About, "info", L.T("About")),
         ];
         return new Div
         {
@@ -93,7 +94,7 @@ public sealed partial class SettingsView : Component
                     .. _page switch
                     {
                         SettingsPage.Home => Home(), SettingsPage.General => General(), SettingsPage.Shortcuts => Shortcuts(), SettingsPage.Capture => Capture(), SettingsPage.Recording => Recording(),
-                        SettingsPage.Text => Text(), SettingsPage.Translation => Translation(), SettingsPage.Shelf => Shelf(), _ => About(),
+                        SettingsPage.Text => Text(), SettingsPage.Translation => Translation(), SettingsPage.Selection => Selection(), SettingsPage.Shelf => Shelf(), _ => About(),
                     },
                 ] },
             ],
@@ -221,22 +222,14 @@ public sealed partial class SettingsView : Component
         ];
     }
 
-    static readonly (string Id, string Name)[] s_barActions = [("OpenLink", "Open link"), ("OpenPath", "Open path"), ("Translate", "Translate"), ("Search", "Search"), ("Copy", "Copy"), ("Pin", "Pin to desktop"), ("Shelf", "Add to shelf")];
-
     IEnumerable<Node> Shelf() =>
     [
         Card(
             Choice(L.T("Open the shelf"), L.T("The shelf holds pictures, files and text for later, at the top of the screen."), [(ShelfTrigger.TopEdgeHover, L.T("Pointer at the top edge")), (ShelfTrigger.ManualOnly, L.T("Shortcut only"))], C.ShelfTrigger, v => C.ShelfTrigger = v),
             Switch(L.T("Add new screenshots to the shelf"), null, C.AutoAddToShelf, v => C.AutoAddToShelf = v),
-            Choice(L.T("Preview after a screenshot"), L.T("A small card in the corner with quick actions."), [(QuickAccessMode.SaveAndCapture, L.T("After copying and saving")), (QuickAccessMode.SaveOnly, L.T("After saving")), (QuickAccessMode.Off, L.T("Off"))], C.QuickAccess, v => C.QuickAccess = v)),
+            Choice(L.T("Preview after a screenshot"), L.T("A small card in the corner with quick actions."), [(QuickAccessMode.SaveOnly, L.T("Saved files and whole screens")), (QuickAccessMode.SaveAndCapture, L.T("Every screenshot")), (QuickAccessMode.Off, L.T("Off"))], C.QuickAccess, v => C.QuickAccess = v)),
         Group(L.T("History")),
         Card(Number(L.T("Pictures to keep"), L.T("Stored on this computer only. 0 turns the history off."), C.HistoryLimit, 0, 200, 5, v => C.HistoryLimit = (int)v)),
-        Group(L.T("Selected text")),
-        Card(
-        [
-            Switch(L.T("Show a bar above selected text"), L.T("Appears after text is selected with the mouse in any program."), C.SelectionBarEnabled, v => C.SelectionBarEnabled = v),
-            .. s_barActions.Select(a => Switch(L.T(a.Name), null, C.SelectionBarActions.Contains(a.Id), v => { if (v) C.SelectionBarActions = [.. s_barActions.Select(b => b.Id).Where(b => b == a.Id || C.SelectionBarActions.Contains(b))]; else C.SelectionBarActions.Remove(a.Id); }, C.SelectionBarEnabled)),
-        ]),
     ];
 
     Node Status() => new Text(_status ?? "") { Class = "st-note grow" };

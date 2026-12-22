@@ -25,6 +25,8 @@ public static partial class UiTests
         AppConfig.Directory = Path.Combine(home, "config");
         Log.Directory = Path.Combine(home, "logs");
         s_platform = new HeadlessPlatform();
+        // The programs, the mouse and the clipboard of the user are out of reach for every test.
+        OtherPrograms.Current = new FakePrograms { HasClipboard = false };
         Ui.Initialize(s_platform);
         // The size of windows must not depend on the computer that runs the tests.
         Displays.Simulated = [new Display(1, "test", new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1040), 1, true)];

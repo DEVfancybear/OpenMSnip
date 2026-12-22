@@ -24,9 +24,10 @@ public static class ImageActions
         Toast.Show(ok ? message ?? L.T("Copied") : L.T("The clipboard is in use by another program"), ok ? ToastKind.Success : ToastKind.Error, swatch);
     });
 
-    public static async Task<bool> CopyImageAsync(Bitmap image, string? message = null)
+    /// <summary>With a path, programs that take only text get that.</summary>
+    public static async Task<bool> CopyImageAsync(Bitmap image, string? message = null, string? path = null)
     {
-        bool ok = await Platform.Clipboard.SetImageAsync(image);
+        bool ok = await SmartClipboard.CopyAsync(image, path);
         if (message is not null || !ok) Toast.Show(ok ? message! : L.T("The clipboard is in use by another program"), ok ? ToastKind.Success : ToastKind.Error);
         return ok;
     }
@@ -95,12 +96,20 @@ public static class ImageActions
 
     static string FileName(Bitmap image) => FilenameTemplate.Render(App.Config.FilenameTemplate, DateTime.Now, image.Width, image.Height, FormatFor(image).Extension());
 
-    public static Task<string?> QuickSaveAsync(Bitmap image, string? folder = null) => SaveAsync(image, () =>
+    /// <summary>The folder, or the usual one while its drive is not connected.</summary>
+    internal static string Reachable(string folder) => Path.GetPathRoot(folder) is { Length: > 0 } root && !Directory.Exists(root) ? DefaultFolder : folder;
+
+    public static async Task<string?> QuickSaveAsync(Bitmap image, string? folder = null)
     {
-        folder ??= SaveFolder;
-        Directory.CreateDirectory(folder);
-        return FilenameTemplate.UniquePath(folder, FileName(image));
-    });
+        string wanted = folder ?? SaveFolder, reached = Reachable(wanted);
+        var saved = await SaveAsync(image, () =>
+        {
+            Directory.CreateDirectory(reached);
+            return FilenameTemplate.UniquePath(reached, FileName(image));
+        }, reached == wanted ? null : L.T("{0} cannot be reached, so it is in {1}", wanted, reached));
+        if (folder is not null && reached == wanted) Remember(saved);
+        return saved;
+    }
 
     /// <summary>The save menu offers the last folders again.</summary>
     static void Remember(string? path)
@@ -114,18 +123,19 @@ public static class ImageActions
         App.SaveConfig();
     }
 
-    static async Task<string?> SaveAsync(Bitmap image, Func<string> choose)
+    static async Task<string?> SaveAsync(Bitmap image, Func<string> choose, string? note = null)
     {
         try
         {
             var path = await WriteAsync(image, choose());
-            Toast.Show(L.T("Saved: {0}", Path.GetFileName(path)));
+            Toast.Show(L.T("Saved: {0}", Path.GetFileName(path)), detail: note ?? Path.GetDirectoryName(path), actions: new ToastAction(L.T("Show in folder"), () => Reveal(path)));
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             Log.Warn("save", "Saving failed", e);
-            Toast.Show(L.T("Could not save: {0}", e.Message), ToastKind.Error);
+            Toast.Show(L.T("Could not save: {0}", e.Message), ToastKind.Error, actions:
+                [new ToastAction(L.T("Save as…"), () => Ui.Run("save", () => SaveAsAsync(image))), new ToastAction(L.T("Settings"), () => Settings.SettingsView.Show())]);
             return null;
         }
     }
@@ -150,13 +160,9 @@ public static class ImageActions
         return saved;
     }
 
-    public static void Reveal(string path) => Ui.Run("reveal", async () => await Platform.Launcher.RevealAsync(path));
+    public static void Reveal(string path) => Opener.Reveal(path);
 
-    /// <summary>Opens web links only; anything else could start a program.</summary>
-    public static void OpenLink(string url)
-    {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto") Ui.Run("link", async () => await Platform.Launcher.LaunchUriAsync(uri));
-    }
+    public static void OpenLink(string url) => Opener.Link(url);
 
     public static async Task<Bitmap?> LoadAsync(string path)
     {

@@ -97,40 +97,37 @@ public sealed partial class AppController
     public void TranslateImage(Bitmap image, PixelRect? region) =>
         Ui.Run("translate", () => Translation.PictureTranslation.RunAsync(image, Displays.UnderCursor().Scale, region, sideBySide: region is null));
 
-    void TranslateSelection(bool replace) => Ui.Run("translate", async () =>
+    void TranslateSelection(bool replace)
     {
-        var origin = Win32.GetForegroundWindow();
-        var selection = await Translation.SelectionReader.ReadAsync(allowClipboard: true);
-        if (!replace) { Translation.TranslateView.Show(selection?.Text ?? "", selection?.Bounds, selection is null ? 0 : origin); return; }
-        if (selection is null) { Toast.Show(L.T("Select some text first"), ToastKind.Info); return; }
-        if (App.Config.DefaultTranslator is not { } profile) { Toast.Show(L.T("No translation service is enabled. Add one in the settings"), ToastKind.Error); return; }
-        Toast.Show(L.T("Translating with {0}…", profile.DisplayName), ToastKind.Busy);
-        try
+        if (replace) Translation.TextReplacement.Start();
+        else Ui.Run("translate", async () =>
         {
-            var text = selection.Value.Text;
-            var target = Languages.ResolveTarget(text, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond);
-            var translated = await Translator.Shared.TranslateAsync(profile, SecretStore.Get(profile.Id), text, App.Config.TranslateFrom, target);
-            Toast.Close();
-            // Never paste into a window that the user switched to in the meantime.
-            if (Win32.GetForegroundWindow() == origin) await Translation.SelectionReader.ReplaceAsync(translated);
-            else ImageActions.CopyText(translated, L.T("The window changed, so the translation was copied instead"));
-        }
-        catch (Exception e) when (e is ServiceException or HttpRequestException or OperationCanceledException) { Toast.Show(L.T("Translation failed: {0}", Translator.Explain(e)), ToastKind.Error, seconds: 4); }
-    });
+            nint origin = OtherPrograms.Current.Active.Window;
+            Translation.SelectionReader.Show(origin, await Translation.SelectionReader.ReadAsync(allowClipboard: true));
+        });
+    }
 
     // ---- shelf and history ----
 
     Shelf.ShelfWindow? _shelf;
 
     void ToggleShelf() => _shelf?.Toggle();
-    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image); Toast.Show(L.T("Added to the shelf")); });
-    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); Toast.Show(L.T("Added to the shelf")); }
+    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image); SayAdded(); });
+    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); SayAdded(); }
+
+    static void SayAdded()
+    {
+        var added = Shelf.Library.Shelf.Items.FirstOrDefault();
+        Toast.Show(L.T("Added to the shelf"), actions: added is null ? [] : [new ToastAction(L.T("Undo"), () => Shelf.Library.Shelf.Remove([added.Id]))]);
+    }
 
     /// <summary>Keeps every finished picture in the history and offers the next step.</summary>
-    void OnImageProduced(Bitmap image, CaptureResult? result, string? path) => Ui.Run("history", async () =>
+    void OnImageProduced(Bitmap image, CaptureResult? result, string? path, bool unseen = false) => Ui.Run("history", async () =>
     {
         bool copied = result?.Action is null or CaptureAction.Copy, saved = path is not null;
-        if (App.Config.QuickAccess == QuickAccessMode.SaveAndCapture && (copied || saved) || App.Config.QuickAccess == QuickAccessMode.SaveOnly && saved)
+        // A region that was chosen a moment ago needs no preview, a whole screen does.
+        unseen |= result is { Action: CaptureAction.Copy } r && r.Region == r.Display.Bounds;
+        if (App.Config.QuickAccess switch { QuickAccessMode.SaveAndCapture => copied || saved, QuickAccessMode.SaveOnly => saved || unseen, _ => false })
             Shelf.QuickCard.Show(image, (result?.Display ?? Displays.UnderCursor()).Scale, path);
         if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf) await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image);
         if (App.Config.HistoryLimit > 0) await Shelf.Library.AddPictureAsync(Shelf.Library.History, image);

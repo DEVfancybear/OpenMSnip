@@ -37,6 +37,7 @@ RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();
 DisplayTests.Run();
+SelectionTests.Run();
 await UiTests.RunAsync();
 if (times) foreach (var (name, seconds) in T.Times.OrderByDescending(t => t.Seconds).Take(25)) Console.WriteLine($"{seconds,6:0.0} s  {name}");
 Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
