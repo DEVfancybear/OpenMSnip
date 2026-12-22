@@ -17,6 +17,8 @@ public sealed partial class AppController
     {
         _shelf = new Shelf.ShelfWindow();
         ApplySettings();
+        Recording.RecordingSession.Changed += RecordingChanged;
+        Recording.RecordingRecovery.Search(RebuildMenu);
     }
 
     /// <summary>Starts or stops background features after a settings change.</summary>
@@ -37,11 +39,22 @@ public sealed partial class AppController
         _shelf?.Dispose();
         Shelf.QuickCard.Close();
         LongShot.LongShotSession.CancelCurrent();
-        Recording.RecordingSession.CancelCurrent();
+        Recording.RecordingSession.Changed -= RecordingChanged;
+        Recording.RecordingSession.Leave();
+        Recording.ClipEditor.LeaveAll();
+        Recording.RecordingRecovery.Leave();
     }
 
     partial void AddToolItems(NativeMenu menu)
     {
+        int top = 0;
+        if (Recording.RecordingSession.IsRecording)
+        {
+            menu.Items.Insert(top++, Item(L.T("Finish and copy the recording"), () => Recording.RecordingSession.Current?.Finish(RecordingTarget.Copy)));
+            menu.Items.Insert(top++, Item(L.T("Discard the recording"), Recording.RecordingSession.CancelCurrent));
+        }
+        if (Recording.RecordingRecovery.HasAny) menu.Items.Insert(top++, Item(L.T("Open the unfinished recording"), () => Recording.RecordingRecovery.Open(RebuildMenu)));
+        if (top > 0) menu.Items.Insert(top, NativeMenuItem.Separator());
         foreach (var item in (NativeMenuItem[])[Command(GlobalAction.ToggleShelf), Item(L.T("Screenshot history"), Shelf.HistoryView.Show), Item(L.T("Join pictures…"), () => Shelf.CollageView.Show([]))]) menu.Items.Add(item);
     }
     public static void ShowSettings() => Settings.SettingsView.Show();
@@ -52,6 +65,19 @@ public sealed partial class AppController
 
     static bool StopRecording() => Recording.RecordingSession.Toggle();
     static void StartRecording(Display display, PixelRect region) => _ = new Recording.RecordingSession(display, region, clip => Recording.ClipEditor.Show(clip));
+
+    bool _showsRecording;
+
+    /// <summary>The tray shows that a recording runs and can end it.</summary>
+    void RecordingChanged()
+    {
+        bool on = Recording.RecordingSession.IsRecording;
+        if (_tray is null || on == _showsRecording) return;
+        _showsRecording = on;
+        _tray.Icon = on ? Pixels.Render(new PixelSize(32, 32), 1, dc => { AppIcon.Draw(dc, 32); dc.FillCircle(new Point(23, 23), 9, Color.White); dc.FillCircle(new Point(23, 23), 7, Color.Parse("#ef4444")); }) : TrayBitmap();
+        _tray.ToolTip = on ? L.T("OpenMSnip is recording") : "OpenMSnip";
+        RebuildMenu();
+    }
 
     // ---- scrolling screenshot ----
 

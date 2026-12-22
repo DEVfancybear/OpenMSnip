@@ -161,7 +161,7 @@ public static partial class UiTests
                 var spool = new FrameSpool(160, 120);
                 for (int i = 0; i < 20; i++) { var p = new uint[160 * 120]; Array.Fill(p, 0xFF2060C0); for (int y = 40; y < 80; y++) p.AsSpan(y * 160 + i * 5, 30).Fill(0xFFE02020); spool.Add(p, i * 50); }
                 spool.Finish(1000);
-                var w = await Opened(() => ClipEditor.Show(new Clip(spool, [], 1)));
+                var w = await Opened(() => ClipEditor.Show(new Clip(spool, [])));
                 await Press(w, PhysicalKey.KeyS, KeyModifiers.Control);
                 var path = Path.Combine(folder, format == RecordingFormat.Gif ? "clip.gif" : "clip.mp4");
                 await WaitFor(() => File.Exists(path) && !SavedNames().Any(n => n is not ("clip.gif" or "clip.mp4")) && Unlocked(path), "the saved clip", 20);

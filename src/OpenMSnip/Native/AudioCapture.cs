@@ -24,11 +24,18 @@ public sealed unsafe partial class AudioCapture : IDisposable
         _client = client;
         var format = new WaveFormat { Tag = 3, Channels = 2, Rate = AudioTrack.Rate, BytesPerSecond = AudioTrack.Rate * 8, BlockAlign = 8, Bits = 32 };
         Marshal.ThrowExceptionForHR(_client.Initialize(0, AutoConvert | DefaultQuality | (microphone ? 0 : Loopback), 2_000_000, 0, ref format, 0));
-        Marshal.ThrowExceptionForHR(_client.GetService(typeof(IAudioCaptureClient).GUID, out var capture));
-        _capture = capture;
+        _capture = Service<IAudioCaptureClient>(_client);
         Marshal.ThrowExceptionForHR(_client.Start());
         _thread = new Thread(() => Loop(handler)) { IsBackground = true, Name = microphone ? "Microphone" : "System audio" };
         _thread.Start();
+    }
+
+    /// <summary>The recording or the playing side of an opened device.</summary>
+    internal static T Service<T>(IAudioClient client) where T : class
+    {
+        Marshal.ThrowExceptionForHR(client.GetService(typeof(T).GUID, out nint service));
+        try { return ComInterfaceMarshaller<T>.ConvertToManaged((void*)service)!; }
+        finally { Marshal.Release(service); }
     }
 
     void Loop(PacketHandler handler)
@@ -87,7 +94,7 @@ public sealed unsafe partial class AudioCapture : IDisposable
         [PreserveSig] int Stop();
         [PreserveSig] int Reset();
         [PreserveSig] int SetEventHandle(nint handle);
-        [PreserveSig] int GetService(in Guid id, out IAudioCaptureClient service);
+        [PreserveSig] int GetService(in Guid id, out nint service);
     }
 
     [GeneratedComInterface, Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317")]

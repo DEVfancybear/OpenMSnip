@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AwAUI;
 using OpenMSnip.Core;
@@ -8,26 +9,62 @@ using AudioTrack = OpenMSnip.Core.AudioTrack;
 
 namespace OpenMSnip.Recording;
 
-/// <summary>A finished recording: frames and, for video, up to two sound tracks.</summary>
-public sealed class Clip(FrameSpool frames, IReadOnlyList<AudioTrack> audio, float scale) : IDisposable
+/// <summary>A finished recording: frames and, for video, up to two sound tracks. It owns their files.</summary>
+public sealed class Clip : IDisposable
 {
-    public FrameSpool Frames => frames;
-    public IReadOnlyList<AudioTrack> Audio { get; } = [.. audio.Where(a => !a.IsEmpty)];
+    public FrameSpool Frames { get; }
+    public IReadOnlyList<AudioTrack> Audio { get; }
     /// <summary>Scale of the display it was recorded on.</summary>
-    public float DisplayScale => scale;
-    public void Dispose() => frames.Dispose();
+    public float DisplayScale => Frames.Scale;
+
+    public Clip(FrameSpool frames, IReadOnlyList<AudioTrack> audio)
+    {
+        Frames = frames;
+        foreach (var silent in audio.Where(a => a.IsEmpty)) silent.Dispose();
+        Audio = [.. audio.Where(a => !a.IsEmpty)];
+    }
+
+    /// <summary>A recording that an earlier run did not finish, with the sound that belongs to it.</summary>
+    public static Clip Recover(FrameSpool frames)
+    {
+        List<AudioTrack> tracks = [.. FrameSpool.SoundFiles(frames.FilePath).Where(File.Exists).Select(AudioTrack.ToFile)];
+        frames.Finish(tracks.Select(t => t.Duration).DefaultIfEmpty(0).Max());
+        return new Clip(frames, tracks);
+    }
+
+    /// <summary>One frame in the original size.</summary>
+    public uint[] Read(int index)
+    {
+        var pixels = new uint[Frames.Width * Frames.Height];
+        Frames.Read(index, pixels);
+        return pixels;
+    }
+
+    /// <summary>Closes the files and leaves them for the next start, because the program ends.</summary>
+    public void Leave()
+    {
+        Frames.Leave();
+        foreach (var a in Audio) a.Leave();
+    }
+
+    public void Dispose()
+    {
+        Frames.Dispose();
+        foreach (var a in Audio) a.Dispose();
+    }
 }
 
 public static class ClipExporter
 {
     public static async Task ExportAsync(Clip clip, ClipPlan plan, RecordingFormat format, bool sound, string path, IProgress<double>? progress, CancellationToken cancel)
     {
+        if (format == RecordingFormat.Gif && plan.Milliseconds > ClipPlan.LongestGif + 100) throw new ClipTooLongException();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + ".part";
         try
         {
             if (format == RecordingFormat.Gif) await Task.Run(() => Gif(clip, plan, temp, progress, cancel), cancel);
-            else await Task.Run(() => Mp4(clip, plan, sound && clip.Audio.Count > 0, temp, progress, cancel), cancel);
+            else await Task.Run(() => Mp4(clip, plan, sound && clip.Audio.Count > 0 ? new ClipSound(clip.Audio, plan) : null, temp, progress, cancel), cancel);
             File.Move(temp, path, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -45,27 +82,25 @@ public static class ClipExporter
         {
             cancel.ThrowIfCancellationRequested();
             f.Read(frames[i].Index, pixels);
-            gif.Add(VideoFrames.Scale(pixels, f.Width, f.Height, size, plan.Scale), frames[i].Hundredths);
+            gif.Add(plan.Picture(pixels, f.Width, f.Height, even: false), frames[i].Hundredths);
             progress?.Report((i + 1.0) / frames.Count);
         }
         gif.Finish();
     }
 
-    static async Task Mp4(Clip clip, ClipPlan plan, bool sound, string path, IProgress<double>? progress, CancellationToken cancel)
+    static async Task Mp4(Clip clip, ClipPlan plan, ClipSound? sound, string path, IProgress<double>? progress, CancellationToken cancel)
     {
         var f = clip.Frames;
         var size = plan.Size(f.Width, f.Height, even: true);
         var input = VideoEncodingProperties.CreateUncompressed(MediaEncodingSubtypes.Nv12, (uint)size.Width, (uint)size.Height);
         (input.FrameRate.Numerator, input.FrameRate.Denominator) = ((uint)plan.Fps, 1);
-        var video = new VideoStreamDescriptor(input);
-        const int chunk = AudioTrack.Rate / 50;
-        var audio = sound ? new AudioStreamDescriptor(AudioEncodingProperties.CreatePcm(AudioTrack.Rate, 2, 16)) : null;
-        var source = audio is null ? new MediaStreamSource(video) : new MediaStreamSource(video, audio);
+        var source = new MediaStreamSource(new VideoStreamDescriptor(input));
+        if (sound is not null) source.AddStreamDescriptor(new AudioStreamDescriptor(AudioEncodingProperties.CreatePcm(AudioTrack.Rate, 2, 16)));
         source.Duration = TimeSpan.FromMilliseconds(plan.Milliseconds);
         source.BufferTime = TimeSpan.Zero;
         source.Starting += (_, e) => e.Request.SetActualStartPosition(TimeSpan.Zero);
 
-        int frame = 0, lastIndex = -1, audioChunk = 0, audioChunks = (int)Math.Ceiling(plan.Milliseconds / 20);
+        int frame = 0, step = 0, lastIndex = -1, steps = (int)Math.Ceiling(plan.Milliseconds / 20);
         var pixels = new uint[f.Width * f.Height];
         byte[] nv12 = [];
         Exception? failure = null;
@@ -74,14 +109,23 @@ public static class ClipExporter
             try
             {
                 if (cancel.IsCancellationRequested) return;
-                if (e.Request.StreamDescriptor is VideoStreamDescriptor)
+                if (e.Request.StreamDescriptor is AudioStreamDescriptor)
+                {
+                    if (step >= steps) return;
+                    var bytes = new byte[ClipSound.Chunk * 4];
+                    sound!.Read(MemoryMarshal.Cast<byte, short>(bytes));
+                    var sample = MediaStreamSample.CreateFromBuffer(bytes.AsBuffer(), TimeSpan.FromMilliseconds(step++ * 20));
+                    sample.Duration = TimeSpan.FromMilliseconds(20);
+                    e.Request.Sample = sample;
+                }
+                else
                 {
                     if (frame >= plan.FrameCount) return;
                     int index = f.IndexAt(plan.SourceTime(frame));
                     if (index != lastIndex)
                     {
                         f.Read(index, pixels);
-                        nv12 = VideoFrames.ToNv12(VideoFrames.Scale(pixels, f.Width, f.Height, size, plan.Scale), size.Width, size.Height);
+                        nv12 = VideoFrames.ToNv12(plan.Picture(pixels, f.Width, f.Height, even: true), size.Width, size.Height);
                         lastIndex = index;
                     }
                     var sample = MediaStreamSample.CreateFromBuffer(nv12.AsBuffer(), TimeSpan.FromTicks(frame * TimeSpan.TicksPerSecond / plan.Fps));
@@ -89,21 +133,6 @@ public static class ClipExporter
                     e.Request.Sample = sample;
                     frame++;
                     progress?.Report(frame / (double)plan.FrameCount);
-                }
-                else
-                {
-                    if (audioChunk >= audioChunks) return;
-                    Span<int> mix = stackalloc int[chunk * 2];
-                    mix.Clear();
-                    double start = plan.Start * (double)AudioTrack.Rate / 1000 + (double)audioChunk * chunk * plan.Speed;
-                    foreach (var track in clip.Audio) track.MixInto(mix, start, plan.Speed);
-                    var bytes = new byte[chunk * 4];
-                    var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(bytes);
-                    for (int i = 0; i < samples.Length; i++) samples[i] = (short)Math.Clamp(mix[i], short.MinValue, short.MaxValue);
-                    var sample = MediaStreamSample.CreateFromBuffer(bytes.AsBuffer(), TimeSpan.FromMilliseconds(audioChunk * 20));
-                    sample.Duration = TimeSpan.FromMilliseconds(20);
-                    e.Request.Sample = sample;
-                    audioChunk++;
                 }
             }
             catch (Exception x) { failure = x; }
@@ -113,7 +142,7 @@ public static class ClipExporter
         (profile.Video.Width, profile.Video.Height) = ((uint)size.Width, (uint)size.Height);
         (profile.Video.FrameRate.Numerator, profile.Video.FrameRate.Denominator) = ((uint)plan.Fps, 1);
         profile.Video.Bitrate = (uint)Math.Clamp((long)(size.Width * (long)size.Height * plan.Fps * 0.16), 1_500_000, 40_000_000);
-        if (sound) profile.Audio = AudioEncodingProperties.CreateAac(AudioTrack.Rate, 2, 160_000); else profile.Audio = null;
+        profile.Audio = sound is null ? null : AudioEncodingProperties.CreateAac(AudioTrack.Rate, 2, 160_000);
         using (var file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite))
         using (var stream = file.AsRandomAccessStream())
         {
@@ -125,3 +154,6 @@ public static class ClipExporter
         if (failure is not null) throw failure;
     }
 }
+
+/// <summary>The message tells the user what to do.</summary>
+public sealed class ClipTooLongException() : InvalidOperationException(L.T("A GIF can be at most 60 seconds long. Cut the clip, make it faster or choose MP4"));

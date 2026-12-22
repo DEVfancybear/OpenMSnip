@@ -24,6 +24,7 @@ public static partial class UiTests
         var home = Directory.CreateTempSubdirectory("openmsnip-test").FullName;
         AppConfig.Directory = Path.Combine(home, "config");
         Log.Directory = Path.Combine(home, "logs");
+        FrameSpool.Folder = Path.Combine(home, "recordings");
         s_platform = new HeadlessPlatform();
         Ui.Initialize(s_platform);
         AwAppBuilder.Create().UsePlatform(s_platform).UseShutdownMode(ShutdownMode.OnExplicitShutdown).Run<TestApp>([]);

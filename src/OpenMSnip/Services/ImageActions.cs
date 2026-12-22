@@ -103,7 +103,7 @@ public static class ImageActions
     });
 
     /// <summary>The save menu offers the last folders again.</summary>
-    static void Remember(string? path)
+    internal static void Remember(string? path)
     {
         if (Path.GetDirectoryName(path) is not { Length: > 0 } folder) return;
         bool Same(string f) => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase);

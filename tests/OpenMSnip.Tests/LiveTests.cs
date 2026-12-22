@@ -50,6 +50,7 @@ public static partial class LiveTests
             {
                 clipboard = ClipboardBackup.Take();
                 App.Config.SaveDirectory = Path.Combine(s_home, "shots");
+                FrameSpool.Folder = Path.Combine(s_home, "recordings");
                 App.Config.HotKeysEnabled = false;
                 App.Config.ShelfTrigger = ShelfTrigger.ManualOnly;
                 App.Config.SelectionBarEnabled = false;
@@ -373,8 +374,9 @@ public static partial class LiveTests
             App.Controller.Run(GlobalAction.ToggleShelf); await Check("OpenMSnip Shelf"); App.Controller.Run(GlobalAction.ToggleShelf);
             OpenMSnip.Shelf.QuickCard.Show(picture, display.Scale, null); await Check("OpenMSnip Preview"); OpenMSnip.Shelf.QuickCard.Close();
             _ = new LongShotSession(display, region, (_, _) => { }); await Check("OpenMSnip Scrolling Screenshot"); LongShotSession.CancelCurrent();
-            _ = new OpenMSnip.Recording.RecordingSession(display, region, _ => { });
-            await Check("OpenMSnip Recording Controls"); await Check("OpenMSnip Recording", middle: true);
+            App.Config.Recording = App.Config.Recording with { Countdown = false };
+            new OpenMSnip.Recording.RecordingSession(display, region, _ => { }).Start();
+            await Check("OpenMSnip Recording Controls"); await Check("OpenMSnip Recording", middle: true); await Check("OpenMSnip Drawing", middle: true);
         });
         await Live("live: the countdown is visible and the recorded program can be used", async () =>
         {

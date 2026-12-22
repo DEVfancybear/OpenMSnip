@@ -1,21 +1,60 @@
+using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using AwAUI;
 using AwAUI.Graphics;
 
 namespace OpenMSnip.Core;
 
-/// <summary>Which part of a recording is exported, how fast it plays and how large it is.</summary>
-public sealed record ClipPlan(long Start, long End, double Speed, int Fps, float Scale = 1)
+/// <summary>Which parts of a recording are exported, how fast they play, how large they are and what is cropped away.</summary>
+public sealed record ClipPlan(ImmutableArray<ClipPart> Parts, double Speed, int Fps, float Scale = 1, Rect? Crop = null)
 {
-    public double Milliseconds => Math.Max(0, End - Start) / Speed;
+    /// <summary>A GIF of a minute already has hundreds of frames; longer ones do not open in many programs.</summary>
+    public const int LongestGif = 60_000;
+
+    public ClipPlan(long start, long end, double speed, int fps, float scale = 1) : this([new ClipPart(start, end)], speed, fps, scale) { }
+
+    /// <summary>Kept time of the recording, before the speed.</summary>
+    public long Kept => Parts.Sum(p => Math.Max(0, p.Length));
+    public double Milliseconds => Kept / Speed;
     public int FrameCount => Math.Max(1, (int)Math.Round(Milliseconds * Fps / 1000));
+
     /// <summary>Recording time shown by an output frame.</summary>
-    public long SourceTime(int frame) => Math.Min(End, Start + (long)(frame * 1000.0 / Fps * Speed));
+    public long SourceTime(int frame)
+    {
+        long left = (long)(frame * 1000.0 / Fps * Speed);
+        foreach (var p in Parts)
+        {
+            if (left < p.Length) return p.Start + left;
+            left -= p.Length;
+        }
+        return Parts[^1].End;
+    }
+
+    /// <summary>The scale that keeps the longer side within a limit. No limit is 0.</summary>
+    public static float ScaleFor(PixelRect region, int limit) => limit <= 0 ? 1 : Math.Min(1, limit / (float)Math.Max(region.Width, region.Height));
+
+    /// <summary>The cropped part in pixels of the recording. Video needs even numbers.</summary>
+    public static PixelRect Region(Rect? crop, int width, int height, bool even)
+    {
+        if (crop is not { } c) return new PixelRect(0, 0, width, height);
+        int step = even ? 2 : 1;
+        int w = Math.Clamp((int)MathF.Round(c.Width * width) / step * step, Math.Min(16, width), width), h = Math.Clamp((int)MathF.Round(c.Height * height) / step * step, Math.Min(16, height), height);
+        return new PixelRect(Math.Clamp((int)MathF.Round(c.X * width), 0, width - w), Math.Clamp((int)MathF.Round(c.Y * height), 0, height - h), w, h);
+    }
 
     public PixelSize Size(int width, int height, bool even)
     {
-        int w = Math.Max(1, (int)MathF.Round(width * Scale)), h = Math.Max(1, (int)MathF.Round(height * Scale));
+        var region = Region(Crop, width, height, even);
+        int w = Math.Max(1, (int)MathF.Round(region.Width * Scale)), h = Math.Max(1, (int)MathF.Round(region.Height * Scale));
         return even ? new PixelSize(Math.Max(64, w & ~1), Math.Max(64, h & ~1)) : new PixelSize(w, h);
+    }
+
+    /// <summary>One frame of the recording as it is exported.</summary>
+    public uint[] Picture(uint[] source, int width, int height, bool even)
+    {
+        var region = Region(Crop, width, height, even);
+        if (region.Width != width || region.Height != height) source = VideoFrames.Crop(source, width, region);
+        return VideoFrames.Scale(source, region.Width, region.Height, Size(width, height, even), Scale);
     }
 
     /// <summary>Spool frames with their delay in hundredths of a second. Equal neighbours become one long frame.</summary>
@@ -43,6 +82,13 @@ public sealed record ClipPlan(long Start, long End, double Speed, int Fps, float
 
 public static class VideoFrames
 {
+    public static uint[] Crop(uint[] source, int width, PixelRect region)
+    {
+        var result = new uint[region.Width * region.Height];
+        for (int y = 0; y < region.Height; y++) source.AsSpan((region.Y + y) * width + region.X, region.Width).CopyTo(result.AsSpan(y * region.Width));
+        return result;
+    }
+
     /// <summary>Scales opaque BGRA pixels; the same size is a plain copy, a larger target gets a black border.</summary>
     public static uint[] Scale(uint[] source, int width, int height, PixelSize size, float scale)
     {

@@ -13,14 +13,30 @@ public enum ShelfTrigger { TopEdgeHover, ManualOnly }
 public enum SearchEngine { Bing, Google, Baidu }
 public enum TranslateWindowPlacement { FollowCursor, ScreenCenter, RememberLast }
 
+/// <summary>What happens with a finished recording.</summary>
+public enum RecordingTarget { Edit, Copy, Save, SaveAs }
+
 public sealed record RecordingOptions
 {
     public int Fps { get; init; } = 30;
-    public int GifFps { get; init; } = 15;
+    public int GifFps { get; init; } = 12;
+    /// <summary>Longest side in pixels, 0 for the original size. Large GIF files open slowly everywhere.</summary>
+    public int GifSize { get; init; } = 960;
+    public int VideoSize { get; init; } = 1920;
+    /// <summary>The shortcut and the end of a GIF finish the recording this way.</summary>
+    public RecordingTarget Finish { get; init; } = RecordingTarget.Edit;
     public bool SystemAudio { get; init; }
     public bool Microphone { get; init; }
     public bool ShowCursor { get; init; } = true;
     public bool Countdown { get; init; } = true;
+
+    /// <summary>Values from an edited or older file that the encoders accept.</summary>
+    public RecordingOptions Limited() => this with
+    {
+        Fps = Math.Clamp(Fps, 1, 120), GifFps = Math.Clamp(GifFps, 1, 50), GifSize = Longest(GifSize), VideoSize = Longest(VideoSize), Finish = Enum.IsDefined(Finish) ? Finish : RecordingTarget.Edit,
+    };
+
+    static int Longest(int size) => size <= 0 ? 0 : Math.Clamp(size, 160, 7680);
 }
 
 /// <summary>User preferences in %APPDATA%\OpenMSnip\config.json. API keys are stored separately, encrypted.</summary>
@@ -121,6 +137,7 @@ public sealed class AppConfig
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
         config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
+        config.Recording = (config.Recording ?? new()).Limited();
         return config;
     }
 
