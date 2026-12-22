@@ -56,7 +56,7 @@ Capturing, recording, annotating, pinning, history and text recognition stay on 
 Needs Windows 10 (19041) or later and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
 
 ```powershell
-dotnet run --project src/OpenMSnip
+dotnet run --project src/OpenMSnip.Desktop
 ```
 
 Tests:
