@@ -1,13 +1,23 @@
 using System.Diagnostics;
 using OpenMSnip.Tests;
 
-// Arguments: an optional name filter, and "--out <folder>" to keep the rendered screens.
-int outIndex = Array.IndexOf(args, "--out");
-T.Output = outIndex >= 0 ? args[outIndex + 1] : null;
-bool live = args.Contains("--live");
-T.Filter = args.Where((a, i) => i != outIndex && (outIndex < 0 || i != outIndex + 1) && a != "--live").FirstOrDefault();
-
 if (args is ["--icon", var iconPath]) { IconFile.Write(iconPath); return 0; }
+
+// Arguments: an optional part of the name, "--out <folder>" to keep the rendered screens, "--part 2/4" to share the work
+// between several runs, "--times" for the slowest tests, and "--live" for the tests on the real desktop.
+bool live = false, times = false;
+for (int i = 0; i < args.Length; i++)
+    switch (args[i])
+    {
+        case "--live": live = true; break;
+        case "--times": times = true; break;
+        case "--out": T.Output = args[++i]; break;
+        case "--part":
+            var part = args[++i].Split('/');
+            (T.Part, T.Parts) = (int.Parse(part[0]) - 1, int.Parse(part[1]));
+            break;
+        default: T.Filter = args[i]; break;
+    }
 
 var clock = Stopwatch.StartNew();
 if (live)
@@ -28,6 +38,7 @@ LibraryTests.Run();
 UpdateTests.Run();
 DisplayTests.Run();
 await UiTests.RunAsync();
+if (times) foreach (var (name, seconds) in T.Times.OrderByDescending(t => t.Seconds).Take(25)) Console.WriteLine($"{seconds,6:0.0} s  {name}");
 Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
 return T.Failed == 0 ? 0 : 1;
 
@@ -36,28 +47,37 @@ namespace OpenMSnip.Tests
     public static class T
     {
         public static int Passed, Failed;
+        public static int Part, Parts = 1;
         public static string? Filter, Output;
+        public static readonly List<(string Name, double Seconds)> Times = [];
+        static int s_wanted;
 
         /// <summary>"!text" runs everything else, which lets two runs share the work.</summary>
-        public static bool Wants(string name) => Filter is null || (Filter.StartsWith('!') ? !name.StartsWith(Filter[1..], StringComparison.OrdinalIgnoreCase) : name.Contains(Filter, StringComparison.OrdinalIgnoreCase));
+        public static bool Wants(string name) =>
+            (Filter is null || (Filter.StartsWith('!') ? !name.StartsWith(Filter[1..], StringComparison.OrdinalIgnoreCase) : name.Contains(Filter, StringComparison.OrdinalIgnoreCase)))
+            && s_wanted++ % Parts == Part;
 
         public static void Test(string name, Action body)
         {
             if (!Wants(name)) return;
-            try { body(); Interlocked.Increment(ref Passed); }
+            var clock = Stopwatch.StartNew();
+            try { body(); Passed++; }
             catch (Exception e) { Fail(name, e); }
+            Times.Add((name, clock.Elapsed.TotalSeconds));
         }
 
         public static async Task TestAsync(string name, Func<Task> body)
         {
             if (!Wants(name)) return;
-            try { await body(); Interlocked.Increment(ref Passed); }
+            var clock = Stopwatch.StartNew();
+            try { await body(); Passed++; }
             catch (Exception e) { Fail(name, e); }
+            Times.Add((name, clock.Elapsed.TotalSeconds));
         }
 
         static void Fail(string name, Exception e)
         {
-            Interlocked.Increment(ref Failed);
+            Failed++;
             Console.WriteLine($"FAIL {name}\n     {(e is AssertException ? e.Message : e.ToString())}");
         }
 
