@@ -1,0 +1,104 @@
+using System.Collections.Frozen;
+using System.Runtime.InteropServices;
+using AwAUI;
+using AwAUI.Graphics;
+using AwAUI.Imaging;
+using OpenMSnip.Core;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+using PropertyType = Windows.Foundation.PropertyType;
+
+namespace OpenMSnip.Services;
+
+/// <summary>Reads and writes picture files. PNG goes through AwAUI, everything else through the codecs of Windows.</summary>
+public static class PictureCodecs
+{
+    /// <summary>WICHeifCompressionAV1, which turns a HEIF file into an AVIF file.</summary>
+    const byte Av1 = 3;
+    const long MaxPixels = 250_000_000;
+
+    // Replaced by tests, because most computers have no codec for HEIC and AVIF.
+    internal static Func<Bitmap, ExportFormat, Task<byte[]>> Encoder = WithWindowsAsync;
+    static Task<FrozenSet<ExportFormat>>? s_found;
+
+    /// <summary>The formats that this computer can write. Trying the optional ones takes a moment, so the answer is kept.</summary>
+    public static Task<FrozenSet<ExportFormat>> WritableAsync() => s_found ??= Task.Run(async () =>
+    {
+        List<ExportFormat> found = [];
+        using var tiny = new Bitmap(new PixelSize(64, 64), PixelFormat.Bgra8888);
+        foreach (var format in Enum.GetValues<ExportFormat>()) if (!format.Info().NeedsCodec || await WritesAsync(tiny, format)) found.Add(format);
+        return found.ToFrozenSet();
+    });
+
+    /// <summary>What is known at this moment, without waiting.</summary>
+    public static bool IsWritable(ExportFormat format) => !format.Info().NeedsCodec || s_found is { IsCompletedSuccessfully: true, Result: var found } && found.Contains(format);
+
+    internal static void Forget() => s_found = null;
+
+    /// <summary>Older codecs ignore the request for AV1 and write the other kind, so the content is looked at.</summary>
+    static async Task<bool> WritesAsync(Bitmap tiny, ExportFormat format)
+    {
+        try { return (await Encoder(tiny, format)).AsSpan().IndexOf(format == ExportFormat.Avif ? "av01"u8 : "hvc1"u8) >= 0; }
+        catch (Exception e) when (e is COMException or NotSupportedException or ArgumentException) { return false; }
+    }
+
+    /// <exception cref="NotSupportedException">Windows has no codec for the format, or the codec refuses this picture.</exception>
+    public static async Task<byte[]> EncodeAsync(Bitmap image, ExportFormat format)
+    {
+        if (format == ExportFormat.Png) return await Task.Run(() => PngCodec.Encode(image));
+        if (format.Info().NeedsCodec && !(await WritableAsync()).Contains(format)) throw Refused(null);
+        try { return await Encoder(image, format); }
+        catch (COMException e) { throw Refused(e); }
+
+        NotSupportedException Refused(Exception? e) => new(L.T("Windows cannot write this picture as {0}", format.Info().Name), e);
+    }
+
+    static async Task<byte[]> WithWindowsAsync(Bitmap image, ExportFormat format)
+    {
+        var info = format.Info();
+        var options = new BitmapPropertySet();
+        if (info.Quality is { } quality) options["ImageQuality"] = new BitmapTypedValue(quality, PropertyType.Single);
+        if (format == ExportFormat.Avif) options["HeifCompressionMethod"] = new BitmapTypedValue(Av1, PropertyType.UInt8);
+        var id = format switch { ExportFormat.Jpeg => BitmapEncoder.JpegEncoderId, ExportFormat.Bmp => BitmapEncoder.BmpEncoderId, ExportFormat.Tiff => BitmapEncoder.TiffEncoderId, _ => BitmapEncoder.HeifEncoderId };
+        using var stream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(id, stream, options);
+        bool transparent = info.Transparent && image.HasTransparency();
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, transparent ? BitmapAlphaMode.Straight : BitmapAlphaMode.Ignore, (uint)image.Width, (uint)image.Height, 96, 96, transparent ? image.StraightBgra() : ImageActions.OpaqueBgra(image));
+        await encoder.FlushAsync();
+        stream.Seek(0);
+        var bytes = new byte[stream.Size];
+        using var reader = new DataReader(stream);
+        await reader.LoadAsync((uint)bytes.Length);
+        reader.ReadBytes(bytes);
+        return bytes;
+    }
+
+    /// <summary>Null when neither AwAUI nor Windows can read the file.</summary>
+    public static async Task<Bitmap?> LoadAsync(string path)
+    {
+        byte[] bytes;
+        try { bytes = await File.ReadAllBytesAsync(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("image", "Reading an image file failed", e); return null; }
+        return await Task.Run(async () =>
+        {
+            if (ImageDecoder.CanDecode(bytes)) try { return ImageDecoder.Decode(bytes); } catch (Exception e) { Log.Info("image", $"Windows reads this file instead: {e.GetType().Name}"); }
+            // TIFF, HEIC and AVIF, and unusual files of the other kinds.
+            try { return await DecodeAsync(bytes); }
+            catch (Exception e) { Log.Warn("image", "Decoding an image file failed", e); return null; }
+        });
+    }
+
+    static async Task<Bitmap> DecodeAsync(byte[] bytes)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream)) { writer.WriteBytes(bytes); await writer.StoreAsync(); writer.DetachStream(); }
+        stream.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        if ((long)decoder.PixelWidth * decoder.PixelHeight > MaxPixels) throw new NotSupportedException("The picture is too large");
+        var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, new BitmapTransform(), ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb);
+        var data = pixels.DetachPixelData();
+        var result = new Bitmap(new PixelSize((int)decoder.OrientedPixelWidth, (int)decoder.OrientedPixelHeight), PixelFormat.Bgra8888);
+        for (int y = 0; y < result.Height; y++) data.AsSpan(y * result.Width * 4, result.Width * 4).CopyTo(result.GetRow(y));
+        return result;
+    }
+}

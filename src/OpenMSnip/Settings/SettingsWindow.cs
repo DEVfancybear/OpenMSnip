@@ -31,7 +31,12 @@ public sealed partial class SettingsView : Component
 
     public static void CloseWindow() { if (s_window is { IsClosed: false } open) open.Close(); }
 
-    protected override void OnMount() => Updater.Changed += Invalidate;
+    protected override void OnMount()
+    {
+        Updater.Changed += Invalidate;
+        // Which formats can be written is found out in the background, and the list then grows.
+        Ui.Run("settings", async () => { await PictureCodecs.WritableAsync(); Invalidate(); });
+    }
 
     protected override void OnUnmount()
     {
@@ -155,9 +160,10 @@ public sealed partial class SettingsView : Component
         Group(L.T("Saving")),
         Card(
             Row(L.T("Folder"), ImageActions.SaveFolder, Action("external", L.T("Open"), () => ImageActions.OpenFolder(ImageActions.SaveFolder)), Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),
-            Field(L.T("File name"), L.T("Example: {0}", FilenameTemplate.Render(C.FilenameTemplate, DateTime.Now, 1280, 720, C.ExportFormat.Extension())), C.FilenameTemplate, v => C.FilenameTemplate = v, FilenameTemplate.Default),
-            Choice(L.T("Picture format"), null, [.. Enum.GetValues<ExportFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ExportFormat, v => C.ExportFormat = v),
+            Field(L.T("File name"), L.T("Example: {0}", FilenameTemplate.Render(C.FilenameTemplate, DateTime.Now, 1280, 720, (PictureCodecs.IsWritable(C.ExportFormat) ? C.ExportFormat : ExportFormat.Png).Extension())), C.FilenameTemplate, v => C.FilenameTemplate = v, FilenameTemplate.Default),
+            PictureFormat(),
             Switch(L.T("Save at 100 % scale"), L.T("Makes pictures from high-resolution displays smaller."), C.ExportAt1x, v => C.ExportAt1x = v)),
+        .. TransferRows(),
     ];
 
     void PickFolder() => Ui.Run("settings", async () =>
@@ -178,8 +184,8 @@ public sealed partial class SettingsView : Component
             Choice(L.T("Capture of the whole screen"), L.T("With Alt it is always saved without copying."), [(FullScreenOutput.Copy, L.T("Copy")), (FullScreenOutput.Save, L.T("Save")), (FullScreenOutput.CopyAndSave, L.T("Copy and save"))], C.FullScreenOutput, v => { C.FullScreenOutput = v; App.Controller.RebuildMenu(); }),
             Choice(L.T("Color format"), L.T("Used when a color is copied."), [.. Enum.GetValues<ColorCopyFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ColorFormat, v => C.ColorFormat = v)),
         Group(L.T("Keys inside the capture screen")),
-        Card([.. CanvasKeys.All.Select(a => Row(a.Title(), null, KeyBox(CanvasKeys.Key(C.CanvasKeyOverrides, a).ToString().ToUpperInvariant(), _recordingCanvas == a, false, () => RecordCanvas(a))))]),
-        new Div { Class = "row", Style = "margin-top:10px", Children = [Action("retry", L.T("Restore the default keys"), () => Set(C.CanvasKeyOverrides.Clear)), Status()] },
+        Card([.. CanvasKeys.All.Select(CanvasRow)]),
+        new Div { Class = "row st-tools", Children = [Action("retry", L.T("Restore the default keys"), () => Set(() => { _keyNote = null; C.CanvasKeyOverrides.Clear(); })), Status()] },
     ];
 
     IEnumerable<Node> Recording()

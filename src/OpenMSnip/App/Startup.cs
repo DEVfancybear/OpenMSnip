@@ -1,4 +1,5 @@
 using OpenMSnip.Core;
+using OpenMSnip.Services;
 
 namespace OpenMSnip;
 
@@ -9,23 +10,29 @@ public sealed class Startup : IDisposable
 
     /// <summary>Set when there is nothing to start; the process ends with this code.</summary>
     public int? ExitCode { get; private init; }
-    public bool OpenSettings { get; }
-    /// <summary>Started together with Windows: no window opens by itself.</summary>
-    public bool InBackground { get; }
-    /// <summary>Set by a second start of the program, which then exits.</summary>
+    /// <summary>What to do as soon as the program is ready.</summary>
+    public StartCommand Command { get; } = new StartCommand.Idle();
+    /// <summary>The one copy that other starts hand their commands to.</summary>
+    public bool IsFirst { get; }
+    /// <summary>Set by a second start that could not hand over its command.</summary>
     public EventWaitHandle? Wake { get; }
 
     public const string Background = "--background";
 
     Startup(string[] args)
     {
-        // One instance only: a second start asks the running one to show its window.
         _instance = new Mutex(true, @"Local\OpenMSnip.Instance", out bool first);
         Wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenMSnip.Wake");
-        OpenSettings = args.Contains("--settings");
-        InBackground = args.Contains(Background);
-        if (first || args.Contains("--allow-second")) return;
-        Wake.Set();
+        IsFirst = first;
+        var message = StartCommands.Message(args);
+        if (first || args is not [StartCommands.Link, ..] && args.Contains("--allow-second"))
+        {
+            // A link that is not accepted still opens the window, so that the start is not without any effect.
+            Command = StartCommands.Read(message, LinkScheme.IsEnabled) ?? new StartCommand.Home();
+            return;
+        }
+        // One instance only: the running one does what this one was started for.
+        if (!CommandPipe.Send(CommandPipe.Name, message)) Wake.Set();
         ExitCode = 0;
     }
 
@@ -33,6 +40,9 @@ public sealed class Startup : IDisposable
 
     public static Startup Begin(string[] args)
     {
+        // A link comes from a web page or another program. Nothing behind it is read, so it cannot bring options of its own.
+        if (args is [StartCommands.Link, ..]) return new(args);
+
         // "--data <folder>" keeps settings, history and logs somewhere else.
         if (Array.IndexOf(args, "--data") is >= 0 and var at && at + 1 < args.Length)
         {

@@ -179,6 +179,7 @@ public static partial class CoreTests
             var r = AppConfig.Parse("""{"historyLimit":"many","toastSeconds":4,"exportFormat":"Webp","unknown":1}""");
             Equal(15, r.HistoryLimit); Equal(4.0, r.ToastSeconds); Equal(ExportFormat.Png, r.ExportFormat);
         });
+        Test("config: a name that is there twice does not stop the program", () => Equal((5.0, 60), (AppConfig.Parse("""{"toastSeconds":4,"toastSeconds":5}""").ToastSeconds, AppConfig.Parse("""{"recording":{"fps":10,"fps":60}}""").Recording.Fps)));
         Test("config: settings that are missing inside a group keep their defaults", () =>
         {
             var r = AppConfig.Parse("""{"recording":{"fps":10},"watermark":{"text":"x"},"translators":[{"id":"a","kind":"DeepL"}],"collage":{"gap":3},"saveDirectory":null,"language":null}""");

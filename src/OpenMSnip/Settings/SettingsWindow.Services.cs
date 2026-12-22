@@ -108,7 +108,8 @@ public sealed partial class SettingsView
             Row(L.T("License"), "PolyForm Noncommercial 1.0.0", Action("external", L.T("Read"), Notices.Open)),
             Row(L.T("Source code"), UpdateFeed.Repository, Action("external", L.T("Open"), () => ImageActions.OpenLink(UpdateFeed.Repository))),
             Row(L.T("Original project"), "https://github.com/xy-tuoren/MSnip", Action("external", L.T("Open"), () => ImageActions.OpenLink("https://github.com/xy-tuoren/MSnip"))),
-            Row(L.T("Log files"), Log.Directory, Action("folder", L.T("Open"), () => ImageActions.Reveal(Log.Directory)))),
+            Row(L.T("Log files"), Log.Directory, Action("folder", L.T("Open"), () => ImageActions.Reveal(Log.Directory))),
+            Row(L.T("Report a problem"), L.T("Copies the version, the displays, switches and the end of the log. Names, folders, addresses and keys are left out."), Action("copy", L.T("Copy diagnostics"), CopyDiagnostics))),
         .. ReleaseText(),
         new Text("Required Notice: Copyright (c) 2026 xy-tuoren (https://github.com/xy-tuoren/MSnip)") { Class = "st-note", Style = "margin:12px 2px" },
     ];

@@ -19,6 +19,7 @@ public sealed partial class AppController(Action shutdown)
     public PinManager Pins { get; } = new();
     /// <summary>Shortcuts that another program already owns, shown in the settings.</summary>
     public HashSet<GlobalAction> FailedHotKeys { get; } = [];
+    readonly Dictionary<GlobalAction, KeyCombo?> _suggestions = [];
     static PlatformServices Platform => Application.Current!.Platform;
 
     public void Start()
@@ -27,7 +28,7 @@ public sealed partial class AppController(Action shutdown)
         CreateTray();
         MenuEvents.Watch(Updater.LookQuietly);
         if (FailedHotKeys.Count > 0)
-            Toast.Show(L.T("Some shortcuts are used by another program: {0}", string.Join(", ", FailedHotKeys.Select(a => App.Config.HotKey(a)!.Value.Display))), ToastKind.Info, seconds: 5);
+            Toast.Show(L.T("Some shortcuts are used by another program: {0}", string.Join(", ", FailedHotKeys.Select(a => App.Config.HotKey(a)!.Value.Display))), ToastKind.Info, seconds: 8, actions: new ToastAction(L.T("Shortcuts"), () => Settings.SettingsView.Show(Settings.SettingsPage.Shortcuts)));
         StartServices();
     }
 
@@ -40,13 +41,42 @@ public sealed partial class AppController(Action shutdown)
     {
         UnregisterHotKeys();
         if (!App.Config.HotKeysEnabled) return;
+        List<KeyCombo> twice = [];
         foreach (var action in Enum.GetValues<GlobalAction>())
         {
             if (App.Config.HotKey(action) is not { } combo) continue;
+            if (combo.Twice) { twice.Add(combo); continue; }
             var registration = Platform.HotKeys.Register(combo.Gesture, () => Ui.Guard("hotkey", () => Run(action)));
             if (registration is null) { FailedHotKeys.Add(action); Log.Warn("hotkey", $"{combo} for {action} is not available"); }
             else _hotKeys.Add(registration);
         }
+        if (twice.Count > 0) _hotKeys.Add(new DoubleTapWatcher(twice, RunShortcut));
+    }
+
+    void RunShortcut(KeyCombo combo)
+    {
+        foreach (var action in Enum.GetValues<GlobalAction>()) if (App.Config.HotKey(action) == combo) { Ui.Guard("hotkey", () => Run(action)); return; }
+    }
+
+    /// <summary>A free shortcut near the default ones, for an action whose own one is taken.</summary>
+    public KeyCombo? Suggestion(GlobalAction action)
+    {
+        if (!_suggestions.TryGetValue(action, out var found))
+            _suggestions[action] = found = ShortcutAdvice.Suggest(App.Config, combo =>
+            {
+                if (_suggestions.Values.Any(s => s is { } other && other.SameKeys(combo))) return false;
+                using var test = Platform.HotKeys.Register(combo.Gesture, () => { });
+                return test is not null;
+            });
+        return found;
+    }
+
+    /// <summary>Gives every action whose shortcut is taken a free one.</summary>
+    public void ReplaceTakenHotKeys()
+    {
+        foreach (var action in FailedHotKeys.ToList()) if (Suggestion(action) is { } free) App.Config.SetHotKey(action, free);
+        RegisterHotKeys();
+        RebuildMenu();
     }
 
     /// <summary>Also used while the settings window records a new shortcut.</summary>
@@ -55,6 +85,7 @@ public sealed partial class AppController(Action shutdown)
         foreach (var h in _hotKeys) h.Dispose();
         _hotKeys.Clear();
         FailedHotKeys.Clear();
+        _suggestions.Clear();
     }
 
     public void Quit()

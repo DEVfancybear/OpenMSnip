@@ -7,13 +7,18 @@ namespace OpenMSnip.Core;
 public enum GlobalAction { Capture, Pin, FullScreen, TextTranslate, TranslateReplace, Translate, Ocr, Record, DelayedCapture, LongShot, ToggleShelf, Latex, TogglePins, RepeatCapture, SilentOcr, History, Collage }
 public enum HotKeyPreset { AltLetters, CtrlDigits, FunctionKeys, CtrlAlt }
 
-/// <summary>Global shortcut. Stored as text such as "Alt+KeyA".</summary>
+/// <summary>Global shortcut. Stored as text such as "Alt+KeyA". One that has to be pressed twice, quickly, ends with "*2"; it may also be a modifier alone, as in "ControlLeft*2".</summary>
 [JsonConverter(typeof(KeyComboConverter))]
-public readonly record struct KeyCombo(PhysicalKey Key, KeyModifiers Modifiers)
+public readonly record struct KeyCombo(PhysicalKey Key, KeyModifiers Modifiers, bool Twice = false)
 {
+    const string TwiceMark = "*2";
+
     public GlobalHotKeyGesture Gesture => new(Key, Modifiers);
 
-    public string Display => string.Join("+", Parts().Append(KeyName(Key)));
+    public string Display => string.Join("+", Parts().Append(KeyName(Key))) + (Twice ? " ×2" : "");
+
+    /// <summary>Two shortcuts that cannot belong to different actions: the first press of a double one is the single one.</summary>
+    public bool SameKeys(KeyCombo other) => Key == other.Key && Modifiers == other.Modifiers;
 
     IEnumerable<string> Parts()
     {
@@ -25,17 +30,28 @@ public readonly record struct KeyCombo(PhysicalKey Key, KeyModifiers Modifiers)
 
     public static string KeyName(PhysicalKey key)
     {
+        switch (key)
+        {
+            case PhysicalKey.ControlLeft or PhysicalKey.ControlRight: return "Ctrl";
+            case PhysicalKey.AltLeft or PhysicalKey.AltRight: return "Alt";
+            case PhysicalKey.ShiftLeft or PhysicalKey.ShiftRight: return "Shift";
+            case PhysicalKey.MetaLeft or PhysicalKey.MetaRight: return "Win";
+        }
+        if (CanvasKeys.CharOf(key) is { } c) return char.ToUpperInvariant(c).ToString();
         var name = key.ToString();
-        return name.StartsWith("Key") && name.Length == 4 ? name[3..] : name.StartsWith("Digit") ? name[5..] : name;
+        return name.StartsWith("Digit") ? name[5..] : name;
     }
 
-    public override string ToString() => string.Join("+", Parts().Append(Key.ToString()));
+    public override string ToString() => string.Join("+", Parts().Append(Key.ToString())) + (Twice ? TwiceMark : "");
 
     public static bool TryParse(string? text, out KeyCombo combo)
     {
         combo = default;
+        text ??= "";
+        bool twice = text.EndsWith(TwiceMark, StringComparison.Ordinal);
+        if (twice) text = text[..^TwiceMark.Length];
         var modifiers = KeyModifiers.None;
-        foreach (var part in (text ?? "").Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in text.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             switch (part)
             {
                 case "Ctrl": modifiers |= KeyModifiers.Control; break;
@@ -44,15 +60,16 @@ public readonly record struct KeyCombo(PhysicalKey Key, KeyModifiers Modifiers)
                 case "Win": modifiers |= KeyModifiers.Meta; break;
                 default:
                     if (!Enum.TryParse(part, out PhysicalKey key) || key == PhysicalKey.Unknown) return false;
-                    combo = new KeyCombo(key, modifiers);
+                    combo = new KeyCombo(key, modifiers, twice);
                     return true;
             }
         return false;
     }
 
-    /// <summary>Function keys may stand alone; any other key needs a modifier so that typing keeps working.</summary>
-    public bool IsValidGlobal => Key != PhysicalKey.Unknown && !PhysicalKeys.IsModifier(Key)
-        && ((Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0 || Key is >= PhysicalKey.F1 and <= PhysicalKey.F12 or PhysicalKey.PrintScreen);
+    /// <summary>Function keys may stand alone; any other key needs a modifier so that typing keeps working. A modifier alone counts only when it is pressed twice.</summary>
+    public bool IsValidGlobal => PhysicalKeys.IsModifier(Key) ? Twice && Modifiers == KeyModifiers.None && Key is PhysicalKey.ControlLeft or PhysicalKey.AltLeft or PhysicalKey.ShiftLeft or PhysicalKey.MetaLeft
+        : Key != PhysicalKey.Unknown && (!Twice || DoubleTap.VirtualKey(Key) != 0)
+        && ((Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0 || Key is >= PhysicalKey.F1 and <= PhysicalKey.F12 or >= PhysicalKey.F13 and <= PhysicalKey.F24 or PhysicalKey.PrintScreen);
 }
 
 sealed class KeyComboConverter : JsonConverter<KeyCombo>
@@ -109,13 +126,21 @@ public static class CanvasKeys
     const string Defaults = "csptylvqradwnmekbgjfzixohu";
     public static readonly CanvasAction[] All = Enum.GetValues<CanvasAction>();
 
+    /// <summary>The letter or sign on a key that can be used here. Digits choose tools, and the other signs have fixed meanings.</summary>
+    public static char? CharOf(PhysicalKey key) => key switch
+    {
+        >= PhysicalKey.KeyA and <= PhysicalKey.KeyZ => (char)('a' + (key - PhysicalKey.KeyA)),
+        PhysicalKey.Semicolon => ';', PhysicalKey.Quote => '\'', PhysicalKey.Comma => ',', PhysicalKey.Period => '.', PhysicalKey.Backslash => '\\', PhysicalKey.Backquote => '`', _ => null,
+    };
+
+    public static bool IsUsable(char key) => key is >= 'a' and <= 'z' or ';' or '\'' or ',' or '.' or '\\' or '`';
+
     public static char DefaultKey(CanvasAction action) => Defaults[(int)action];
     public static char Key(IReadOnlyDictionary<CanvasAction, char> custom, CanvasAction action) => custom.TryGetValue(action, out char c) ? c : DefaultKey(action);
 
     public static CanvasAction? Find(IReadOnlyDictionary<CanvasAction, char> custom, PhysicalKey key)
     {
-        if (key is < PhysicalKey.KeyA or > PhysicalKey.KeyZ) return null;
-        char c = (char)('a' + (key - PhysicalKey.KeyA));
+        if (CharOf(key) is not { } c) return null;
         foreach (var action in All) if (Key(custom, action) == c) return action;
         return null;
     }

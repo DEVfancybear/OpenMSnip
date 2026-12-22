@@ -188,7 +188,7 @@ public static partial class UiTests
             var w = Newest;
             await Frames(200);
             var before = App.Config.HotKey(GlobalAction.Capture);
-            await Click(w, new Point(w.Framebuffer!.Width - 130, 217));
+            await Push(w, "Region Screenshot: ");
             await Frames(200);
             Save(w, "settings-recording-key");
             await Press(w, PhysicalKey.KeyD, KeyModifiers.Alt);

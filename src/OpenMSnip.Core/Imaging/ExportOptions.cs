@@ -6,7 +6,6 @@ namespace OpenMSnip.Core;
 public enum BackdropStyle { None, OceanAurora, WarmSunset, EmeraldMist, CleanStudio, NoirCarbon }
 public enum BackdropAspect { Auto, Ratio16x9, Ratio4x3, Ratio1x1 }
 public enum WatermarkStyle { None, Corner, Tiled }
-public enum ExportFormat { Png, Jpeg, Bmp, Tiff }
 
 public sealed record WatermarkConfig
 {

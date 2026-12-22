@@ -1,4 +1,5 @@
 using AwAUI;
+using AwAUI.Graphics;
 using AwAUI.Headless;
 using AwAUI.Platform;
 using OpenMSnip.Capture;
@@ -51,6 +52,10 @@ public static partial class UiTests
             CloseAll();
         }
     }
+
+    static async Task<bool> Refused(Func<Task> action) { try { await action(); return false; } catch (NotSupportedException) { return true; } }
+
+    sealed class Ended(Action end) : IDisposable { public void Dispose() => end(); }
 
     static HeadlessWindow? Countdown => s_platform.Windows.LastOrDefault(w => !w.IsClosed && Has(w, "Freeze now"));
 
@@ -177,6 +182,132 @@ public static partial class UiTests
                 Updater.Reset(); Updater.Http = new HttpClient(new UpdateTests.Server(_ => throw new HttpRequestException("offline"))); Updater.LookQuietly(); await Frames(200); Equal((UpdateState.Idle, null), (Updater.State, Updater.Error));
             }
             finally { App.Config.LookForUpdates = false; Updater.Http = http; Updater.Reset(); }
+        }));
+        await TestAsync("ui shell: shortcuts are checked, taken ones replaced, and own ones marked and reset", async () =>
+        {
+            var keys = s_platform.GlobalHotKeys;
+            App.Config.HotKeysEnabled = true;
+            try
+            {
+                keys.ReservedGestures.Add(new GlobalHotKeyGesture(PhysicalKey.KeyA, KeyModifiers.Alt)); keys.ReservedGestures.Add(new GlobalHotKeyGesture(PhysicalKey.KeyG, KeyModifiers.Alt));
+                App.Controller.RegisterHotKeys();
+                var w = await Opened(() => SettingsView.Show(SettingsPage.Shortcuts)); Save(w, "keys-taken");
+                True(Has(w, "Use Alt+Z"), "the first free one"); True(!Has(w, "Changed by you"));
+                await Push(w, "Replace all that are taken"); Equal("Alt+Z", App.Config.HotKey(GlobalAction.Capture)!.Value.Display); Equal(0, App.Controller.FailedHotKeys.Count);
+                True(keys.RegisteredGestures.Contains(new GlobalHotKeyGesture(PhysicalKey.KeyZ, KeyModifiers.Alt))); True(Has(w, "Changed by you") && !Has(w, "Replace all"));
+                keys.ReservedGestures.Clear(); await Push(w, "Check for conflicts"); await Push(w, "Back to Alt+A"); Equal(0, App.Config.HotKeys.Count); True(keys.RegisteredGestures.Contains(new GlobalHotKeyGesture(PhysicalKey.KeyA, KeyModifiers.Alt)));
+                CloseAll();
+            }
+            finally { keys.ReservedGestures.Clear(); App.Config.HotKeys.Clear(); App.Config.HotKeysEnabled = false; App.Controller.RegisterHotKeys(); CloseAll(); }
+        });
+        await TestAsync("ui shell: a recorded shortcut may need a second press, and Backspace turns one off", async () =>
+        {
+            try
+            {
+                var w = await Opened(() => SettingsView.Show(SettingsPage.Shortcuts));
+                async Task<KeyCombo?> Set(params (PhysicalKey Key, KeyModifiers Modifiers)[] presses) { await Push(w, "Quick OCR: "); foreach (var (key, m) in presses) await Stroke(w, key, m); await Frames(); return App.Config.HotKey(GlobalAction.Ocr); }
+                Equal("Alt+E", (await Set((PhysicalKey.KeyC, Ctrl)))!.Value.Display, "asks first"); Save(w, "keys-essential"); await Stroke(w, PhysicalKey.KeyC, Ctrl); Equal("Ctrl+C", App.Config.HotKey(GlobalAction.Ocr)!.Value.Display);
+                Equal("Ctrl+C", (await Set((PhysicalKey.Tab, Alt)))!.Value.Display, "belongs to Windows"); await Press(w, PhysicalKey.Escape);
+                Equal("Ctrl+C", (await Set((PhysicalKey.KeyC, KeyModifiers.None)))!.Value.Display, "a letter alone"); await Press(w, PhysicalKey.Escape);
+                Equal("F13", (await Set((PhysicalKey.F13, KeyModifiers.None)))!.Value.Display); Equal("Ctrl+T", (await Set((PhysicalKey.KeyT, Ctrl)))!.Value.Display);
+                True(await Set((PhysicalKey.Backspace, KeyModifiers.None)) is null, "off"); True(Has(w, "Quick OCR: None"));
+                Equal("Ctrl ×2", (await Set((PhysicalKey.Unknown, Ctrl), (PhysicalKey.Unknown, Ctrl)))!.Value.Display); Save(w, "keys-twice");
+                Equal("Alt+G", (await Set((PhysicalKey.KeyG, Alt)))!.Value.Display);
+                await Click(w, Tree(w).Where(e => e.AriaLabel == "Press it twice").MinBy(e => MathF.Abs(e.GetBoundingClientRect().Center.Y - Named(w, "Quick OCR: ").GetBoundingClientRect().Center.Y))!.GetBoundingClientRect().Center);
+                Equal("Alt+G ×2", App.Config.HotKey(GlobalAction.Ocr)!.Value.Display);
+                // The same keys, once and twice, cannot belong to two actions.
+                await Push(w, "Region Screenshot: "); await Stroke(w, PhysicalKey.KeyG, Alt); Equal("Alt+G", App.Config.HotKey(GlobalAction.Capture)!.Value.Display); True(App.Config.HotKey(GlobalAction.Ocr) is null);
+                CloseAll();
+                w = await Opened(() => SettingsView.Show(SettingsPage.Capture));
+                await Push(w, "Pin to desktop: P"); await Stroke(w, PhysicalKey.Semicolon); Equal(';', CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.Pin)); await Push(w, "Pin to desktop: ;"); await Stroke(w, PhysicalKey.Backspace); Equal(0, App.Config.CanvasKeyOverrides.Count);
+                await Push(w, "Pin to desktop: P"); await Stroke(w, PhysicalKey.KeyC); Equal('c', CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.Pin)); await Push(w, "Back to P"); Equal(0, App.Config.CanvasKeyOverrides.Count, "the swapped key goes back as well");
+            }
+            finally { App.Config.HotKeys.Clear(); App.Config.CanvasKeyOverrides.Clear(); CloseAll(); }
+        });
+        await TestAsync("ui shell: another set of shortcuts replaces own ones and can be taken back", async () =>
+        {
+            try
+            {
+                App.Config.SetHotKey(GlobalAction.Ocr, new KeyCombo(PhysicalKey.KeyG, KeyModifiers.Alt)); App.Config.HotKeysEnabled = true;
+                var w = await Opened(() => SettingsView.Show(SettingsPage.Shortcuts));
+                var toast = await Opened(() => SettingsView.ChoosePreset(HotKeyPreset.FunctionKeys)); Save(toast, "keys-undo");
+                Equal("F6", App.Config.HotKey(GlobalAction.Ocr)!.Value.Display); Equal(0, App.Config.HotKeys.Count);
+                await Push(toast, "Undo"); Equal("Alt+G", App.Config.HotKey(GlobalAction.Ocr)!.Value.Display); Equal(HotKeyPreset.AltLetters, App.Config.HotKeyPreset);
+            }
+            finally { App.Config.HotKeys.Clear(); (App.Config.HotKeyPreset, App.Config.HotKeysEnabled) = (HotKeyPreset.AltLetters, false); App.Controller.RegisterHotKeys(); CloseAll(); }
+        });
+        await TestAsync("ui shell: a shortcut that is pressed twice starts its function, and the keyboard is watched only then", async () =>
+        {
+            var run = new List<GlobalAction>();
+            var watch = DoubleTapWatcher.Watch; Action<int, bool>? keyboard = null; Action<MouseInput>? mouse = null; int watching = 0;
+            DoubleTapWatcher.Watch = (m, k) => { (mouse, keyboard) = (m, k); watching++; return new Ended(() => watching--); };
+            AppController.Started = run.Add;
+            try
+            {
+                App.Config.HotKeysEnabled = true; App.Controller.RegisterHotKeys(); Equal(0, watching);
+                App.Config.SetHotKey(GlobalAction.Ocr, new KeyCombo(PhysicalKey.ControlLeft, KeyModifiers.None, true)); App.Controller.RegisterHotKeys(); Equal(1, watching);
+                keyboard!(0xA2, true); keyboard(0xA2, false); keyboard(0xA2, true); keyboard(0xA2, false); await Frames(); Equal(GlobalAction.Ocr, run.Single()); run.Clear();
+                keyboard(0xA2, true); mouse!(new MouseInput(MouseKind.Down, 0, 1, 1, 0)); keyboard(0xA2, false); keyboard(0xA2, true); mouse(new MouseInput(MouseKind.Down, 0, 1, 1, 0)); keyboard(0xA2, false); await Frames(); Equal(0, run.Count, "Ctrl+click twice");
+                App.Config.HotKeys.Clear(); App.Controller.RegisterHotKeys(); Equal(0, watching);
+            }
+            finally { (DoubleTapWatcher.Watch, AppController.Started) = (watch, null); App.Config.HotKeys.Clear(); App.Config.HotKeysEnabled = false; App.Controller.RegisterHotKeys(); }
+        });
+        await TestAsync("ui shell: commands of another start open the right things, links only when they are allowed", async () =>
+        {
+            var run = new List<GlobalAction>();
+            var key = LinkScheme.Key; LinkScheme.Key = @"Software\OpenMSnip.Tests.Links";
+            AppController.Started = run.Add;
+            try
+            {
+                App.Controller.Receive(["--capture"]); Equal(GlobalAction.Capture, run.Single()); run.Clear();
+                App.Controller.Receive(["--background"]); App.Controller.Receive(["--delete-everything"]); App.Controller.Receive(["--link", "openmsnip://capture"]); Equal(0, run.Count, "links are off by default"); True(!s_platform.Windows.Any(w => !w.IsClosed));
+                var home = await Opened(() => App.Controller.Receive([])); True(Has(home, "Record the screen")); CloseAll();
+                var w = await Opened(() => App.Controller.Receive(["--settings"])); True(Has(w, "General")); SettingsView.Show(SettingsPage.Shortcuts); await Frames(200);
+                await Push(w, "Copy"); True((await s_platform.Clipboard.GetTextAsync())!.EndsWith(" --capture"));
+                Save(w, "keys-links");
+                await Click(w, Tree(w).Last(e => e.Role == AwAUI.UI.Role.Switch).GetBoundingClientRect().Center); True(LinkScheme.IsEnabled);
+                App.Controller.Receive(["--link", "openmsnip://capture"]); App.Controller.Receive(["--link", "openmsnip://fullscreen"]); Equal(GlobalAction.Capture, run.Single());
+                await Click(w, Tree(w).Last(e => e.Role == AwAUI.UI.Role.Switch).GetBoundingClientRect().Center); True(!LinkScheme.IsEnabled); True(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(LinkScheme.Key) is null, "nothing is left behind");
+            }
+            finally { LinkScheme.Set(false); (LinkScheme.Key, AppController.Started) = (key, null); CloseAll(); }
+        });
+        await TestAsync("ui shell: settings go into a file and back, with a question before and a way back", async () =>
+        {
+            var storage = s_platform.HeadlessStorageProvider; var folder = Directory.CreateTempSubdirectory("openmsnip-settings").FullName; var before = App.Config;
+            try
+            {
+                var w = await Opened(() => SettingsView.Show(SettingsPage.General));
+                await Turn(w, new Point(500, 400), -10); Save(w, "settings-file");
+                var path = Path.Combine(folder, "mine.json"); storage.EnqueueSaveFile(HeadlessStorageFile.FromTempPath(path));
+                App.Config.HistoryLimit = 44; await Push(w, "Export…"); await WaitFor(() => File.Exists(path) && File.ReadAllText(path).EndsWith('}'), "the file", 5);
+                App.Config.HistoryLimit = 15; App.Config.Language = AppLanguage.English;
+                storage.EnqueueOpenFile(HeadlessStorageFile.FromTempPath(path)); s_platform.Dialogs.Enqueue(MessageBoxResult.Cancel); await Push(w, "Import…"); await Frames(200); Equal(15, App.Config.HistoryLimit, "asked, and the answer was no");
+                storage.EnqueueOpenFile(HeadlessStorageFile.FromTempPath(path)); s_platform.Dialogs.Enqueue(MessageBoxResult.Yes); await Push(w, "Import…"); await WaitFor(() => App.Config.HistoryLimit == 44, "the import", 5);
+                await Frames(200); await Push(w, "Undo the import"); Equal(15, App.Config.HistoryLimit); True(!Has(w, "Undo the import"));
+                File.WriteAllText(path, "{}"); storage.EnqueueOpenFile(HeadlessStorageFile.FromTempPath(path)); await Push(w, "Import…"); await Frames(200); Equal(15, App.Config.HistoryLimit);
+                SettingsView.Show(SettingsPage.About); await Frames(200); await Push(w, "Copy diagnostics"); await WaitFor(() => s_platform.Clipboard.GetTextAsync().Result?.StartsWith("OpenMSnip ") == true, "the report", 5); Save(w, "about-report");
+            }
+            finally { App.Replace(before); App.Config.HistoryLimit = 15; CloseAll(); Directory.Delete(folder, true); }
+        });
+        await TestAsync("ui shell: HEIC and AVIF are offered when Windows can write them, and nothing is lost when it cannot", () => WithSaveFolder(async folder =>
+        {
+            var windows = PictureCodecs.Encoder; bool avif = false;
+            // Stands for the extensions from the store. An old one writes HEIC also when AVIF is asked for.
+            PictureCodecs.Encoder = (image, format) => !format.Info().NeedsCodec ? windows(image, format) : image.Width > 500 ? throw new System.Runtime.InteropServices.COMException("too large")
+                : Task.FromResult(format == ExportFormat.Avif && avif ? "ftypavif av01"u8.ToArray() : "ftypheic hvc1"u8.ToArray());
+            PictureCodecs.Forget();
+            try
+            {
+                App.Config.FilenameTemplate = "a"; App.Config.ExportFormat = ExportFormat.Heic;
+                using Bitmap small = Desktop(200, 100), large = Desktop(600, 100);
+                Equal("a.heic", Path.GetFileName(await ImageActions.QuickSaveAsync(small))); Equal("a.png", Path.GetFileName(await ImageActions.QuickSaveAsync(large))); await CheckSaved(Path.Combine(folder, "a.png"), large, ExportFormat.Png);
+                True(PictureCodecs.IsWritable(ExportFormat.Heic) && !PictureCodecs.IsWritable(ExportFormat.Avif)); True(await Refused(() => ImageActions.WriteAsync(small, Path.Combine(folder, "b.avif")))); True(!File.Exists(Path.Combine(folder, "b.avif")));
+                avif = true; PictureCodecs.Forget(); await ImageActions.WriteAsync(small, Path.Combine(folder, "b.avif")); True(File.Exists(Path.Combine(folder, "b.avif")));
+                PictureCodecs.Encoder = (image, format) => format.Info().NeedsCodec ? throw new System.Runtime.InteropServices.COMException("no codec") : windows(image, format); PictureCodecs.Forget();
+                Equal("a-2.png", Path.GetFileName(await ImageActions.QuickSaveAsync(small)));
+                var w = await Opened(() => SettingsView.Show(SettingsPage.General)); await Turn(w, new Point(500, 400), -4); Save(w, "settings-format"); True(PictureCodecs.IsWritable(ExportFormat.Png) && !PictureCodecs.IsWritable(ExportFormat.Heic));
+            }
+            finally { PictureCodecs.Encoder = windows; PictureCodecs.Forget(); }
         }));
     }
 }

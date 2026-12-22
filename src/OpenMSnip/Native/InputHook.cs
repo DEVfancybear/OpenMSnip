@@ -7,7 +7,7 @@ public enum MouseKind { Down, Up, Wheel, Move }
 public readonly record struct MouseInput(MouseKind Kind, int Button, int X, int Y, int Delta);
 
 /// <summary>
-/// Watches mouse and, only while recording with key display, keyboard input of the whole desktop.
+/// Watches mouse and keyboard input of the whole desktop. The keyboard only while recording with key display, or while a shortcut is set that has to be pressed twice.
 /// Events are passed on to a handler in this process and never stored.
 /// </summary>
 public sealed unsafe class InputHook : IDisposable
@@ -72,13 +72,18 @@ public sealed unsafe class InputHook : IDisposable
         return Win32.CallNextHookEx(0, code, message, data);
     }
 
+    static (uint Time, uint Key, nuint Message) s_lastKey;
+
     [UnmanagedCallersOnly]
     static nint OnKeyboard(int code, nuint message, nint data)
     {
         if (code >= 0)
         {
             var info = (Win32.KBDLLHOOKSTRUCT*)data;
+            var now = (info->time, info->vkCode, message);
+            if (s_lastKey != now)
             {
+                s_lastKey = now;
                 try { s_keyboard?.Invoke((int)info->vkCode, message is 0x100 or 0x104); } catch (Exception e) { Log.Error("hook", "Keyboard handler failed", e); }
             }
         }

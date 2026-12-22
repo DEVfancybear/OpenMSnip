@@ -18,10 +18,22 @@ public static class App
         L.SetLanguage(Config.Language);
     }
 
-    /// <summary>Saves shortly after the last change, so that dragging a slider writes once.</summary>
+    /// <summary>Uses other settings from now on, in every part of the program.</summary>
+    public static void Replace(AppConfig config)
+    {
+        Config = config;
+        SaveConfig();
+        L.SetLanguage(config.Language);
+        Controller.RegisterHotKeys();
+        Controller.RebuildMenu();
+        Controller.ApplySettings();
+        Services.ToolWindow.Retheme();
+    }
+
+    /// <summary>Saves shortly after the last change, so that dragging a slider writes once. Only the writing happens on another thread, because the lists may change here meanwhile.</summary>
     public static void SaveConfig()
     {
         int version = ++s_saveVersion;
-        Ui.After(400, () => { if (version == s_saveVersion) { var json = Config; Task.Run(json.Save); } });
+        Ui.After(400, () => { if (version == s_saveVersion) { var json = Config.ToJson(); Task.Run(() => AppConfig.Write(json)); } });
     }
 }

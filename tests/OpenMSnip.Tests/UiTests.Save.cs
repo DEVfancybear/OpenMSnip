@@ -71,12 +71,15 @@ public static partial class UiTests
         return window;
     }
 
+    /// <summary>The formats that every Windows can write.</summary>
+    internal static readonly ExportFormat[] s_always = [ExportFormat.Png, ExportFormat.Jpeg, ExportFormat.Bmp, ExportFormat.Tiff];
+
     static async Task SaveScenarios()
     {
         await TestAsync("ui save: a file of every format holds the picture", () => WithSaveFolder(async folder =>
         {
             using var picture = Desktop(643, 401);
-            foreach (var format in Enum.GetValues<ExportFormat>())
+            foreach (var format in s_always)
             {
                 App.Config.ExportFormat = format;
                 var path = await ImageActions.QuickSaveAsync(picture) ?? throw new AssertException($"{format} was not saved");
@@ -85,12 +88,16 @@ public static partial class UiTests
             }
             Equal(4, SavedNames().Length);
         }));
-        await TestAsync("ui save: transparency stays in PNG and becomes white elsewhere", () => WithSaveFolder(async folder =>
+        await TestAsync("ui save: transparency stays in PNG and TIFF and becomes white elsewhere", () => WithSaveFolder(async folder =>
         {
             using var picture = Pixels.Render(new PixelSize(40, 30), 1, dc => dc.FillRect(new Rect(0, 0, 20, 30), Color.Parse("#ff000080")));
-            var png = await ReadBack(await ImageActions.WriteAsync(picture, Path.Combine(folder, "a.png")));
-            Equal(0, (int)png.Bgra[^1]); True(png.Bgra[3] is 128 && png.Bgra[2] > 250 && png.Bgra[0] < 5, $"half red: {png.Bgra[2]} {png.Bgra[1]} {png.Bgra[0]} {png.Bgra[3]}");
-            foreach (var format in new[] { ExportFormat.Jpeg, ExportFormat.Bmp, ExportFormat.Tiff })
+            foreach (var format in new[] { ExportFormat.Png, ExportFormat.Tiff })
+            {
+                var path = await ImageActions.WriteAsync(picture, Path.Combine(folder, "a." + format.Extension())); var file = await ReadBack(path);
+                Equal(0, (int)file.Bgra[^1], format.ToString()); True(file.Bgra[3] is 128 && file.Bgra[2] > 250 && file.Bgra[0] < 5, $"{format} is half red: {file.Bgra[2]} {file.Bgra[1]} {file.Bgra[0]} {file.Bgra[3]}");
+                using var again = await ImageActions.LoadAsync(path) ?? throw new AssertException($"{format} cannot be opened again"); Equal((40, 30), (again.Width, again.Height)); True(again.HasTransparency());
+            }
+            foreach (var format in new[] { ExportFormat.Jpeg, ExportFormat.Bmp })
             {
                 var file = await ReadBack(await ImageActions.WriteAsync(picture, Path.Combine(folder, "a." + format.Extension())));
                 True(file.Bgra[^4] > 250 && file.Bgra[^3] > 250 && file.Bgra[^2] > 250, $"{format} is white where nothing was"); True(file.Bgra[2] > 245 && Math.Abs(file.Bgra[0] - 127) < 8, $"{format} is light red");
