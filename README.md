@@ -48,7 +48,7 @@ All of them can be changed in the settings.
 
 ## Privacy
 
-"Check now" on the About page asks GitHub for the newest release. Translation and formula recognition send the text or picture to the service you use. Google is the default for translation.
+OpenMSnip asks GitHub for the number of the newest release when you open its window or its menu next to the clock, at most every ten minutes, and when you press "Check now" on the About page. Nothing about you or your pictures is sent with it. Turn it off with "Tell me about new versions" under Settings > About. Translation and formula recognition send the text or picture to the service you use. Google is the default for translation.
 Capturing, recording, annotating, pinning, history and text recognition stay on your computer.
 
 ## Build
@@ -73,7 +73,7 @@ The first line runs everything that works without a screen. `--live` uses the re
 
 ## Updates
 
-"Check now" under Settings > About asks GitHub for the newest release. "Install" then downloads the package, compares it with the SHA-256 value that GitHub publishes for the file, replaces the program files and starts OpenMSnip again. If a file cannot be replaced, the old version is put back. OpenMSnip never looks for or installs an update on its own.
+When the window or the menu next to the clock is opened and the last answer is older than ten minutes, OpenMSnip asks GitHub for the newest release. A newer one appears at the top of that menu and, with its notes, under Settings > About. This can be turned off there; "Check now" always works. "Install" then downloads the package, compares it with the SHA-256 value that GitHub publishes for the file, replaces the program files and starts OpenMSnip again. If a file cannot be replaced, the old version is put back. OpenMSnip never installs an update on its own.
 
 This works for copies that were unpacked from a release package into a folder you may write to. Copies built from source get a link to the release page instead. The packages are not signed, so Windows may warn before the first start.
 

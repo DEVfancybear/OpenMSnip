@@ -6,11 +6,11 @@ namespace OpenMSnip.Services;
 
 public enum UpdateState { Idle, Checking, Current, NoRelease, Available, Downloading, Ready, Failed }
 
-/// <summary>Looks for a newer release and installs it. Both only when the user asks. Used from the UI thread only.</summary>
+/// <summary>Looks for a newer release, by request or when a window or the tray menu is opened, and installs it only when the user asks. Used from the UI thread only.</summary>
 public static class Updater
 {
     static readonly TimeSpan s_fresh = TimeSpan.FromMinutes(10);
-    static DateTime s_checked;
+    static DateTime s_checked, s_tried;
     static CancellationTokenSource? s_download;
     static string? s_package;
 
@@ -18,6 +18,8 @@ public static class Updater
     public static UpdateState State { get; private set; }
     /// <summary>The newer release, if there is one.</summary>
     public static ReleaseInfo? Release { get; private set; }
+    /// <summary>What is new in it, as plain text.</summary>
+    public static string Notes { get; private set; } = "";
     public static double Progress { get; private set; }
     public static string? Error { get; private set; }
 
@@ -36,23 +38,50 @@ public static class Updater
 
     public static async Task CheckAsync()
     {
-        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready) return;
+        if (Settled) return;
         Release = null;
         Set(UpdateState.Checking);
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Get, UpdateFeed.LatestRelease);
-            request.Headers.UserAgent.ParseAdd("OpenMSnip");
-            using var response = await Http.SendAsync(request);
-            if (response.StatusCode == HttpStatusCode.NotFound) { Set(UpdateState.NoRelease); return; }
-            response.EnsureSuccessStatusCode();
-            var release = UpdateFeed.Parse(await response.Content.ReadAsStringAsync(), UpdateFeed.Architecture);
-            s_checked = DateTime.UtcNow;
-            if (release is null) Set(UpdateState.NoRelease);
-            else if (release.Version <= Version.Parse(App.Version)) Set(UpdateState.Current);
-            else { Release = release; Set(UpdateState.Available); }
-        }
+        try { Take(await AskAsync()); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { Set(UpdateState.Failed, L.T("Could not check: {0}", e.Message)); }
+    }
+
+    /// <summary>For the moments when the settings or the tray menu open. Asks at most every ten minutes, and a failure stays unmentioned.</summary>
+    public static void LookQuietly()
+    {
+        var now = DateTime.UtcNow;
+        if (!App.Config.LookForUpdates || Settled || now - s_checked < s_fresh || now - s_tried < TimeSpan.FromMinutes(1)) return;
+        s_tried = now;
+        Ui.Run("update", async () =>
+        {
+            try
+            {
+                var answer = await AskAsync();
+                // The user may have started something in the meantime.
+                if (!Settled) Take(answer);
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { Log.Info("update", "The quiet check got no answer"); }
+        });
+    }
+
+    static bool Settled => State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready;
+
+    static async Task<string?> AskAsync()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, UpdateFeed.LatestRelease);
+        request.Headers.UserAgent.ParseAdd("OpenMSnip");
+        using var response = await Http.SendAsync(request);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    static void Take(string? answer)
+    {
+        s_checked = DateTime.UtcNow;
+        var release = answer is null ? null : UpdateFeed.Parse(answer, UpdateFeed.Architecture);
+        bool newer = release is not null && release.Version > Version.Parse(App.Version);
+        (Release, Notes) = newer ? (release, ReleaseNotes.Read(answer!)) : (null, "");
+        Set(release is null ? UpdateState.NoRelease : newer ? UpdateState.Available : UpdateState.Current);
     }
 
     /// <summary>Looks again when the last answer is old, so that nobody installs a release that was replaced meanwhile.</summary>
@@ -118,7 +147,7 @@ public static class Updater
         _ = Task.Run(() => UpdateInstaller.CleanUpAsync(result is { Succeeded: true } ? Target : null));
     }
 
-    internal static void Reset() { (Release, s_package, s_checked) = (null, null, default); Set(UpdateState.Idle); }
+    internal static void Reset() { (Release, Notes, s_package, s_checked, s_tried) = (null, "", null, default, default); Set(UpdateState.Idle); }
 
     sealed class Relay(Action<double> report) : IProgress<double> { public void Report(double value) => report(value); }
 

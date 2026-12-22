@@ -4,7 +4,7 @@ using AwAUI.Platform;
 
 namespace OpenMSnip.Core;
 
-public enum GlobalAction { Capture, Pin, FullScreen, TextTranslate, TranslateReplace, Translate, Ocr, Record, DelayedCapture, LongShot, ToggleShelf, Latex, TogglePins, RepeatCapture }
+public enum GlobalAction { Capture, Pin, FullScreen, TextTranslate, TranslateReplace, Translate, Ocr, Record, DelayedCapture, LongShot, ToggleShelf, Latex, TogglePins, RepeatCapture, SilentOcr, History, Collage }
 public enum HotKeyPreset { AltLetters, CtrlDigits, FunctionKeys, CtrlAlt }
 
 /// <summary>Global shortcut. Stored as text such as "Alt+KeyA".</summary>
@@ -92,7 +92,8 @@ public static class HotKeyPresets
         GlobalAction.TextTranslate => "Text Translation", GlobalAction.TranslateReplace => "Translate & Replace", GlobalAction.Translate => "Screenshot Translation",
         GlobalAction.Ocr => "Quick OCR", GlobalAction.Record => "Region Recording", GlobalAction.DelayedCapture => "Delayed Screenshot",
         GlobalAction.LongShot => "Scrolling Screenshot", GlobalAction.ToggleShelf => "Open Top Shelf", GlobalAction.Latex => "Formula to LaTeX",
-        GlobalAction.TogglePins => "Show or Hide Pins", _ => "Repeat Last Region",
+        GlobalAction.TogglePins => "Show or Hide Pins", GlobalAction.SilentOcr => "Copy Text at Once",
+        GlobalAction.History => "Screenshot History", GlobalAction.Collage => "Join Pictures", _ => "Repeat Last Region",
     });
 }
 

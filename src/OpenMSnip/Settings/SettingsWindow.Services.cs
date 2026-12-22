@@ -1,4 +1,5 @@
 using AwAUI;
+using AwAUI.Controls;
 using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
@@ -103,10 +104,12 @@ public sealed partial class SettingsView
         Card(
             Row($"OpenMSnip {App.Version}", L.T("An unofficial Windows port of MSnip by xy-tuoren, built with AwAUI.")),
             UpdateRow(),
+            Switch(L.T("Tell me about new versions"), L.T("Asks GitHub when this window or the tray menu opens, at most every ten minutes. Nothing is installed without you."), C.LookForUpdates, v => C.LookForUpdates = v),
             Row(L.T("License"), "PolyForm Noncommercial 1.0.0", Action("external", L.T("Read"), Notices.Open)),
             Row(L.T("Source code"), UpdateFeed.Repository, Action("external", L.T("Open"), () => ImageActions.OpenLink(UpdateFeed.Repository))),
             Row(L.T("Original project"), "https://github.com/xy-tuoren/MSnip", Action("external", L.T("Open"), () => ImageActions.OpenLink("https://github.com/xy-tuoren/MSnip"))),
             Row(L.T("Log files"), Log.Directory, Action("folder", L.T("Open"), () => ImageActions.Reveal(Log.Directory)))),
+        .. ReleaseText(),
         new Text("Required Notice: Copyright (c) 2026 xy-tuoren (https://github.com/xy-tuoren/MSnip)") { Class = "st-note", Style = "margin:12px 2px" },
     ];
 
@@ -122,7 +125,7 @@ public sealed partial class SettingsView
             UpdateState.NoRelease => Row(L.T("Updates"), L.T("There is no release yet"), Check()),
             UpdateState.Available when Updater.CanInstall => Row(L.T("Version {0} is available", version), L.T("OpenMSnip downloads it, closes and starts again."), Page(L.T("Details")), Action("save", L.T("Install"), Install, primary: true)),
             UpdateState.Available => Row(L.T("Version {0} is available", version), L.T("This copy cannot replace itself. Download the new version from its page."), Page(L.T("Open"))),
-            UpdateState.Downloading => Row(L.T("Version {0} is available", version), L.T("Downloading… {0} %", (int)(Updater.Progress * 100)), Action("close", L.T("Cancel"), Updater.Cancel)),
+            UpdateState.Downloading => Row(L.T("Version {0} is available", version), L.T("Downloading… {0} %", (int)(Updater.Progress * 100)), new ProgressBar { Class = "st-progress", Value = Updater.Progress * 100 }, Action("close", L.T("Cancel"), Updater.Cancel)),
             UpdateState.Ready => Row(L.T("Version {0} is ready", version), L.T("Finish the screenshot or recording first."), Action("retry", L.T("Restart and install"), Updater.Restart, primary: true)),
             UpdateState.Failed => Row(L.T("Updates"), Updater.Error, Check()),
             _ => Row(L.T("Updates"), L.T("Asks GitHub for the newest release."), Check()),

@@ -61,10 +61,11 @@ public static partial class UiTests
     }
 
     /// <summary>The window that this opens. Messages and preview cards can appear at any time, so the newest one may be another.</summary>
-    static async Task<HeadlessWindow> Opened(Action open)
+    static async Task<HeadlessWindow> Opened(Action open, int wait = 0)
     {
         var before = s_platform.Windows.ToList();
         open();
+        if (wait > 0) await Frames(wait);
         var window = s_platform.Windows.Except(before).First();
         await Frames(400);
         return window;

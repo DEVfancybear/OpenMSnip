@@ -15,7 +15,6 @@ namespace OpenMSnip;
 public sealed partial class AppController(Action shutdown)
 {
     readonly List<IDisposable> _hotKeys = [];
-    TrayIcon? _tray;
 
     public PinManager Pins { get; } = new();
     /// <summary>Shortcuts that another program already owns, shown in the settings.</summary>
@@ -26,6 +25,7 @@ public sealed partial class AppController(Action shutdown)
     {
         RegisterHotKeys();
         CreateTray();
+        MenuEvents.Watch(Updater.LookQuietly);
         if (FailedHotKeys.Count > 0)
             Toast.Show(L.T("Some shortcuts are used by another program: {0}", string.Join(", ", FailedHotKeys.Select(a => App.Config.HotKey(a)!.Value.Display))), ToastKind.Info, seconds: 5);
         StartServices();
@@ -57,62 +57,16 @@ public sealed partial class AppController(Action shutdown)
         FailedHotKeys.Clear();
     }
 
-    // ---- tray ----
-
-    static Bitmap TrayBitmap() => Pixels.Render(new PixelSize(32, 32), 1, dc => AppIcon.Draw(dc, 32));
-
-    void CreateTray()
-    {
-        _tray = Platform.Tray.Create();
-        if (_tray is null) { Log.Warn("tray", "The tray is not available"); return; }
-        _tray.Icon = TrayBitmap();
-        _tray.ToolTip = "OpenMSnip";
-        _tray.Clicked += () => Ui.Guard("tray", () => Run(GlobalAction.Capture));
-        RebuildMenu();
-        _tray.IsVisible = true;
-    }
-
-    NativeMenuItem Item(string text, Action click, GlobalAction? shortcut = null)
-    {
-        // The combination is part of the label: the menu does not handle keys itself.
-        if (shortcut is { } s && App.Config.HotKeysEnabled && App.Config.HotKey(s) is { } combo) text += "\t" + combo.Display;
-        return new NativeMenuItem(text, () => Ui.After(120, click));
-    }
-
-    NativeMenuItem Command(GlobalAction action) => Item(action.Title(), () => Run(action), action);
-
-    public void RebuildMenu()
-    {
-        if (_tray is null) return;
-        var menu = new NativeMenu();
-        void Add(params ReadOnlySpan<NativeMenuItem> items) { foreach (var i in items) menu.Items.Add(i); }
-        Add(Item(L.T("Open OpenMSnip"), ShowHome), NativeMenuItem.Separator());
-        Add(Command(GlobalAction.Capture), Command(GlobalAction.FullScreen), Command(GlobalAction.DelayedCapture), Command(GlobalAction.LongShot), Command(GlobalAction.Record), NativeMenuItem.Separator());
-        Add(Command(GlobalAction.Ocr), Command(GlobalAction.Translate), Command(GlobalAction.TextTranslate), Command(GlobalAction.TranslateReplace), Item(GlobalAction.Latex.Title(), () => Run(GlobalAction.Latex), GlobalAction.Latex), NativeMenuItem.Separator());
-        Add(Command(GlobalAction.Pin), Item(L.T("Show or hide pins"), () => Run(GlobalAction.TogglePins)), Item(L.T("Reopen last closed pin"), Pins.ReopenLast), Item(L.T("Turn off click through"), Pins.DisableClickThrough), Item(L.T("Close all pins"), () => Pins.CloseAll()), NativeMenuItem.Separator());
-        AddToolItems(menu);
-        Add(NativeMenuItem.Separator(), Item(L.T("Open screenshot folder"), OpenFolder), Item(L.T("Settings…"), ShowSettings), Item(L.T("Quit OpenMSnip"), Quit));
-        _tray.Menu = menu;
-    }
-
-    partial void AddToolItems(NativeMenu menu);
-
-    static void OpenFolder()
-    {
-        Directory.CreateDirectory(ImageActions.SaveFolder);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { ImageActions.SaveFolder } })?.Dispose();
-    }
-
     public void Quit()
     {
         Settings.SettingsView.CloseWindow();
         UnregisterHotKeys();
         StopServices();
+        DelayedCapture.Cancel(tell: false);
         CaptureSession.CancelCurrent();
         Pins.Shutdown();
         App.Config.Save();
-        if (_tray is not null) _tray.IsVisible = false;
-        _tray?.Dispose();
+        RemoveTray();
         Log.Info("app", "Quit");
         shutdown();
     }
@@ -126,6 +80,8 @@ public sealed partial class AppController(Action shutdown)
     {
         if (Started is { } started) { started(action); return; }
         if (CaptureSession.Handle(action)) return;
+        // Another capture by hand takes the place of the one that is still being counted down.
+        if (action is GlobalAction.Capture or GlobalAction.Ocr or GlobalAction.SilentOcr or GlobalAction.Translate or GlobalAction.Latex or GlobalAction.LongShot or GlobalAction.Record or GlobalAction.FullScreen or GlobalAction.RepeatCapture) DelayedCapture.Cancel(tell: false);
         if (action == GlobalAction.Pin && LongShot.LongShotSession.Current is { } scrolling) { scrolling.Finish(LongShot.LongShotOutcome.Pin); return; }
         switch (action)
         {
@@ -135,23 +91,37 @@ public sealed partial class AppController(Action shutdown)
             case GlobalAction.Latex: CaptureSession.Start(CaptureAction.Latex, OnCaptured); break;
             case GlobalAction.LongShot: CaptureSession.Start(CaptureAction.LongShot, OnCaptured); break;
             case GlobalAction.Record: if (!StopRecording()) CaptureSession.Start(CaptureAction.Record, OnCaptured); break;
-            case GlobalAction.FullScreen: CaptureFullScreen(); break;
+            case GlobalAction.FullScreen: CaptureFullScreen(App.Config.FullScreenOutput); break;
             case GlobalAction.RepeatCapture: RepeatCapture(); break;
-            case GlobalAction.DelayedCapture: Ui.Run("delay", DelayedCapture); break;
+            case GlobalAction.DelayedCapture: StartDelayed(App.Config.DelaySeconds); break;
             case GlobalAction.Pin: Ui.Run("pin", async () => { if (!await Pins.PinClipboardAsync()) Toast.Show(L.T("The clipboard has nothing to pin"), ToastKind.Info); }); break;
             case GlobalAction.TogglePins: Pins.ToggleAll(); break;
             case GlobalAction.TextTranslate: TranslateSelection(replace: false); break;
             case GlobalAction.TranslateReplace: TranslateSelection(replace: true); break;
             case GlobalAction.ToggleShelf: ToggleShelf(); break;
+            case GlobalAction.SilentOcr: CaptureSession.Start(CaptureAction.Ocr, r => CopyRecognized(r.RenderPlain())); break;
+            case GlobalAction.History: Shelf.HistoryView.Show(); break;
+            case GlobalAction.Collage: Shelf.CollageView.Show([]); break;
         }
     }
 
-    void CaptureFullScreen()
+    /// <summary>The whole display under the pointer.</summary>
+    public void CaptureFullScreen(FullScreenOutput output)
     {
         var display = Displays.UnderCursor();
         var shot = ScreenCapture.Capture(display.Bounds);
-        Ui.Run("capture", () => DeliverAsync(new CaptureResult(CaptureAction.Copy, display, shot, new Rect(0, 0, display.LogicalSize.Width, display.LogicalSize.Height), [], new ExportOptions())));
+        DeliverFullScreen(new CaptureResult(output == FullScreenOutput.Save ? CaptureAction.QuickSave : CaptureAction.Copy, display, shot, new Rect(0, 0, display.LogicalSize.Width, display.LogicalSize.Height), [], new ExportOptions()), output);
     }
+
+    internal void DeliverFullScreen(CaptureResult r, FullScreenOutput output) => Ui.Run("capture", async () =>
+    {
+        if (output != FullScreenOutput.CopyAndSave) { await DeliverAsync(r); return; }
+        var image = await FinishedAsync(r);
+        bool copied = await ImageActions.CopyImageAsync(image);
+        var path = await ImageActions.QuickSaveAsync(image);
+        if (copied && path is not null) Toast.Show(L.T("Copied, and saved as {0}", Path.GetFileName(path)));
+        OnImageProduced(image, r, path);
+    });
 
     void RepeatCapture()
     {
@@ -161,15 +131,18 @@ public sealed partial class AppController(Action shutdown)
         Ui.Run("capture", () => DeliverAsync(new CaptureResult(CaptureAction.Copy, display, shot, display.ToLocal(region), [], new ExportOptions())));
     }
 
-    async Task DelayedCapture()
-    {
-        for (int i = 3; i > 0; i--) { Toast.Show(L.T("Capturing in {0}…", i), ToastKind.Busy); await Task.Delay(1000); }
-        Toast.Close();
-        await Task.Delay(80);
-        Run(GlobalAction.Capture);
-    }
+    /// <summary>Counts down first. The same command again calls it off.</summary>
+    public void StartDelayed(int seconds) => DelayedCapture.Toggle(seconds, () => { if (!CaptureSession.IsActive) Run(GlobalAction.Capture); });
 
     internal void OnCaptured(CaptureResult result) => Ui.Run("capture", () => DeliverAsync(result));
+
+    /// <summary>The picture with its marks, in the size that the settings ask for.</summary>
+    static Task<Bitmap> FinishedAsync(CaptureResult r) => Task.Run(() =>
+    {
+        float scale = r.Display.Scale;
+        var image = r.Render();
+        return App.Config.ExportAt1x && scale > 1.01f && r.Action != CaptureAction.Pin ? image.Resize((int)(image.Width / scale), (int)(image.Height / scale)) : image;
+    });
 
     async Task DeliverAsync(CaptureResult r)
     {
@@ -184,9 +157,7 @@ public sealed partial class AppController(Action shutdown)
             case CaptureAction.Translate: TranslateImage(r.RenderPlain(), r.Alternate ? null : r.Region); return;
         }
         float scale = r.Display.Scale;
-        var image = await Task.Run(r.Render);
-        if (App.Config.ExportAt1x && scale > 1.01f && r.Action != CaptureAction.Pin)
-            image = await Task.Run(() => image.Resize((int)(image.Width / scale), (int)(image.Height / scale)));
+        var image = await FinishedAsync(r);
         string? path = null;
         switch (r.Action)
         {

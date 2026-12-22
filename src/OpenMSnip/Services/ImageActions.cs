@@ -150,6 +150,13 @@ public static class ImageActions
         return saved;
     }
 
+    /// <summary>Opens a folder, which is created when nothing was saved in it yet.</summary>
+    public static void OpenFolder(string path) => Ui.Run("folder", async () =>
+    {
+        Directory.CreateDirectory(path);
+        if (await Platform.Files.TryGetFolderFromPathAsync(path) is { } folder) await Platform.Launcher.LaunchFolderAsync(folder);
+    });
+
     public static void Reveal(string path) => Ui.Run("reveal", async () => await Platform.Launcher.RevealAsync(path));
 
     /// <summary>Opens web links only; anything else could start a program.</summary>

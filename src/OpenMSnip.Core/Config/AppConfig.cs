@@ -12,6 +12,9 @@ public enum AppearanceMode { System, Light, Dark }
 public enum QuickAccessMode { Off, SaveOnly, SaveAndCapture }
 public enum ShelfTrigger { TopEdgeHover, ManualOnly }
 public enum SearchEngine { Bing, Google, Baidu }
+public enum FullScreenOutput { Copy, Save, CopyAndSave }
+/// <summary>What a left click on the icon next to the clock does.</summary>
+public enum TrayClick { Capture, Menu, Window, Shelf }
 public enum TranslateWindowPlacement { FollowCursor, ScreenCenter, RememberLast }
 
 public sealed record RecordingOptions
@@ -85,6 +88,15 @@ public sealed class AppConfig
     public string MainTranslator { get; set; } = "";
     public LatexOptions Latex { get; set; } = new();
     public CollageOptions Collage { get; set; } = new();
+    public FullScreenOutput FullScreenOutput { get; set; } = FullScreenOutput.Copy;
+    public TrayClick TrayClick { get; set; } = TrayClick.Capture;
+    /// <summary>Seconds before a delayed capture that is started by its shortcut, and what the menu offers besides.</summary>
+    public int DelaySeconds { get; set; } = 3;
+    [JsonIgnore] public static IReadOnlyList<int> Delays => [3, 5, 10];
+    /// <summary>Asks GitHub for a newer release when a window or the menu is opened. Nothing is installed by itself.</summary>
+    public bool LookForUpdates { get; set; } = true;
+    /// <summary>The button for the tips stands out until they were opened once.</summary>
+    public bool TipsSeen { get; set; }
     /// <summary>Sizes of windows that were changed by hand, by the name of the window.</summary>
     public Dictionary<string, WindowSize> WindowSizes { get; set; } = [];
 
@@ -129,6 +141,7 @@ public sealed class AppConfig
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { Log.Warn("config", $"Ignoring setting {property.Name}", e); }
         }
         foreach (var (name, size) in config.WindowSizes.ToList()) config.WindowSizes[name] = size.Clamped;
+        config.DelaySeconds = Math.Clamp(config.DelaySeconds, 1, 60);
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
         config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;

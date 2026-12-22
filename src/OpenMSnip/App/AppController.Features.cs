@@ -40,10 +40,6 @@ public sealed partial class AppController
         Recording.RecordingSession.CancelCurrent();
     }
 
-    partial void AddToolItems(NativeMenu menu)
-    {
-        foreach (var item in (NativeMenuItem[])[Command(GlobalAction.ToggleShelf), Item(L.T("Screenshot history"), Shelf.HistoryView.Show), Item(L.T("Join pictures…"), () => Shelf.CollageView.Show([]))]) menu.Items.Add(item);
-    }
     public static void ShowSettings() => Settings.SettingsView.Show();
     /// <summary>The window with a button for every function.</summary>
     public static void ShowHome() => Settings.SettingsView.Show(Settings.SettingsPage.Home);
@@ -51,7 +47,11 @@ public sealed partial class AppController
     // ---- recording ----
 
     static bool StopRecording() => Recording.RecordingSession.Toggle();
-    static void StartRecording(Display display, PixelRect region) => _ = new Recording.RecordingSession(display, region, clip => Recording.ClipEditor.Show(clip));
+    void StartRecording(Display display, PixelRect region)
+    {
+        _ = new Recording.RecordingSession(display, region, clip => Recording.ClipEditor.Show(clip));
+        FollowRecording();
+    }
 
     // ---- scrolling screenshot ----
 
@@ -80,16 +80,19 @@ public sealed partial class AppController
             Core.OcrPresentation.DualPane => true, Core.OcrPresentation.SilentCopy => false, _ => (long)image.Width * image.Height > 420_000 || image.Height > 900,
         };
         if (window != alternate) { Ocr.OcrView.Show(image); return; }
-        Ui.Run("ocr", async () =>
-        {
-            Toast.Show(L.T("Recognizing…"), ToastKind.Busy);
-            var output = await Ocr.OcrService.RecognizeAsync(image);
-            var text = App.Config.OcrMergeParagraphs ? OcrText.MergeParagraphs(output.Page) : OcrText.PreserveLines(output.Page);
-            if (text.Length == 0 && output.Codes.Count > 0) ImageActions.CopyText(string.Join("\n", output.Codes.Select(c => c.Text)), L.T("Copied the content of the code"));
-            else if (text.Length == 0) Toast.Show(L.T("No text was found"), ToastKind.Info);
-            else ImageActions.CopyText(text, L.T("Copied {0} characters", text.Count(c => !char.IsWhiteSpace(c))));
-        });
+        CopyRecognized(image);
     }
+
+    /// <summary>Copies the text without opening a window.</summary>
+    static void CopyRecognized(Bitmap image) => Ui.Run("ocr", async () =>
+    {
+        Toast.Show(L.T("Recognizing…"), ToastKind.Busy);
+        var output = await Ocr.OcrService.RecognizeAsync(image);
+        var text = App.Config.OcrMergeParagraphs ? OcrText.MergeParagraphs(output.Page) : OcrText.PreserveLines(output.Page);
+        if (text.Length == 0 && output.Codes.Count > 0) ImageActions.CopyText(string.Join("\n", output.Codes.Select(c => c.Text)), L.T("Copied the content of the code"));
+        else if (text.Length == 0) Toast.Show(L.T("No text was found"), ToastKind.Info);
+        else ImageActions.CopyText(text, L.T("Copied {0} characters", text.Count(c => !char.IsWhiteSpace(c))));
+    });
 
     public void RecognizeLatex(Bitmap image) => Ocr.LatexView.Show(image);
 

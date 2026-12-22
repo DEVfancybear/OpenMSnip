@@ -97,6 +97,7 @@ public sealed class PinWindow
         _clickThrough = on;
         UpdateInput();
         _view.Refresh();
+        _manager.Notify();
         if (on) Toast.Show(L.T("Clicks pass through this pin. Use the tray menu to turn it off."), ToastKind.Info, seconds: 3);
     }
 

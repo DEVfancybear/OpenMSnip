@@ -16,7 +16,10 @@ public sealed class PinManager
     public int Count => _pins.Count;
     internal IReadOnlyList<PinWindow> All => _pins;
     public bool Hidden => _hidden;
-    public bool HasClickThrough => _pins.Any(p => p.ClickThrough);
+    public int ClickThroughCount => _pins.Count(p => p.ClickThrough);
+    /// <summary>Number, visibility or click through of the pins changed.</summary>
+    public event Action? Changed;
+    internal void Notify() => Changed?.Invoke();
     public bool CanReopen => _closed.Count > 0;
 
     /// <summary>Pins at the captured place when a region is given, otherwise near the cursor.</summary>
@@ -26,6 +29,7 @@ public sealed class PinManager
         var content = new PinContent(image, scale, text, original);
         var pin = new PinWindow(this, content, region ?? NearCursor(content));
         _pins.Add(pin);
+        Notify();
         return pin;
     }
 
@@ -82,6 +86,7 @@ public sealed class PinManager
         _pins.Remove(pin);
         if (_discarding) return;
         _closed.Push((pin.Content, pin.ImageBounds));
+        Notify();
         // Keep a few closed pins only: each one holds a full image in memory.
         if (_closed.Count > 10) { var keep = _closed.Take(10).Reverse().ToList(); _closed.Clear(); foreach (var k in keep) _closed.Push(k); }
     }
@@ -90,6 +95,7 @@ public sealed class PinManager
     {
         if (!_closed.TryPop(out var last)) return;
         _pins.Add(new PinWindow(this, last.Content, last.Bounds));
+        Notify();
     }
 
     public void ToggleAll() { if (_hidden) ShowAll(); else HideAll(); }
@@ -99,6 +105,7 @@ public sealed class PinManager
         if (_pins.Count == 0) return;
         _hidden = true;
         foreach (var p in _pins) p.Window.Hide();
+        Notify();
     }
 
     void ShowAll()
@@ -106,6 +113,7 @@ public sealed class PinManager
         if (!_hidden) return;
         _hidden = false;
         foreach (var p in _pins) p.Window.Show();
+        Notify();
     }
 
     public void DisableClickThrough() { foreach (var p in _pins.Where(p => p.ClickThrough)) p.SetClickThrough(false); }

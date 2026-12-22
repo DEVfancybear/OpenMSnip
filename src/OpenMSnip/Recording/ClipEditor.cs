@@ -7,6 +7,7 @@ using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
+using OpenMSnip.Native;
 using OpenMSnip.Services;
 
 namespace OpenMSnip.Recording;
@@ -43,6 +44,14 @@ public sealed class ClipEditor : Component
 
     static readonly List<Window> s_open = [];
     public static bool IsOpen { get { s_open.RemoveAll(w => w.IsClosed); return s_open.Count > 0; } }
+
+    /// <summary>The tray menu leads back to a recording that is not saved yet.</summary>
+    public static void BringBack()
+    {
+        if (!IsOpen) return;
+        if (s_open[^1].WindowState == WindowState.Minimized) s_open[^1].WindowState = WindowState.Normal;
+        s_open[^1].ForceForeground();
+    }
 
     public static Window Show(Clip clip)
     {
