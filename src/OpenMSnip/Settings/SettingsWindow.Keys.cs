@@ -111,13 +111,13 @@ public sealed partial class SettingsView
 
     internal static void ChoosePreset(HotKeyPreset preset)
     {
-        var (before, own) = (C.HotKeyPreset, C.HotKeys);
+        var (before, own, enabled) = (C.HotKeyPreset, C.HotKeys, C.HotKeysEnabled);
         (C.HotKeyPreset, C.HotKeys, C.HotKeysEnabled) = (preset, [], true);
         ApplyHotKeys();
         if (own.Count == 0) return;
         Toast.Show(L.T("Your own shortcuts were replaced"), ToastKind.Info, actions: new ToastAction(L.T("Undo"), () =>
         {
-            (C.HotKeyPreset, C.HotKeys) = (before, own);
+            (C.HotKeyPreset, C.HotKeys, C.HotKeysEnabled) = (before, own, enabled);
             App.SaveConfig();
             ApplyHotKeys();
             s_view?.Invalidate();
