@@ -65,7 +65,10 @@ public sealed partial class AppController
             case LongShot.LongShotOutcome.Copy: await ImageActions.CopyImageAsync(image, L.T("Copied {0} × {1}", image.Width, image.Height)); break;
             case LongShot.LongShotOutcome.Save: path = await ImageActions.QuickSaveAsync(image); break;
             case LongShot.LongShotOutcome.Pin: Pins.Pin(image, display.Scale); break;
-            case LongShot.LongShotOutcome.Ocr: Ocr.OcrView.Show(image); return;
+            case LongShot.LongShotOutcome.SaveAs: path = await ImageActions.SaveAsAsync(image); break;
+            case LongShot.LongShotOutcome.Annotate: Pictures.PictureEditor.Show(image, display.Scale); return;
+            case LongShot.LongShotOutcome.Ocr: RecognizeText(image, alternate: false); return;
+            case LongShot.LongShotOutcome.Translate: TranslateImage(image, null); return;
         }
         OnImageProduced(image, null, path);
     });

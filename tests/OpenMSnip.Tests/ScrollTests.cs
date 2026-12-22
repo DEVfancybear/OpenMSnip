@@ -103,6 +103,26 @@ public static class ScrollTests
             s.Add(View(150, 420)); s.Add(View(180, 420));
             Equal(-1, FirstDifference(s.Compose(), 0, 0, s.Length));
         });
+        Test("scroll: several undos without scrolling back lose nothing", () =>
+        {
+            var s = new ScrollStitcher();
+            int at = 0;
+            s.Add(View(0, 420));
+            for (int i = 0; i < 6; i++) { at += 200; s.Add(View(at, 420)); }
+            for (int i = 0; i < 4; i++) True(s.Undo());
+            Equal(820, s.Length);
+            foreach (int d in (int[])[30, 200, 150]) { at += d; s.Add(View(at, 420)); }
+            Equal(-1, FirstDifference(s.Compose(), 0, 0, 820), "what was left is still there");
+        });
+        Test("scroll: regions of every small size", () =>
+        {
+            foreach (var (w, h) in ((int, int)[])[(1, 1), (3, 3), (20, 5), (300, 10), (300, 23), (300, 24), (7, 300), (48, 64)])
+            {
+                var s = new ScrollStitcher();
+                foreach (int at in (int[])[0, 1, 4, 30]) s.Add(View(at, h).Crop(new PixelRect(0, 0, w, h)));
+                Equal(w, s.Compose().Width, $"{w} × {h}");
+            }
+        });
         Test("scroll: horizontal", () =>
         {
             var s = new ScrollStitcher(horizontal: true);
@@ -115,8 +135,8 @@ public static class ScrollTests
         {
             var s = new ScrollStitcher();
             for (int at = 0; at <= 1800; at += 300) s.Add(View(at, 420));
-            var p = s.Preview(140, 270)!.Value;
-            Equal(140, p.Image.Width); True(p.ViewTop >= 0 && p.ViewTop + p.ViewHeight <= p.Image.Height + 1);
+            var p = s.Preview(140, 270)!;
+            Equal(140, p.Image.Width); True(p.ViewStart >= 0 && p.ViewStart + p.ViewLength <= p.Image.Height + 1);
         });
     }
 }

@@ -13,6 +13,18 @@ public static unsafe class InputSimulator
         Win32.SendInput(1, &input, sizeof(Win32.INPUT));
     }
 
+    /// <summary>Turns the wheel with the Shift key held. All in one call, so that no other input comes between.</summary>
+    public static void ShiftWheel(int delta)
+    {
+        var inputs = stackalloc Win32.INPUT[3];
+        (inputs[0], inputs[1], inputs[2]) = (new() { type = 1 }, new(), new() { type = 1 });
+        inputs[0].u.ki.wVk = inputs[2].u.ki.wVk = Shift;
+        inputs[1].u.mi.mouseData = delta;
+        inputs[1].u.mi.dwFlags = 0x0800;
+        inputs[2].u.ki.dwFlags = 2;
+        Win32.SendInput(3, inputs, sizeof(Win32.INPUT));
+    }
+
     static void Key(ushort vk, bool up)
     {
         var input = new Win32.INPUT { type = 1 };
