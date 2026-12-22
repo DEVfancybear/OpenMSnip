@@ -7,14 +7,6 @@ namespace OpenMSnip.Settings;
 
 public sealed partial class SettingsView
 {
-    /// <summary>What is new in the release that is offered.</summary>
-    static IEnumerable<Node> ReleaseText()
-    {
-        if (Updater.Release is not { } release || Updater.Notes.Length == 0) yield break;
-        yield return Group(L.T("New in version {0}", release.Version.ToString(3)));
-        yield return new Div { Class = "st-card st-notes", AriaLabel = L.T("New in version {0}", release.Version.ToString(3)), Children = [new Text(Updater.Notes)] };
-    }
-
     /// <summary>Formats that need a codec appear once it is there. The chosen one stays visible, also when its codec was removed.</summary>
     Node PictureFormat()
     {
@@ -35,6 +27,7 @@ public sealed partial class SettingsView
         .st-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 4px; background-color: #3b82f6; }
         .st-progress { width: 180px; flex-shrink: 0; }
         .st-notes { padding: 12px 14px; max-height: 220px; overflow-y: auto; line-height: 1.45; white-space: pre-wrap; }
+        .st-legal { margin: 12px 2px; }
         .st-tools { margin-top: 10px; flex-wrap: wrap; row-gap: 6px; }
         .st-twice { width: 30px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; border-radius: 6px; color: var(--aw-text-muted); cursor: pointer; }
         .st-twice:hover { background-color: #8080802a; }

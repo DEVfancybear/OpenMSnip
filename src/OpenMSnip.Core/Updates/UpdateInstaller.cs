@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
@@ -23,6 +24,7 @@ public static class UpdateInstaller
     /// <summary>List of the files of a package, one relative path per line.</summary>
     public const string Manifest = "OpenMSnip.files";
     const long MaxUnpacked = 1_500_000_000;
+    static readonly SearchValues<char> s_random = SearchValues.Create("0123456789abcdef");
 
     public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenMSnip", "update");
     static string ResultPath => Path.Combine(Folder, "result.json");
@@ -262,7 +264,7 @@ public static class UpdateInstaller
 
     /// <summary>Folders with a prefix and a random hexadecimal name, which is how this class names them. Others are not ours.</summary>
     static IEnumerable<string> Named(string parent, string prefix, int digits) => !Directory.Exists(parent) ? [] :
-        Directory.GetDirectories(parent).Where(d => Path.GetFileName(d) is var n && n.StartsWith(prefix, StringComparison.Ordinal) && n.Length == prefix.Length + digits && n[prefix.Length..].All(char.IsAsciiHexDigitLower));
+        Directory.GetDirectories(parent).Where(d => Path.GetFileName(d) is var n && n.StartsWith(prefix, StringComparison.Ordinal) && n.Length == prefix.Length + digits && !n.AsSpan(prefix.Length).ContainsAnyExcept(s_random));
 
     static void TryDelete(string folder)
     {

@@ -36,25 +36,7 @@ public static class ImageActions
     }
 
     /// <summary>Tightly packed BGRA over white, for formats and services without transparency.</summary>
-    public static byte[] OpaqueBgra(Bitmap image)
-    {
-        var result = new byte[image.Width * image.Height * 4];
-        bool rgba = image.Format == PixelFormat.Rgba8888;
-        for (int y = 0; y < image.Height; y++)
-        {
-            var src = image.GetRow(y);
-            var dst = result.AsSpan(y * image.Width * 4, image.Width * 4);
-            for (int i = 0; i < dst.Length; i += 4)
-            {
-                int white = 255 - src[i + 3];
-                dst[i] = (byte)Math.Min(255, src[rgba ? i + 2 : i] + white);
-                dst[i + 1] = (byte)Math.Min(255, src[i + 1] + white);
-                dst[i + 2] = (byte)Math.Min(255, src[rgba ? i : i + 2] + white);
-                dst[i + 3] = 255;
-            }
-        }
-        return result;
-    }
+    public static byte[] OpaqueBgra(Bitmap image) => PixelBytes.OpaqueBgra(image);
 
     public static async Task<string> WriteAsync(Bitmap image, string path)
     {

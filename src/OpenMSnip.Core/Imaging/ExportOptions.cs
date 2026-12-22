@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Collections.Frozen;
 using System.Globalization;
 using AwAUI;
 
@@ -55,6 +57,9 @@ public static class Backdrops
 public static class FilenameTemplate
 {
     public const string Default = "OpenMSnip-{date}-{time}";
+    static readonly SearchValues<char> s_forbidden = SearchValues.Create(Path.GetInvalidFileNameChars());
+    /// <summary>Names of devices, with any extension.</summary>
+    static readonly FrozenSet<string> s_devices = [with(StringComparer.OrdinalIgnoreCase), "CON", "PRN", "AUX", "NUL", .. Enumerable.Range(0, 10).SelectMany(i => (string[])[$"COM{i}", $"LPT{i}"])];
 
     public static string Render(string? template, DateTime now, int width, int height, string extension)
     {
@@ -67,18 +72,14 @@ public static class FilenameTemplate
             ("{ss}", now.ToString("ss", c)), ("{SSS}", now.ToString("fff", c)), ("{w}", width.ToString(c)), ("{h}", height.ToString(c)),
         ];
         foreach (var (token, value) in tokens) stem = stem.Replace(token, value);
-        foreach (char bad in Path.GetInvalidFileNameChars()) stem = stem.Replace(bad, '-');
+        if (stem.AsSpan().ContainsAny(s_forbidden)) stem = string.Create(stem.Length, stem, (safe, text) => { text.CopyTo(safe); safe.ReplaceAny(s_forbidden, '-'); });
         stem = stem.Replace("..", "-").Trim('.', ' ');
         if (stem.Length > 100) stem = stem[..100];
         if (stem.Length == 0 || IsReserved(stem)) stem = $"OpenMSnip-{now.ToString("yyyyMMdd-HHmmss", c)}";
         return $"{stem}.{extension.TrimStart('.')}";
     }
 
-    static bool IsReserved(string stem)
-    {
-        var name = stem.Split('.')[0].ToUpperInvariant();
-        return name is "CON" or "PRN" or "AUX" or "NUL" || (name.Length == 4 && (name.StartsWith("COM") || name.StartsWith("LPT")) && char.IsAsciiDigit(name[3]));
-    }
+    static bool IsReserved(string stem) => s_devices.GetAlternateLookup<ReadOnlySpan<char>>().Contains(stem.IndexOf('.') is >= 0 and var dot ? stem.AsSpan(0, dot) : stem);
 
     /// <summary>First free path in the folder; existing files are never overwritten.</summary>
     public static string UniquePath(string folder, string fileName)

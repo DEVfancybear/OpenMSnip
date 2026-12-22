@@ -1,3 +1,5 @@
+using AwAUI;
+using AwAUI.Graphics;
 using AwAUI.Platform;
 using OpenMSnip.Core;
 using static OpenMSnip.Tests.T;
@@ -153,6 +155,27 @@ public static class ShellTests
             foreach (var word in new[] { "someone", "some one", "My Pictures", "a b.png", "secret", "client", "company", "Company", "be nice", "example", "server", "192.168", "myserver", "corp", "abcdef0123" }) True(!text.Contains(word), word + "\n" + text);
             if (Environment.UserName.Length > 3) True(!text.Split("Log")[1].Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase));
             foreach (var part in new[] { "OpenMSnip 1.2.3", "150 %", "historyLimit: 15", "exportFormat: Png", "Record=off", "translators: Google, OpenAiChat", "IOException", "because it is used", "05:06:07.000" }) True(text.Contains(part), part + "\n" + text);
+        });
+        Test("pictures: their bytes on white and without transparency, in both formats and at any width", () =>
+        {
+            foreach (var format in new[] { PixelFormat.Bgra8888, PixelFormat.Rgba8888 }) foreach (int width in new[] { 1, 7, 8, 21, 64 })
+            {
+                using var image = new Bitmap(new PixelSize(width, 3), format);
+                for (int y = 0; y < 3; y++) for (int x = 0; x < width; x++)
+                {
+                    // Red is half of the opacity, green a quarter, blue nothing.
+                    int a = (x * 37 + y * 90) % 256; var p = image.GetRow(y).Slice(x * 4, 4); bool rgba = format == PixelFormat.Rgba8888;
+                    (p[rgba ? 0 : 2], p[1], p[rgba ? 2 : 0], p[3]) = ((byte)(a / 2), (byte)(a / 4), 0, (byte)a);
+                }
+                byte[] white = image.OpaqueBgra(), straight = image.StraightBgra(); True(image.HasTransparency());
+                for (int i = 0; i < width * 3; i++)
+                {
+                    int a = (i % width * 37 + i / width * 90) % 256;
+                    Equal((255 - a, 255 - a + a / 4, 255 - a + a / 2, 255), ((int)white[i * 4], (int)white[i * 4 + 1], (int)white[i * 4 + 2], (int)white[i * 4 + 3]), $"{format} {width}, pixel {i}");
+                    Equal(a, straight[i * 4 + 3]); if (a > 0) True(Math.Abs(straight[i * 4 + 2] - a / 2 * 255.0 / a) <= 0.5, $"{format} {width}, pixel {i}");
+                }
+                for (int y = 0; y < 3; y++) image.GetRow(y).Fill(255); True(!image.HasTransparency()); image.GetRow(2)[width * 4 - 1] = 254; True(image.HasTransparency(), "the last pixel counts as well");
+            }
         });
     }
 }

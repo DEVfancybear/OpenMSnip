@@ -90,7 +90,7 @@ public sealed partial class SettingsView : Component
             [
                 new Div { Class = "st-nav", Children = [.. pages.Select(p => new Div
                 {
-                    Class = p.Page == _page ? "st-tab on" : "st-tab", Role = Role.Tab, AriaLabel = p.Name, Children = p.Page == SettingsPage.About && Updater.Release is not null ? [Icons.Get(p.Icon), new Text(p.Name) { Class = "grow" }, new Div { Class = "st-dot" }] : [Icons.Get(p.Icon), new Text(p.Name)],
+                    Key = p.Page.ToString(), Class = ClassValue.Cx("st-tab", ("on", p.Page == _page)), Role = Role.Tab, AriaLabel = p.Name, Children = p.Page == SettingsPage.About && Updater.Offer is not null ? [Icons.Get(p.Icon), new Text(p.Name) { Class = "grow" }, new Div { Class = "st-dot" }] : [Icons.Get(p.Icon), new Text(p.Name)],
                     OnClick = _ => { StopRecordingKey(); _page = p.Page; _status = null; Invalidate(); },
                 })] },
                 new Div { Key = _page.ToString(), Class = "st-body", Children =
@@ -112,7 +112,8 @@ public sealed partial class SettingsView : Component
 
     static Node Card(params ReadOnlySpan<Node?> rows)
     {
-        var list = rows.ToArray().OfType<Node>().ToList();
+        List<Node> list = [with(capacity: rows.Length)];
+        foreach (var row in rows) if (row is not null) list.Add(row);
         if (list.Count > 0 && list[^1] is Div last) last.Class += " st-last";
         return new Div { Class = "st-card", Children = [.. list] };
     }
@@ -129,12 +130,21 @@ public sealed partial class SettingsView : Component
     Div Switch(string name, string? note, bool on, Action<bool> set, bool enabled = true) =>
         Row(name, note, new ToggleSwitch { IsChecked = on, IsEnabled = enabled, IsCheckedChanged = v => Set(() => set(v)) });
 
-    Div Choice<T>(string name, string? note, IReadOnlyList<(T Value, string Name)> items, T current, Action<T> set) =>
-        Row(name, note, new ComboBox
+    Div Choice<T>(string name, string? note, IReadOnlyList<(T Value, string Name)> items, T current, Action<T> set)
+    {
+        var names = new string[items.Count];
+        int selected = 0;
+        for (int i = names.Length - 1; i >= 0; i--)
         {
-            Class = "st-field", ItemsSource = items.Select(i => i.Name).ToList(), SelectedIndex = Math.Max(0, items.ToList().FindIndex(i => EqualityComparer<T>.Default.Equals(i.Value, current))),
+            names[i] = items[i].Name;
+            if (EqualityComparer<T>.Default.Equals(items[i].Value, current)) selected = i;
+        }
+        return Row(name, note, new ComboBox
+        {
+            Class = "st-field", ItemsSource = names, SelectedIndex = selected,
             SelectedIndexChanged = i => { if (i >= 0 && i < items.Count && !EqualityComparer<T>.Default.Equals(items[i].Value, current)) Set(() => set(items[i].Value)); },
         });
+    }
 
     Div Field(string name, string? note, string value, Action<string> set, string watermark = "", bool secret = false) =>
         Row(name, note, new TextBox { Class = "st-field", Text = value, Watermark = watermark, IsPassword = secret, TextChanged = t => { if (t != value) Set(() => set(t)); } });

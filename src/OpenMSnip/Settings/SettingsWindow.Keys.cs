@@ -32,7 +32,7 @@ public sealed partial class SettingsView
         bool recording = _recording == target;
         return new()
         {
-            Class = recording ? "st-key on" : bad ? "st-key bad" : "st-key", TabIndex = 0, Role = Role.Button, AriaLabel = $"{name}: {text}", Ref = recording ? _keyBox : null,
+            Class = ClassValue.Cx("st-key", ("on", recording), ("bad", bad && !recording)), TabIndex = 0, Role = Role.Button, AriaLabel = $"{name}: {text}", Ref = recording ? _keyBox : null,
             Children = [new Text(recording ? L.T("Press keys…") : text)],
             OnClick = _ => { Record(target); _keyBox.Current?.Focus(); Ui.FocusWhenReady(_keyBox); },
             OnKeyDown = e => { if (recording) { e.PreventDefault(); e.StopPropagation(); KeyPressed(target, e); } },
@@ -93,7 +93,7 @@ public sealed partial class SettingsView
         return Row(action.Title(), note,
             own ? Changed() : null,
             failed && App.Controller.Suggestion(action) is { } free ? Action("swap", L.T("Use {0}", free.Display), () => Bind(action, free)) : null,
-            combo is { } k && DoubleTap.VirtualKey(k.Key) != 0 ? new Div { Class = k.Twice ? "st-twice on" : "st-twice", Role = Role.Button, AriaLabel = L.T("Press it twice"), Children = [new Text("×2")], OnClick = _ => Bind(action, k with { Twice = !k.Twice }) } : null,
+            combo is { } k && DoubleTap.VirtualKey(k.Key) != 0 ? new Div { Class = ClassValue.Cx("st-twice", ("on", k.Twice)), Role = Role.Button, AriaLabel = L.T("Press it twice"), Children = [new Text("×2")], OnClick = _ => Bind(action, k with { Twice = !k.Twice }) } : null,
             KeyBox(action.Title(), combo?.Display ?? L.T("None"), target, failed),
             Ui.IconButton("retry", L.T("Back to {0}", HotKeyPresets.Default(C.HotKeyPreset, action)?.Display ?? L.T("None")), _ => Bind(action, HotKeyPresets.Default(C.HotKeyPreset, action)), enabled: own),
             Ui.IconButton("close", L.T("Remove"), _ => Bind(action, null), enabled: combo is not null));

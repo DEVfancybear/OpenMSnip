@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -16,6 +17,7 @@ public static class UpdateFeed
     public const string LatestRelease = "https://api.github.com/repos/DEVfancybear/OpenMSnip/releases/latest";
     /// <summary>No package of this program is near this size; it stops a broken or hostile answer from filling the disk.</summary>
     public const long MaxSize = 400_000_000;
+    static readonly SearchValues<char> s_hex = SearchValues.Create("0123456789abcdefABCDEF");
 
     public static string PackageName(Version version, string architecture) => $"OpenMSnip-{version.ToString(3)}-win-{architecture}.zip";
 
@@ -53,13 +55,11 @@ public static class UpdateFeed
     {
         const string prefix = "sha256:";
         var digest = o["digest"]?.ToString() ?? "";
-        if (!digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || digest.Length != prefix.Length + 64 || !digest.AsSpan(prefix.Length).ContainsOnlyHex()) return null;
+        if (!digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || digest.Length != prefix.Length + 64 || digest.AsSpan(prefix.Length).ContainsAnyExcept(s_hex)) return null;
         if (o["size"] is not JsonValue s || !s.TryGetValue(out long size) || size is <= 0 or > MaxSize) return null;
         if (!Uri.TryCreate(o["browser_download_url"]?.ToString(), UriKind.Absolute, out var url) || !IsTrusted(url)) return null;
         return new UpdateAsset(o["name"]!.ToString(), url, digest[prefix.Length..].ToLowerInvariant(), size);
     }
-
-    static bool ContainsOnlyHex(this ReadOnlySpan<char> text) { foreach (char c in text) if (!char.IsAsciiHexDigit(c)) return false; return true; }
 
     public static bool IsTrusted(Uri url) =>
         url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.UserInfo.Length == 0 && url.Host == "github.com" && url.AbsolutePath.StartsWith("/DEVfancybear/OpenMSnip/releases/download/", StringComparison.Ordinal);

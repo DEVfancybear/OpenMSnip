@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AwAUI.Platform;
@@ -81,25 +82,28 @@ sealed class KeyComboConverter : JsonConverter<KeyCombo>
 
 public static class HotKeyPresets
 {
-    static readonly GlobalAction[] s_order = [GlobalAction.Capture, GlobalAction.Pin, GlobalAction.FullScreen, GlobalAction.TextTranslate, GlobalAction.Translate,
-        GlobalAction.Ocr, GlobalAction.Record, GlobalAction.DelayedCapture, GlobalAction.LongShot, GlobalAction.ToggleShelf];
-    static readonly PhysicalKey[] s_letters = [PhysicalKey.KeyA, PhysicalKey.KeyT, PhysicalKey.KeyS, PhysicalKey.KeyX, PhysicalKey.KeyD,
-        PhysicalKey.KeyE, PhysicalKey.KeyR, PhysicalKey.KeyW, PhysicalKey.KeyF, PhysicalKey.KeyQ];
-    static readonly PhysicalKey[] s_digits = [PhysicalKey.Digit1, PhysicalKey.Digit2, PhysicalKey.Digit3, PhysicalKey.Digit4, PhysicalKey.Digit5,
-        PhysicalKey.Digit6, PhysicalKey.Digit7, PhysicalKey.Digit8, PhysicalKey.Digit9, PhysicalKey.Digit0];
+    /// <summary>The key of an action in each family of presets.</summary>
+    static readonly FrozenDictionary<GlobalAction, (PhysicalKey Letter, PhysicalKey Digit, PhysicalKey Function)> s_keys = new Dictionary<GlobalAction, (PhysicalKey, PhysicalKey, PhysicalKey)>
+    {
+        [GlobalAction.Capture] = (PhysicalKey.KeyA, PhysicalKey.Digit1, PhysicalKey.F1), [GlobalAction.Pin] = (PhysicalKey.KeyT, PhysicalKey.Digit2, PhysicalKey.F2),
+        [GlobalAction.FullScreen] = (PhysicalKey.KeyS, PhysicalKey.Digit3, PhysicalKey.F3), [GlobalAction.TextTranslate] = (PhysicalKey.KeyX, PhysicalKey.Digit4, PhysicalKey.F4),
+        [GlobalAction.Translate] = (PhysicalKey.KeyD, PhysicalKey.Digit5, PhysicalKey.F5), [GlobalAction.Ocr] = (PhysicalKey.KeyE, PhysicalKey.Digit6, PhysicalKey.F6),
+        [GlobalAction.Record] = (PhysicalKey.KeyR, PhysicalKey.Digit7, PhysicalKey.F7), [GlobalAction.DelayedCapture] = (PhysicalKey.KeyW, PhysicalKey.Digit8, PhysicalKey.F8),
+        [GlobalAction.LongShot] = (PhysicalKey.KeyF, PhysicalKey.Digit9, PhysicalKey.F9), [GlobalAction.ToggleShelf] = (PhysicalKey.KeyQ, PhysicalKey.Digit0, PhysicalKey.F10),
+    }.ToFrozenDictionary();
 
     public static KeyCombo? Default(HotKeyPreset preset, GlobalAction action)
     {
+        // Replacing is the translation of the selected text with Shift.
         bool replace = action == GlobalAction.TranslateReplace;
-        int i = Array.IndexOf(s_order, replace ? GlobalAction.TextTranslate : action);
-        if (i < 0) return null;
+        if (!s_keys.TryGetValue(replace ? GlobalAction.TextTranslate : action, out var keys)) return null;
         var shift = replace ? KeyModifiers.Shift : KeyModifiers.None;
         return preset switch
         {
-            HotKeyPreset.CtrlDigits => new KeyCombo(s_digits[i], KeyModifiers.Control | shift),
-            HotKeyPreset.FunctionKeys => new KeyCombo(PhysicalKey.F1 + (ushort)i, shift),
-            HotKeyPreset.CtrlAlt => new KeyCombo(s_letters[i], KeyModifiers.Control | KeyModifiers.Alt | shift),
-            _ => new KeyCombo(s_letters[i], KeyModifiers.Alt | shift),
+            HotKeyPreset.CtrlDigits => new KeyCombo(keys.Digit, KeyModifiers.Control | shift),
+            HotKeyPreset.FunctionKeys => new KeyCombo(keys.Function, shift),
+            HotKeyPreset.CtrlAlt => new KeyCombo(keys.Letter, KeyModifiers.Control | KeyModifiers.Alt | shift),
+            _ => new KeyCombo(keys.Letter, KeyModifiers.Alt | shift),
         };
     }
 

@@ -186,6 +186,46 @@ public static partial class CoreTests
             Equal(new RecordingOptions { Fps = 10 }, r.Recording); Equal(new WatermarkConfig { Text = "x" }, r.Watermark); Equal(new CollageOptions { Gap = 3 }, r.Collage);
             Equal(new TranslatorProfile { Id = "a", Kind = TranslatorKind.DeepL }, r.Translators.Single()); True(r.SaveDirectory is null); Equal(new AppConfig().Language, r.Language);
         });
+        Test("config: the file of version 0.1.0 is read in full", () =>
+        {
+            // Written by that version, which also stored values that are only derived from others.
+            var c = AppConfig.Parse("""
+                {
+                  "language": "Vietnamese", "hotKeyPreset": "CtrlAlt", "hotKeysEnabled": true,
+                  "hotKeys": { "Ocr": "Ctrl\u002BShift\u002BKeyO", "Record": null, "FullScreen": "PrintScreen" },
+                  "canvasKeyOverrides": { "Copy": "v", "Text": "c" },
+                  "colorIndex": 2, "lineWidth": 4.5, "textCapsule": true, "saveDirectory": "D:\\\u1EA2nh", "colorFormat": "Hsl",
+                  "showShortcutTips": false, "showMagnifier": false, "autoSnap": "WindowOnly", "recordingFormat": "Mp4", "recordInteractionHud": false,
+                  "recording": { "fps": 60, "gifFps": 20, "systemAudio": true, "microphone": true, "showCursor": false, "countdown": false },
+                  "ocrPresentation": "DualPane", "selectionBarEnabled": false, "selectionBarActions": [ "Translate", "Copy" ], "searchEngine": "Google", "translatePlacement": "ScreenCenter",
+                  "exportFormat": "Jpeg", "exportAt1x": true, "appearance": "System", "filenameTemplate": "{yyyy}-{MM}-{dd} {w}x{h}", "backdropAspect": "Ratio4x3",
+                  "watermark": { "style": "Tiled", "text": "\u00A9 me", "opacity": 0.5, "sizeScale": 1.25, "includeDate": true },
+                  "cornerRadiusRatio": 0.25, "shelfTrigger": "ManualOnly", "autoAddToShelf": false, "quickAccess": "SaveOnly", "toastSeconds": 3.5, "historyLimit": 40, "ocrLanguage": "vi", "ocrMergeParagraphs": false,
+                  "translators": [
+                    { "id": "google", "kind": "Google", "name": "", "enabled": false, "endpoint": "", "model": "", "account": "", "prompt": "", "bodyTemplate": "{\u0022text\u0022:\u0022{{text}}\u0022,\u0022from\u0022:\u0022{{from}}\u0022,\u0022to\u0022:\u0022{{to}}\u0022}", "responsePath": "data", "isLlm": false, "displayName": "Google Translate" },
+                    { "id": "3f2a9c01d4e5", "kind": "OpenAiChat", "name": "Mine", "enabled": true, "endpoint": "https://api.openai.com/v1", "model": "gpt-4o-mini", "account": "", "prompt": "short", "bodyTemplate": "{}", "responsePath": "data", "isLlm": true, "displayName": "Mine" }
+                  ],
+                  "translateFrom": "en", "translateTo": "vi", "translateSecond": "ja", "mainTranslator": "3f2a9c01d4e5",
+                  "latex": { "engine": "Mathpix", "profileId": "3f2a9c01d4e5", "mathpixAppId": "app" },
+                  "collage": { "layout": "Grid", "fit": "Center", "background": "Gradient", "gradient": "WarmSunset", "aspect": "Ratio1x1", "badge": "Numbers", "gap": 8, "padding": 12, "corner": 4, "columns": 3, "watermark": { "style": "None", "text": "", "opacity": 0.78, "sizeScale": 1, "includeDate": false } },
+                  "defaultTranslator": { "id": "3f2a9c01d4e5", "kind": "OpenAiChat", "name": "Mine", "enabled": true, "endpoint": "https://api.openai.com/v1", "model": "gpt-4o-mini", "account": "", "prompt": "short", "bodyTemplate": "{}", "responsePath": "data", "isLlm": true, "displayName": "Mine" }
+                }
+                """);
+            Equal((AppLanguage.Vietnamese, HotKeyPreset.CtrlAlt, true, 2, 4.5f, true, @"D:\Ảnh", ColorCopyFormat.Hsl), (c.Language, c.HotKeyPreset, c.HotKeysEnabled, c.ColorIndex, c.LineWidth, c.TextCapsule, c.SaveDirectory, c.ColorFormat));
+            Equal(("Ctrl+Shift+O", null, "PrintScreen", "Ctrl+Alt+A"), (c.HotKey(GlobalAction.Ocr)?.Display, c.HotKey(GlobalAction.Record)?.Display, c.HotKey(GlobalAction.FullScreen)?.Display, c.HotKey(GlobalAction.Capture)?.Display));
+            Equal(('v', 'c'), (CanvasKeys.Key(c.CanvasKeyOverrides, CanvasAction.Copy), CanvasKeys.Key(c.CanvasKeyOverrides, CanvasAction.Text)));
+            Equal((false, false, AutoSnapMode.WindowOnly, RecordingFormat.Mp4, false), (c.ShowShortcutTips, c.ShowMagnifier, c.AutoSnap, c.RecordingFormat, c.RecordInteractionHud));
+            Equal(new RecordingOptions { Fps = 60, GifFps = 20, SystemAudio = true, Microphone = true, ShowCursor = false, Countdown = false }, c.Recording);
+            Equal((OcrPresentation.DualPane, false, "Translate Copy", SearchEngine.Google, TranslateWindowPlacement.ScreenCenter), (c.OcrPresentation, c.SelectionBarEnabled, string.Join(" ", c.SelectionBarActions), c.SearchEngine, c.TranslatePlacement));
+            Equal((ExportFormat.Jpeg, true, AppearanceMode.System, "{yyyy}-{MM}-{dd} {w}x{h}", BackdropAspect.Ratio4x3, 0.25f), (c.ExportFormat, c.ExportAt1x, c.Appearance, c.FilenameTemplate, c.BackdropAspect, c.CornerRadiusRatio));
+            Equal(new WatermarkConfig { Style = WatermarkStyle.Tiled, Text = "© me", Opacity = 0.5f, SizeScale = 1.25f, IncludeDate = true }, c.Watermark);
+            Equal((ShelfTrigger.ManualOnly, false, QuickAccessMode.SaveOnly, 3.5, 40, "vi", false), (c.ShelfTrigger, c.AutoAddToShelf, c.QuickAccess, c.ToastSeconds, c.HistoryLimit, c.OcrLanguage, c.OcrMergeParagraphs));
+            Equal(("en", "vi", "ja", "Mine", 2), (c.TranslateFrom, c.TranslateTo, c.TranslateSecond, c.DefaultTranslator!.DisplayName, c.Translators.Count)); Equal("short", c.DefaultTranslator.Prompt);
+            Equal(new LatexOptions { Engine = LatexEngine.Mathpix, ProfileId = "3f2a9c01d4e5", MathpixAppId = "app" }, c.Latex);
+            Equal(new CollageOptions { Layout = CollageLayout.Grid, Fit = CollageFit.Center, Background = CollageBackground.Gradient, Gradient = BackdropStyle.WarmSunset, Aspect = BackdropAspect.Ratio1x1, Badge = CollageBadge.Numbers, Gap = 8, Padding = 12, Corner = 4, Columns = 3 }, c.Collage);
+            // What that version did not know has the usual value, and nothing is lost when it is written again.
+            Equal((true, FullScreenOutput.Copy, 3), (c.ShowModeBar, c.FullScreenOutput, c.DelaySeconds)); Equal(c.ToJson(), AppConfig.Parse(c.ToJson()).ToJson()); True(!c.ToJson().Contains("defaultTranslator"));
+        });
         Test("config: broken file gives defaults", () => Equal(15, AppConfig.Parse("{oops").HistoryLimit));
         Test("shortcuts: every preset is free of duplicates", () =>
         {

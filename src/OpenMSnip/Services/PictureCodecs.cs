@@ -63,7 +63,7 @@ public static class PictureCodecs
         using var stream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(id, stream, options);
         bool transparent = info.Transparent && image.HasTransparency();
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, transparent ? BitmapAlphaMode.Straight : BitmapAlphaMode.Ignore, (uint)image.Width, (uint)image.Height, 96, 96, transparent ? image.StraightBgra() : ImageActions.OpaqueBgra(image));
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, transparent ? BitmapAlphaMode.Straight : BitmapAlphaMode.Ignore, (uint)image.Width, (uint)image.Height, 96, 96, transparent ? image.StraightBgra() : image.OpaqueBgra());
         await encoder.FlushAsync();
         stream.Seek(0);
         var bytes = new byte[stream.Size];

@@ -154,10 +154,10 @@ public sealed partial class AppController
 
     NativeMenuItem? UpdateItem() => Updater.State switch
     {
-        UpdateState.Available when Updater.Release is { } r => Item(L.T("Update to version {0}…", r.Version.ToString(3)), ShowUpdate),
-        UpdateState.Downloading => Item(L.T("Downloading the update: {0} %", (int)(Updater.Progress * 100)), ShowUpdate),
+        UpdateState.Available a => Item(L.T("Update to version {0}…", a.Offer.Version), ShowUpdate),
+        UpdateState.Downloading d => Item(L.T("Downloading the update: {0} %", d.Percent), ShowUpdate),
         UpdateState.Ready => Item(L.T("Restart and install the update"), Updater.Restart),
-        _ => null,
+        UpdateState.Idle or UpdateState.Checking or UpdateState.Current or UpdateState.NoRelease or UpdateState.Failed => null,
     };
 
     static void ShowUpdate() => Settings.SettingsView.Show(Settings.SettingsPage.About);

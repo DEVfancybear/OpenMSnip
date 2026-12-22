@@ -49,7 +49,7 @@ public sealed partial class SettingsView
         };
         foreach (var node in extra ?? []) row.Add(node);
         if (action is { } a && C.HotKeysEnabled && C.HotKey(a) is { } key) row.Add(new Text(key.Display) { Class = "home-key" });
-        return new Div { Class = main ? "home-tile main" : "home-tile", Role = Role.Button, AriaLabel = name, Children = row, OnClick = e => { if (alternate is not null && e.Modifiers.Has(KeyModifiers.Alt)) Leave(alternate); else if (click is not null) click(); else Leave(() => App.Controller.Run(action!.Value)); } };
+        return new Div { Class = ClassValue.Cx("home-tile", ("main", main)), Role = Role.Button, AriaLabel = name, Children = row, OnClick = e => { if (alternate is not null && e.Modifiers.Has(KeyModifiers.Alt)) Leave(alternate); else if (click is not null) click(); else Leave(() => App.Controller.Run(action!.Value)); } };
     }
 
     /// <summary>The window goes to the taskbar, where it is found again, and is gone from the screen before that is captured.</summary>

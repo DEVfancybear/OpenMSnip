@@ -171,15 +171,15 @@ public static partial class UiTests
                 Updater.Http = new HttpClient(new UpdateTests.Server(_ => { asked++; return System.Text.Encoding.UTF8.GetBytes(answer); }));
                 SettingsView.Show(SettingsPage.About); await Frames(200); Equal(0, asked, "it is turned off"); CloseAll();
                 App.Config.LookForUpdates = true; answer = UpdateTests.Json("v0.0.1");
-                SettingsView.Show(SettingsPage.General); await Frames(300); Equal((1, UpdateState.Current), (asked, Updater.State)); CloseAll();
+                SettingsView.Show(SettingsPage.General); await Frames(300); Equal(1, asked); True(Updater.State is UpdateState.Current); CloseAll();
                 SettingsView.Show(SettingsPage.General); await Frames(200); Updater.LookQuietly(); await Frames(); Equal(1, asked, "the answer is still fresh"); CloseAll();
                 True(!Entry("Open OpenMSnip")!.Text.Contains("Update") && Entry("Update to version") is null);
                 Updater.Reset(); answer = UpdateTests.Json("v9.1.0", extra: ""","body":"## News\r\n- **Pins** can be [grouped](https://evil.example)\r\n- `Esc` works"  """);
                 SettingsView.Show(SettingsPage.About); await Frames(400);
                 Equal("Update to version 9.1.0…", Label(s_tray.Menu!.Items[0])); var w = s_platform.Windows.Last(x => Has(x, "Check now") || Has(x, "Open")); Save(w, "update-notes");
-                Equal("News\n• Pins can be grouped\n• Esc works", Updater.Notes); True(Has(w, "New in version 9.1.0")); CloseAll();
+                Equal("News\n• Pins can be grouped\n• Esc works", Updater.Offer!.Notes); True(Has(w, "New in version 9.1.0")); CloseAll();
                 // Without an answer everything stays as it was.
-                Updater.Reset(); Updater.Http = new HttpClient(new UpdateTests.Server(_ => throw new HttpRequestException("offline"))); Updater.LookQuietly(); await Frames(200); Equal((UpdateState.Idle, null), (Updater.State, Updater.Error));
+                Updater.Reset(); Updater.Http = new HttpClient(new UpdateTests.Server(_ => throw new HttpRequestException("offline"))); Updater.LookQuietly(); await Frames(200); True(Updater.State is UpdateState.Idle);
             }
             finally { App.Config.LookForUpdates = false; Updater.Http = http; Updater.Reset(); }
         }));
