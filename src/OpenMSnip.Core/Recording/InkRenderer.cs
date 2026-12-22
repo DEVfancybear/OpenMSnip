@@ -22,7 +22,8 @@ public static class InkRenderer
     {
         dc.Save();
         dc.ClipRect(area);
-        float dim = marks.Where(m => m.Shape.Tool == ToolKind.Spotlight).Select(m => RecordingInk.Opacity(m, now)).DefaultIfEmpty(0).Max();
+        float dim = 0;
+        foreach (var m in marks) if (m.Shape.Tool == ToolKind.Spotlight) dim = MathF.Max(dim, RecordingInk.Opacity(m, now));
         if (dim > 0)
         {
             // Lights are cut out of one dark layer, so overlapping ones stay fully lit.

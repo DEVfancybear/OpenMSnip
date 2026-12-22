@@ -18,6 +18,7 @@ public sealed class ClipEditor : Component
 {
     const int Thumbnails = 32;
     static readonly double[] s_speeds = [0.5, 1, 1.5, 2, 3, 4];
+    static readonly int[] s_gifRates = [8, 10, 12, 15, 20, 25], s_videoRates = [15, 24, 30, 60, 120];
 
     /// <summary>Tests listen here instead of the loudspeaker.</summary>
     internal static Func<AudioPlayback.Source, IDisposable> OpenSound = static source => new AudioPlayback(source);
@@ -83,7 +84,7 @@ public sealed class ClipEditor : Component
         return window;
     }
 
-    int[] Rates => _format == RecordingFormat.Gif ? [8, 10, 12, 15, 20, 25] : [15, 24, 30, 60, 120];
+    int[] Rates => _format == RecordingFormat.Gif ? s_gifRates : s_videoRates;
     int _gifFps = App.Config.Recording.GifFps, _videoFps = App.Config.Recording.Fps, _gifSize = App.Config.Recording.GifSize, _videoSize = App.Config.Recording.VideoSize;
     int Fps { get => _format == RecordingFormat.Gif ? _gifFps : _videoFps; set { if (_format == RecordingFormat.Gif) _gifFps = value; else _videoFps = value; } }
     int LongestSide { get => _format == RecordingFormat.Gif ? _gifSize : _videoSize; set { if (_format == RecordingFormat.Gif) _gifSize = value; else _videoSize = value; } }

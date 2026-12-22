@@ -1,4 +1,3 @@
-using System.Globalization;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Platform;
@@ -14,24 +13,42 @@ namespace OpenMSnip.Recording;
 sealed class RecordingSetup(RecordingSession session, Display display, Action<Rect> changed) : Component
 {
     const float BarWidth = 620, BarHeight = 42;
-    readonly Ref<Element> _root = new(), _surface = new();
+    static readonly Color s_dim = Color.Black.WithAlpha(0.34f), s_tone = Color.Parse("#ef4444"), s_label = Color.Parse("#15181ee0");
+
+    /// <summary>What the pressed mouse does. "From" is where it began.</summary>
+    closed record Drag(Point From);
+    sealed record NewRegion(Point From) : Drag(From);
+    sealed record MoveRegion(Point From, Rect Region) : Drag(From);
+    sealed record ResizeRegion(Point From, Rect Region, ResizeHandle Handle) : Drag(From);
+
+    readonly Ref<Element> _root = new(), _surface = new(), _options = new();
+    readonly State<string> _size = new(session.Size);
+    readonly State<string?> _tip = new((string?)null);
     Rect _region = display.ToLocal(session.Region);
     readonly ClickCounter _clicks = new();
-    (Point From, Rect Region, ResizeHandle? Handle, bool New)? _drag;
+    Drag? _drag;
     bool _start;
-    string? _tip;
+    string _cursor = "default";
 
     Rect Screen => new(0, 0, display.LogicalSize.Width, display.LogicalSize.Height);
     static bool Video => App.Config.RecordingFormat == RecordingFormat.Mp4;
 
-    protected override void OnMount() => _root.Current?.Focus();
+    protected override void OnMount() { _root.Current?.Focus(); PlaceOptions(); }
 
     void Change(Rect region)
     {
         _region = region;
         changed(region);
-        Invalidate();
+        // Only the size, the place of the bar and the picture follow the mouse; nothing is built again.
+        _size.Value = session.Size;
+        PlaceOptions();
         (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint();
+    }
+
+    void PlaceOptions()
+    {
+        var place = display.ToLocal(RecordingSession.PlaceBelow(display, session.Region, (int)(BarWidth * display.Scale), (int)(BarHeight * display.Scale)));
+        _options.Current?.SetVisualOverride(new VisualProps { TranslateX = place.X, TranslateY = place.Y });
     }
 
     // ---- mouse and keys ----
@@ -41,26 +58,45 @@ sealed class RecordingSetup(RecordingSession session, Display display, Action<Re
         if (e.Button == PointerButtons.Right) { session.Cancel(); return; }
         if (e.Button != PointerButtons.Left) return;
         _root.Current!.SetPointerCapture(e.PointerId);
-        var handle = Geometry.HitHandleOrEdge(e.Position, _region, 9);
         _start = _clicks.Press(e) >= 2 && _region.Contains(e.Position);
-        _drag = (e.Position, _region, handle, handle is null && !_region.Contains(e.Position));
+        _drag = Hit(e.Position) is { } handle ? new ResizeRegion(e.Position, _region, handle) : _region.Contains(e.Position) ? new MoveRegion(e.Position, _region) : new NewRegion(e.Position);
     }
+
+    ResizeHandle? Hit(Point p) => Geometry.HitHandleOrEdge(p, _region, 9);
 
     void Move(PointerEvent e)
     {
-        if (_drag is not { } d) return;
-        var delta = new Point(e.Position.X - d.From.X, e.Position.Y - d.From.Y);
-        if (Geometry.Distance(d.From, e.Position) >= 6) _start = false;
-        else if (d.New) return;
+        if (_drag is not { } drag) { Hover(e.Position); return; }
+        var delta = new Point(e.Position.X - drag.From.X, e.Position.Y - drag.From.Y);
+        if (Geometry.Distance(drag.From, e.Position) >= 6) _start = false;
+        else if (drag is NewRegion) return;
         const int least = RecordingSession.LeastSide;
         float? ratio = e.Modifiers.Has(KeyModifiers.Shift) ? 1 : null;
-        if (d.New) Change(CropGeometry.FromCorner(d.From, e.Position, Screen, ratio, least));
-        else if (d.Handle is { } handle)
+        Change(drag switch
         {
-            var at = Geometry.HandlePoint(handle, d.Region);
-            Change(CropGeometry.Resize(d.Region, handle, new Point(at.X + delta.X, at.Y + delta.Y), Screen, ratio, least));
+            NewRegion => CropGeometry.FromCorner(drag.From, e.Position, Screen, ratio, least),
+            MoveRegion move => Geometry.Clamp(move.Region.Offset(delta.X, delta.Y), Screen),
+            ResizeRegion size => Resized(size),
+        });
+
+        Rect Resized(ResizeRegion size)
+        {
+            var at = Geometry.HandlePoint(size.Handle, size.Region);
+            return CropGeometry.Resize(size.Region, size.Handle, new Point(at.X + delta.X, at.Y + delta.Y), Screen, ratio, least);
         }
-        else Change(Geometry.Clamp(d.Region.Offset(delta.X, delta.Y), Screen));
+    }
+
+    /// <summary>Shows the right pointer.</summary>
+    void Hover(Point p)
+    {
+        var cursor = Hit(p) switch
+        {
+            ResizeHandle.TopLeft or ResizeHandle.BottomRight => "nwse-resize", ResizeHandle.TopRight or ResizeHandle.BottomLeft => "nesw-resize",
+            ResizeHandle.Left or ResizeHandle.Right => "ew-resize", ResizeHandle.Top or ResizeHandle.Bottom => "ns-resize", _ => _region.Contains(p) ? "move" : "default",
+        };
+        if (cursor == _cursor) return;
+        _cursor = cursor;
+        Invalidate();
     }
 
     void Up(PointerEvent e)
@@ -101,14 +137,22 @@ sealed class RecordingSetup(RecordingSession session, Display display, Action<Re
         Invalidate();
     }
 
-    Node Toggle(string icon, string tip, bool on, Action change) => Ui.IconButton(icon, tip, _ => { change(); Invalidate(); }, on, hover: t => { _tip = t; Invalidate(); });
+    Node Toggle(string icon, string tip, bool on, Action change) => Ui.IconButton(icon, tip, _ => { change(); Invalidate(); }, on, hover: t => _tip.Value = t);
+
+    /// <summary>What the button under the mouse does, otherwise the size of the region.</summary>
+    Text Tip()
+    {
+        var text = Text.Bind(() => _tip.Value ?? _size.Value);
+        text.Class = "rec-tip";
+        return text;
+    }
 
     Node Bar()
     {
         var o = App.Config.Recording;
         return new Div
         {
-            Class = "tb rec-panel " + AnnotationToolbar.Tone, OnPointerDown = e => e.StopPropagation(), Children =
+            Class = "tb rec-panel " + AnnotationToolbar.Tone, OnPointerDown = e => e.StopPropagation(), OnPointerMove = e => { if (_drag is null) e.StopPropagation(); }, Children =
             [
                 Ui.IconButton("image", "GIF", _ => { SetFormat(RecordingFormat.Gif); Invalidate(); }, !Video, label: "GIF"),
                 Ui.IconButton("video", "MP4", _ => { SetFormat(RecordingFormat.Mp4); Invalidate(); }, Video, label: "MP4"),
@@ -117,7 +161,7 @@ sealed class RecordingSetup(RecordingSession session, Display display, Action<Re
                 Toggle("mic", L.T("Record the microphone"), Video && o.Microphone, () => ToggleSound(true)),
                 Toggle("cursor", L.T("Show the mouse pointer"), o.ShowCursor, () => Set(x => x with { ShowCursor = !x.ShowCursor })),
                 Toggle("keyboard", L.T("Show clicks and shortcuts"), App.Config.RecordInteractionHud, () => { App.Config.RecordInteractionHud = !App.Config.RecordInteractionHud; App.SaveConfig(); }),
-                new Text(_tip ?? session.Size) { Class = "rec-tip" },
+                Tip(),
                 Ui.IconButton("camera", L.T("Back to the screenshot"), _ => session.BackToCapture(), label: L.T("Screenshot")),
                 Ui.IconButton("close", L.T("Cancel") + " (Esc)", _ => session.Cancel(), css: "danger"),
                 Ui.IconButton("record", L.T("Start") + " (Enter)", _ => session.Start(), css: "primary", label: L.T("Record")),
@@ -127,58 +171,39 @@ sealed class RecordingSetup(RecordingSession session, Display display, Action<Re
 
     // ---- view ----
 
-    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + RecordingBar.StyleSheet + ".rec-setup { position: relative; outline: none; } .rec-options { position: absolute; display: flex; justify-content: center; }";
+    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + RecordingBar.StyleSheet + $$"""
+        .rec-setup { position: relative; outline: none; }
+        .rec-surface { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+        .rec-options { position: absolute; left: 0; top: 0; width: {{BarWidth}}px; height: {{BarHeight}}px; display: flex; justify-content: center; cursor: default; }
+        """;
 
-    static string Cursor(ResizeHandle? handle) => handle switch
+    protected override Node Build() => new Div
     {
-        ResizeHandle.TopLeft or ResizeHandle.BottomRight => "nwse-resize", ResizeHandle.TopRight or ResizeHandle.BottomLeft => "nesw-resize",
-        ResizeHandle.Left or ResizeHandle.Right => "ew-resize", ResizeHandle.Top or ResizeHandle.Bottom => "ns-resize", _ => "default",
+        Class = "root rec-setup", TabIndex = 0, Ref = _root, OnKeyDown = KeyDown, OnPointerDown = Down, OnPointerMove = Move, OnPointerUp = Up, Style = $"cursor:{_cursor}",
+        Children =
+        [
+            new DrawingSurface(c => Paint(c.DrawingContext)) { Ref = _surface, Class = "rec-surface" },
+            new Div { Class = "rec-options", Ref = _options, Children = [Bar()] },
+        ],
     };
-
-    protected override Node Build()
-    {
-        var place = display.ToLocal(RecordingSession.PlaceBelow(display, session.Region, (int)(BarWidth * display.Scale), (int)(BarHeight * display.Scale)));
-        return new Div
-        {
-            Class = "root rec-setup", TabIndex = 0, Ref = _root, OnKeyDown = KeyDown, OnPointerDown = Down, OnPointerMove = Move, OnPointerUp = Up,
-            Children =
-            [
-                new DrawingSurface(c => Paint(c.DrawingContext)) { Ref = _surface, Style = "position:absolute;left:0;top:0;right:0;bottom:0" },
-                new Div { Style = Css($"position:absolute;left:{_region.X}px;top:{_region.Y}px;width:{_region.Width}px;height:{_region.Height}px;cursor:move") },
-                .. Geometry.AllHandles.Select(Grip),
-                new Div { Class = "rec-options", Style = Css($"left:{place.X}px;top:{place.Y}px;width:{place.Width}px;height:{place.Height}px"), Children = [Bar()] },
-            ],
-        };
-    }
-
-    /// <summary>Shows the right pointer; the mouse itself is handled for the whole window.</summary>
-    Node Grip(ResizeHandle handle)
-    {
-        var p = Geometry.HandlePoint(handle, _region);
-        return new Div { Key = handle.ToString(), Style = Css($"position:absolute;left:{p.X - 9}px;top:{p.Y - 9}px;width:18px;height:18px;cursor:{Cursor(handle)}") };
-    }
-
-    static string Css(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
 
     void Paint(DrawingContext dc)
     {
         var (all, r) = (Screen, _region);
-        var dim = Color.Black.WithAlpha(0.34f);
-        dc.FillRect(Rect.FromLTRB(0, 0, all.Right, r.Y), dim);
-        dc.FillRect(Rect.FromLTRB(0, r.Bottom, all.Right, all.Bottom), dim);
-        dc.FillRect(Rect.FromLTRB(0, r.Y, r.X, r.Bottom), dim);
-        dc.FillRect(Rect.FromLTRB(r.Right, r.Y, all.Right, r.Bottom), dim);
-        var tone = Color.Parse("#ef4444");
-        dc.StrokeRect(r.Inflate(1), tone, new Stroke(2));
+        dc.FillRect(Rect.FromLTRB(0, 0, all.Right, r.Y), s_dim);
+        dc.FillRect(Rect.FromLTRB(0, r.Bottom, all.Right, all.Bottom), s_dim);
+        dc.FillRect(Rect.FromLTRB(0, r.Y, r.X, r.Bottom), s_dim);
+        dc.FillRect(Rect.FromLTRB(r.Right, r.Y, all.Right, r.Bottom), s_dim);
+        dc.StrokeRect(r.Inflate(1), s_tone, new Stroke(2));
         foreach (var handle in Geometry.AllHandles)
         {
             var p = Geometry.HandlePoint(handle, r);
             dc.FillCircle(p, 5.5f, Color.White);
-            dc.FillCircle(p, 3.8f, tone);
+            dc.FillCircle(p, 3.8f, s_tone);
         }
         var text = TextRendering.Layout(session.Size + "  ·  " + L.T("Drag to move, double-click or Enter to start"), 12, Color.White, bold: true);
         float y = r.Y >= 34 ? r.Y - 32 : r.Y + 8, x = Math.Clamp(r.X, 4, MathF.Max(4, all.Right - text.Width - 24));
-        dc.FillRoundRect(new RoundRect(new Rect(x, y, text.Width + 20, 24), 6), Color.Parse("#15181ee0"));
+        dc.FillRoundRect(new RoundRect(new Rect(x, y, text.Width + 20, 24), 6), s_label);
         text.Paint(dc, new Point(x + 10, y + (24 - text.Height) / 2));
     }
 }

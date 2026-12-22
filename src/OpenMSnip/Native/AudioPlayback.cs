@@ -5,7 +5,7 @@ using OpenMSnip.Core;
 namespace OpenMSnip.Native;
 
 /// <summary>Plays 16-bit stereo sound at 48 kHz on the default device until it is disposed.</summary>
-public sealed unsafe partial class AudioPlayback : IDisposable
+public sealed partial class AudioPlayback : IDisposable
 {
     const uint AutoConvert = 0x80000000, DefaultQuality = 0x08000000;
     readonly Thread _thread;
@@ -39,7 +39,8 @@ public sealed unsafe partial class AudioPlayback : IDisposable
                 if (size - waiting >= ClipSound.Chunk)
                 {
                     Marshal.ThrowExceptionForHR(render.GetBuffer(ClipSound.Chunk, out nint data));
-                    source(new Span<short>((void*)data, ClipSound.Chunk * 2));
+                    // SAFETY: GetBuffer gave room for this many stereo samples until ReleaseBuffer.
+                    source(unsafe(new Span<short>((void*)data, ClipSound.Chunk * 2)));
                     Marshal.ThrowExceptionForHR(render.ReleaseBuffer(ClipSound.Chunk, 0));
                     continue;
                 }

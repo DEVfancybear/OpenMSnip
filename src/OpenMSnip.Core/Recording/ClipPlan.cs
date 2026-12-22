@@ -65,14 +65,14 @@ public sealed record ClipPlan(ImmutableArray<ClipPart> Parts, double Speed, int 
     /// <summary>Spool frames with their delay in hundredths of a second. Equal neighbours become one long frame.</summary>
     public List<(int Index, int Hundredths)> GifFrames(FrameSpool spool)
     {
-        var frames = new List<(int Index, double Until)>();
+        List<(int Index, double Until)> frames = [with(capacity: Math.Min(FrameCount, spool.Count))];
         for (int i = 0; i < FrameCount; i++)
         {
             int index = spool.IndexAt(SourceTime(i));
             double until = Math.Min(Milliseconds, (i + 1) * 1000.0 / Fps);
             if (frames.Count > 0 && frames[^1].Index == index) frames[^1] = (index, until); else frames.Add((index, until));
         }
-        var result = new List<(int, int)>();
+        List<(int, int)> result = [with(capacity: frames.Count)];
         int at = 0;
         foreach (var (index, until) in frames)
         {

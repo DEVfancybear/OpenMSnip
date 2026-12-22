@@ -254,7 +254,7 @@ public sealed class RecordingSession
         {
             while (!_closed)
             {
-                _bar?.Refresh();
+                _bar?.Tick();
                 if (!Video && Milliseconds >= LongestGif) { Finish(App.Config.Recording.Finish, L.T("A GIF ends after 30 seconds. Choose MP4 for longer recordings")); return; }
                 await Task.Delay(200);
             }

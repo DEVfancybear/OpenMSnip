@@ -11,6 +11,7 @@ namespace OpenMSnip.Recording;
 sealed class RecordingFrame : IDisposable
 {
     const float Pad = 4, Label = 26;
+    static readonly Color s_running = Color.Parse("#ef4444"), s_paused = Color.Parse("#f59e0b");
     readonly Window _window;
     readonly Ref<Element> _surface = new();
     readonly bool _above;
@@ -46,7 +47,7 @@ sealed class RecordingFrame : IDisposable
 
     void Paint(DrawingContext dc, Rect frame)
     {
-        var tone = Color.Parse(_paused ? "#f59e0b" : "#ef4444");
+        var tone = _paused ? s_paused : s_running;
         dc.StrokeRect(frame, tone, _paused ? new Stroke(2, dashes: [9, 6]) : new Stroke(2));
         if (_text.Length == 0) return;
         var text = TextRendering.Layout(_text, 12, Color.White, bold: true);

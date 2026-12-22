@@ -2,19 +2,19 @@ using System.Runtime.InteropServices;
 
 namespace OpenMSnip.Native;
 
-public static unsafe partial class Win32
+public static partial class Win32
 {
     public const uint ES_SYSTEM_REQUIRED = 1, ES_DISPLAY_REQUIRED = 2, ES_CONTINUOUS = 0x80000000;
 
     [StructLayout(LayoutKind.Sequential)]
-    public struct DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS { public delegate* unmanaged<nint, uint, nint, uint> Callback; public nint Context; }
+    public unsafe struct DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS { public delegate* unmanaged<nint, uint, nint, uint> Callback; public nint Context; }
 
     [LibraryImport("kernel32.dll")] public static partial uint SetThreadExecutionState(uint flags);
-    [LibraryImport("powrprof.dll")] public static partial uint PowerRegisterSuspendResumeNotification(uint flags, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS* recipient, out nint handle);
+    [LibraryImport("powrprof.dll")] public static unsafe partial uint PowerRegisterSuspendResumeNotification(uint flags, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS* recipient, out nint handle);
 }
 
 /// <summary>Tells when the computer is about to sleep.</summary>
-public static unsafe class PowerEvents
+public static class PowerEvents
 {
     static readonly Lock s_lock = new();
     static Action? s_suspending;
@@ -27,10 +27,10 @@ public static unsafe class PowerEvents
         remove { lock (s_lock) s_suspending -= value; }
     }
 
-    static void Register()
+    static unsafe void Register()
     {
         if (s_registered) return;
-        // The registration lasts as long as the process.
+        // SAFETY: the registration lasts as long as the process, and so does the static function; the structure is read during the call.
         var recipient = new Win32.DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS { Callback = &OnPower };
         uint error = Win32.PowerRegisterSuspendResumeNotification(2, &recipient, out _);
         if (error != 0) Core.Log.Warn("power", $"Sleep is not reported ({error})");

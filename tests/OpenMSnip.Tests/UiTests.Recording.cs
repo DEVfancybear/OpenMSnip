@@ -123,7 +123,10 @@ public static partial class UiTests
             await Frames(200);
             var w = SetupWindow;
             Save(w, "recording-setup");
+            var bar = Named(w, "Cancel").Parent!;
+            T.Near(420, bar.GetBoundingClientRect().Center.X, 1); T.Near(468, bar.GetBoundingClientRect().Y, 1);
             await Drag(w, new Point(300, 200), new Point(340, 230)); Equal(new PixelRect(140, 130, 640, 360), session.Region);
+            True(Named(w, "Cancel").Parent == bar); T.Near(460, bar.GetBoundingClientRect().Center.X, 1); T.Near(498, bar.GetBoundingClientRect().Y, 1); True(HasText(w, "640 × 360"));
             await Drag(w, new Point(780, 490), new Point(700, 420)); Equal(new PixelRect(140, 130, 560, 290), session.Region);
             await Drag(w, new Point(140, 270), new Point(690, 270)); Equal(new PixelRect(652, 130, 48, 290), session.Region, "the smallest region");
             await Drag(w, new Point(100, 500), new Point(300, 640)); Equal(new PixelRect(100, 500, 200, 140), session.Region, "a new region");

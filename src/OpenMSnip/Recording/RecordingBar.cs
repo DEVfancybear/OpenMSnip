@@ -16,12 +16,16 @@ sealed class RecordingBar(RecordingSession session) : Component
     const float RowHeight = 42, Margin = 6;
 
     readonly Ref<Element> _root = new();
+    readonly State<string> _time = new("");
     string? _tip;
 
     public Size Size => session.State is RecordingState.Countdown or RecordingState.Saving ? new Size(440, RowHeight + Margin * 2)
         : new Size(Width, session.IsDrawing ? RowHeight * 2 + Margin * 3 : RowHeight + Margin * 2);
 
-    public void Refresh() => Invalidate();
+    public void Refresh() { Tick(); Invalidate(); }
+
+    /// <summary>Only the time goes on, which does not build the bar again.</summary>
+    public void Tick() => _time.Value = Time(session.Milliseconds) + (App.Config.RecordingFormat == RecordingFormat.Mp4 ? "" : " / " + Time(RecordingSession.LongestGif));
 
     public const string StyleSheet = """
         .rec { width: 100%; height: 100%; padding: 6px; display: flex; flex-direction: column; gap: 6px; outline: none; }
@@ -83,11 +87,12 @@ sealed class RecordingBar(RecordingSession session) : Component
     Node[] Live()
     {
         bool video = App.Config.RecordingFormat == RecordingFormat.Mp4, paused = session.State == RecordingState.Paused;
-        string time = Time(session.Milliseconds) + (video ? "" : " / " + Time(RecordingSession.LongestGif));
+        var time = Text.Bind(() => _time.Value);
+        time.Class = "rec-time";
         return
         [
             new Div { Class = paused ? "rec-dot rec-hold" : "rec-dot" },
-            new Text(time) { Class = "rec-time" },
+            time,
             new Text(_tip ?? (paused ? L.T("Paused") : $"{(video ? "MP4" : "GIF")} · {session.Size}")) { Class = "rec-tip" },
             Ui.IconButton("keyboard", L.T("Show clicks and shortcuts"), _ => session.ToggleInputDisplay(), App.Config.RecordInteractionHud, hover: Hover),
             Ui.IconButton("pen", L.T("Draw on the screen (Alt+click removes all)"), e => { if (e.Modifiers.Has(KeyModifiers.Alt)) session.ClearDrawing(); else session.ToggleDrawing(); }, session.IsDrawing, hover: Hover, label: L.T("Draw")),
