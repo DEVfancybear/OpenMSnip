@@ -33,10 +33,11 @@ public sealed partial class CaptureView
         if (_backdrop != BackdropStyle.None && _drag == Drag.None) PaintBackdropPreview(dc, s, ref radius);
         else Dim(dc, Bounds, s, radius, 0.46f);
         _ink.Paint(dc, _renderer, s);
+        PaintTranslation(dc, s, radius);
         if (_watermark != WatermarkStyle.None)
             AnnotationRenderer.DrawWatermark(dc, Options.Watermark, s, _shot.IsDark(AnnotationRenderer.ToPixels(s, _display.Scale)));
         dc.StrokeRoundRect(new RoundRect(s.Inflate(0.5f), radius), s_accent, new Stroke(1.5f));
-        if (_ink.Tool is null && _session.Immediate is null)
+        if (_ink.Tool is null && _session.Immediate is null && _translation is null)
             foreach (var handle in Geometry.AllHandles)
             {
                 var p = Geometry.HandlePoint(handle, s);

@@ -34,6 +34,7 @@ CoreTests.Run();
 ScrollTests.Run();
 TextTests.Run();
 await ShellTests.RunAsync();
+TranslationTests.Run();
 RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();

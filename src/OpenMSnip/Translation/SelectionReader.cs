@@ -24,10 +24,10 @@ public static class SelectionReader
     }
 
     /// <summary>Opens the translation window with a selection, or empty. Only text that can be changed as a whole can be replaced from there.</summary>
-    public static void Show(nint window, SelectionReading.Selected? selection)
+    public static void Show(nint window, SelectionReading.Selected? selection, TextTask task = TextTask.Translate)
     {
         s_last = (window, selection);
-        TranslateView.Show(selection?.Text ?? "", selection?.Bounds, selection is { Complete: true, Parts: 1, Editable: not false } ? window : 0);
+        TranslateView.Open(selection?.Text ?? "", task, selection?.Bounds, selection is null or { Complete: true, Parts: 1, Editable: not false } ? window : 0, selected: selection is not null);
         if (selection is { Complete: false }) Toast.Show(L.T("Only the first {0} characters were taken", ShowLimit.ToString("N0")), ToastKind.Info);
     }
 

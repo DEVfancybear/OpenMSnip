@@ -21,6 +21,8 @@ sealed class WindowsPrograms : IOtherPrograms
         }
     }
 
+    public string NameOf(nint window) => Win32.GetWindowThreadProcessId(window, out uint process) == 0 ? "" : NameOf(process);
+
     static unsafe string NameOf(uint process)
     {
         nint handle = Win32.OpenProcess(QueryLimitedInformation, 0, process);

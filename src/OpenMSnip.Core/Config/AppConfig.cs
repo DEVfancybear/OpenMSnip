@@ -20,6 +20,11 @@ public enum FullScreenOutput { Copy, Save, CopyAndSave }
 /// <summary>What a left click on the icon next to the clock does.</summary>
 public enum TrayClick { Capture, Menu, Window, Shelf }
 public enum TranslateWindowPlacement { FollowCursor, ScreenCenter, RememberLast }
+/// <summary>Where the translation of a region appears: over the original while the capture stays open, or next to it in a window.</summary>
+public enum PictureTranslationView { InPlace, SideBySide }
+
+/// <summary>Position of a window in physical pixels and its size in logical ones.</summary>
+public sealed record WindowPlace(int X, int Y, float Width, float Height);
 
 public sealed record RecordingOptions
 {
@@ -93,8 +98,24 @@ public sealed class AppConfig
     /// <summary>Target language, and the one used when the text is already in the target language.</summary>
     public string TranslateTo { get; set; } = Languages.SystemLanguage;
     public string TranslateSecond { get; set; } = Languages.SystemLanguage == "en" ? "vi" : "en";
-    /// <summary>Service used for pictures and for replacing text. Empty means the first enabled one.</summary>
+    /// <summary>Service used for pictures, for replacing text and in a new translation window. Empty means the first enabled one.</summary>
     public string MainTranslator { get; set; } = "";
+    /// <summary>Is asked when another service fails. Empty means none, so no text goes to a service that the user did not choose.</summary>
+    public string BackupTranslator { get; set; } = "";
+    /// <summary>Services in the translation window, in their order. Two or more are compared, an empty list means the main one.</summary>
+    public List<string> WindowTranslators { get; set; } = [];
+    /// <summary>Starts after a pause in typing. Off, because every start sends the text to a service.</summary>
+    public bool TranslateWhileTyping { get; set; }
+    public PictureTranslationView PictureTranslation { get; set; } = PictureTranslationView.InPlace;
+    /// <summary>Target for replacing text: empty like everywhere else, <see cref="ReplaceTargets.Reverse"/>, or a language.</summary>
+    public string ReplaceTarget { get; set; } = "";
+    public bool MergeLinesOfSelection { get; set; }
+    public bool ShowDictionary { get; set; } = true;
+    public PolishTone PolishTone { get; set; } = PolishTone.Natural;
+    public float TranslateTextSize { get; set; } = 13.5f;
+    /// <summary>The translation window stays open when another program gets the focus.</summary>
+    public bool KeepTranslateWindow { get; set; }
+    public Dictionary<string, WindowPlace> WindowPlaces { get; set; } = [];
     public LatexOptions Latex { get; set; } = new();
     public CollageOptions Collage { get; set; } = new();
     public FullScreenOutput FullScreenOutput { get; set; } = FullScreenOutput.Copy;
@@ -175,12 +196,14 @@ public sealed class AppConfig
         foreach (var (action, combo) in HotKeys.ToList()) if (combo is { IsValidGlobal: false } || !Enum.IsDefined(action)) HotKeys.Remove(action);
         foreach (var (action, key) in CanvasKeyOverrides.ToList()) if (!CanvasKeys.IsUsable(key) || !Enum.IsDefined(action)) CanvasKeyOverrides.Remove(action);
         foreach (var (name, size) in WindowSizes.ToList()) WindowSizes[name] = size.Clamped;
+        foreach (var (name, place) in WindowPlaces.ToList()) WindowPlaces[name] = place with { Width = Clamp(place.Width, 200, 8000, 460), Height = Clamp(place.Height, 150, 8000, 300) };
         ColorIndex = Math.Clamp(ColorIndex, 0, AnnotationStyle.Presets.Length - 1);
         LineWidth = Clamp(LineWidth, 1, 18, 3);
         DelaySeconds = Math.Clamp(DelaySeconds, 1, 60);
         HistoryLimit = Math.Clamp(HistoryLimit, 0, 200);
         ToastSeconds = ToastSeconds <= 0 ? 0 : Math.Clamp(ToastSeconds, 0.5, 30);
         CornerRadiusRatio = Clamp(CornerRadiusRatio, 0, 1, 0);
+        TranslateTextSize = Clamp(TranslateTextSize, 11, 22, 13.5f);
         Recording = Recording with { Fps = Math.Clamp(Recording.Fps, 5, 60), GifFps = Math.Clamp(Recording.GifFps, 5, 30) };
         Watermark = Checked(Watermark);
         Collage = Collage with { Gap = Math.Clamp(Collage.Gap, 0, 200), Padding = Math.Clamp(Collage.Padding, 0, 200), Corner = Math.Clamp(Collage.Corner, 0, 200), Columns = Math.Clamp(Collage.Columns, 0, 20), Watermark = Checked(Collage.Watermark) };
@@ -188,14 +211,17 @@ public sealed class AppConfig
         if (FilenameTemplate.Length > 300) FilenameTemplate = OpenMSnip.Core.FilenameTemplate.Default;
         var defaults = new AppConfig();
         if (TranslateFrom != Languages.Auto && Languages.Find(TranslateFrom) is null) TranslateFrom = defaults.TranslateFrom;
-        if (Languages.Find(TranslateTo) is null) TranslateTo = defaults.TranslateTo;
-        if (Languages.Find(TranslateSecond) is null) TranslateSecond = defaults.TranslateSecond;
+        if (!IsTarget(TranslateTo)) TranslateTo = defaults.TranslateTo;
+        if (!IsTarget(TranslateSecond)) TranslateSecond = defaults.TranslateSecond;
+        if (ReplaceTarget is not ("" or ReplaceTargets.Reverse) && !IsTarget(ReplaceTarget)) ReplaceTarget = "";
+        WindowTranslators.RemoveAll(t => t is null);
         RecentFolders.RemoveAll(f => string.IsNullOrWhiteSpace(f));
         SelectionBarActions.RemoveAll(a => a is null);
         // The key of a service is stored under its id, so two of them cannot share one.
         HashSet<string> ids = [];
         Translators.RemoveAll(t => t is null || t.Id.Length == 0 || !Enum.IsDefined(t.Kind) || !ids.Add(t.Id));
 
+        static bool IsTarget(string code) => Languages.IsCustom(code) || Languages.Find(code) is not null;
         static float Clamp(float value, float min, float max, float otherwise) => float.IsFinite(value) ? Math.Clamp(value, min, max) : otherwise;
         static WatermarkConfig Checked(WatermarkConfig w) => w with { Style = Enum.IsDefined(w.Style) ? w.Style : default, Opacity = Clamp(w.Opacity, 0.15f, 1, 0.78f), SizeScale = Clamp(w.SizeScale, 0.32f, 5.8f, 1), Text = w.Text.Length > 200 ? w.Text[..200] : w.Text };
     }

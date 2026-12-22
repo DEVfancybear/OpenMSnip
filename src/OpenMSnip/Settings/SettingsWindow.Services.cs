@@ -4,96 +4,75 @@ using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Services;
+using OpenMSnip.Translation;
 
 namespace OpenMSnip.Settings;
 
 public sealed partial class SettingsView
 {
-    readonly Dictionary<string, string> _pendingSecrets = [];
-    string? _open, _testResult;
-    bool _testing, _adding;
+    /// <summary>A list with a search box that is open below the row with this name.</summary>
+    (string Row, SearchList List)? _search;
+    bool _adding;
 
-    /// <summary>Keys are encrypted for the Windows account and never written to config.json.</summary>
-    Div Secret(string name, string id) => Field(name, L.T("Stored encrypted for your Windows account."), _pendingSecrets.TryGetValue(id, out var typed) ? typed : SecretStore.Get(id), v =>
+    /// <summary>A row whose button opens a long list below it.</summary>
+    /// <param name="create">Gets what to do with a chosen value, and how to close the list.</param>
+    IEnumerable<Node> SearchRow(string name, string? note, string shown, Func<Action<string>, Action, SearchList> create, Action<string> set)
     {
-        _pendingSecrets[id] = v;
-        Ui.After(600, () => { if (_pendingSecrets.TryGetValue(id, out var now) && now == v) { SecretStore.Set(id, v); _pendingSecrets.Remove(id); } });
-    }, secret: true);
+        bool open = _search?.Row == name;
+        yield return Row(name, note, new Div
+        {
+            Class = "st-field st-pick", Role = Role.Button, AriaLabel = name, Children = [new Text(shown) { Class = "st-pick-text" }, Icons.Get("chevron-down", 12)],
+            OnClick = _ => { _search = open ? null : (name, create(v => { _search = null; Set(() => set(v)); }, CloseSearch)); Invalidate(); },
+        });
+        if (open) yield return new Div { Class = "st-search", Key = "list of " + name, Children = [_search!.Value.List] };
+    }
+
+    void CloseSearch() { _search = null; Invalidate(); }
+
+    IEnumerable<Node> LanguageRow(string name, string? note, string code, bool detect, Action<string> set) =>
+        SearchRow(name, note, Languages.DisplayName(code), (choose, close) => LanguagePicker.Create(code, detect, ownWords: !detect, choose, close), set);
 
     IEnumerable<Node> Translation()
     {
-        IReadOnlyList<(string, string)> targets = [.. Languages.All.Where(l => l.Code != Languages.Auto).Select(l => (l.Code, Languages.DisplayName(l.Code)))];
-        IReadOnlyList<(string, string)> enabled = [("", L.T("First enabled service")), .. C.Translators.Where(t => t.Enabled).Select(t => (t.Id, t.DisplayName))];
-        var nodes = new List<Node>
+        IReadOnlyList<(string, string)> enabled = [.. C.Translators.Where(t => t.Enabled).Select(t => (t.Id, t.DisplayName))];
+        bool fixedTarget = C.ReplaceTarget is not ("" or ReplaceTargets.Reverse);
+        yield return Card(
+        [
+            .. LanguageRow(L.T("Translate from"), null, C.TranslateFrom, detect: true, v => C.TranslateFrom = v),
+            .. LanguageRow(L.T("Translate into"), null, C.TranslateTo, detect: false, v => C.TranslateTo = v),
+            .. LanguageRow(L.T("Second language"), L.T("Used when the text is already in the first one."), C.TranslateSecond, detect: false, v => C.TranslateSecond = v),
+        ]);
+        yield return Group(L.T("Translation window"));
+        yield return Card(
+            Choice(L.T("Window position"), null, [(TranslateWindowPlacement.FollowCursor, L.T("Near the pointer")), (TranslateWindowPlacement.ScreenCenter, L.T("Center of the screen")), (TranslateWindowPlacement.RememberLast, L.T("Last position"))], C.TranslatePlacement, v => C.TranslatePlacement = v),
+            Switch(L.T("Start while typing"), L.T("Otherwise the translation starts with Enter. Every pause sends the text to the services."), C.TranslateWhileTyping, v => C.TranslateWhileTyping = v),
+            Switch(L.T("Join broken lines of a selected text"), L.T("For text from PDF files. The window can bring the line breaks back."), C.MergeLinesOfSelection, v => C.MergeLinesOfSelection = v),
+            Switch(L.T("Dictionary entry for single words"), L.T("Comes from your first language model. Without one there is no entry."), C.ShowDictionary, v => C.ShowDictionary = v));
+        yield return Group(L.T("Pictures and replacing text"));
+        yield return Card(
+        [
+            Choice(L.T("Translation of a screenshot"), L.T("Hold Alt to get the other view."), [(PictureTranslationView.InPlace, L.T("In place, over the original")), (PictureTranslationView.SideBySide, L.T("Next to the picture, in a window"))], C.PictureTranslation, v => C.PictureTranslation = v),
+            Choice(L.T("Replace a selected text with"), null, [("", L.T("The languages above")), (ReplaceTargets.Reverse, L.T("The language I read last in that program")), ("fixed", L.T("Always the same language"))], fixedTarget ? "fixed" : C.ReplaceTarget, v => C.ReplaceTarget = v == "fixed" ? C.TranslateSecond : v),
+            .. fixedTarget ? LanguageRow(L.T("Language for replacing"), null, C.ReplaceTarget, detect: false, v => C.ReplaceTarget = v) : [],
+        ]);
+        yield return Group(L.T("Services"));
+        yield return Card(
+            Choice(L.T("Main service"), L.T("For pictures, for replacing and in a new translation window."), [("", L.T("First enabled service")), .. enabled], C.MainTranslator, v => C.MainTranslator = v),
+            Choice(L.T("Backup service"), L.T("Gets the text only when the main service fails."), [("", L.T("None")), .. enabled], C.BackupTranslator, v => C.BackupTranslator = v));
+        yield return new Div { Class = "st-gap" };
+        if (C.Translators.Count > 0) yield return Card([.. C.Translators.SelectMany(ServiceRows)]);
+        yield return Ui.Box("st-buttons", Action("plus", L.T("Add a service"), () => { _adding = !_adding; Invalidate(); }, primary: true));
+        if (!_adding) yield break;
+        yield return Group(L.T("Translation services"));
+        yield return Ui.Box("st-buttons", [.. s_plainKinds.Select(k => Action("plus", TranslatorProfile.DefaultName(k), () => Add(new TranslatorProfile { Kind = k })))]);
+        foreach (var group in LlmPresets.All.GroupBy(p => p.Group))
         {
-            Card(
-                Choice(L.T("Translate from"), null, [(Languages.Auto, L.T("Detect language")), .. targets], C.TranslateFrom, v => C.TranslateFrom = v),
-                Choice(L.T("Translate into"), null, targets, C.TranslateTo, v => C.TranslateTo = v),
-                Choice(L.T("Second language"), L.T("Used when the text is already in the first one."), targets, C.TranslateSecond, v => C.TranslateSecond = v),
-                Choice(L.T("Service for pictures and replacing"), null, enabled, C.MainTranslator, v => C.MainTranslator = v),
-                Choice(L.T("Window position"), null, [(TranslateWindowPlacement.FollowCursor, L.T("Near the pointer")), (TranslateWindowPlacement.ScreenCenter, L.T("Center of the screen")), (TranslateWindowPlacement.RememberLast, L.T("Last position"))], C.TranslatePlacement, v => C.TranslatePlacement = v)),
-            Group(L.T("Services")),
-            Card([.. C.Translators.SelectMany(ServiceRows)]),
-            new Div { Class = "row", Style = "margin-top:10px", Children = [Action("plus", L.T("Add a service"), () => { _adding = !_adding; Invalidate(); }, primary: true)] },
-        };
-        if (_adding)
-        {
-            nodes.Add(Group(L.T("Language models")));
-            nodes.Add(new Div { Class = "row", Style = "flex-wrap:wrap", Children = [.. LlmPresets.All.Select(p => Action("plus", p.Name, () => Add(new TranslatorProfile { Kind = p.Kind, Name = p.Name, Endpoint = p.Endpoint, Model = p.Model })))] });
-            nodes.Add(Group(L.T("Translation services")));
-            nodes.Add(new Div { Class = "row", Style = "flex-wrap:wrap", Children = [.. Enum.GetValues<TranslatorKind>().Where(k => !new TranslatorProfile { Kind = k }.IsLlm).Select(k => Action("plus", TranslatorProfile.DefaultName(k), () => Add(new TranslatorProfile { Kind = k })))] });
+            yield return Group(group.Key switch { PresetGroup.International => L.T("Language models"), PresetGroup.China => L.T("Language models in China"), _ => L.T("Language models on this computer") });
+            yield return Ui.Box("st-buttons", [.. group.Select(p => Action("plus", p.Name, () => Add(new TranslatorProfile { Kind = p.Kind, Name = p.Name, Endpoint = p.Endpoint, Model = p.Model })))]);
         }
-        return nodes;
+        yield return Group(L.T("Another language model"));
+        yield return Ui.Box("st-buttons", Action("plus", L.T("Own address and protocol"), () => Add(new TranslatorProfile { Kind = TranslatorKind.OpenAiChat, Name = L.T("My language model") })));
     }
 
-    void Add(TranslatorProfile profile) => Set(() => { C.Translators.Add(profile); (_open, _adding, _testResult) = (profile.Id, false, null); });
-
-    void Change(string id, Func<TranslatorProfile, TranslatorProfile> change) => C.Translators = [.. C.Translators.Select(t => t.Id == id ? change(t) : t)];
-
-    IEnumerable<Node> ServiceRows(TranslatorProfile t)
-    {
-        bool open = _open == t.Id;
-        yield return Row(t.DisplayName, t.IsLlm ? t.Model : t.Kind == TranslatorKind.Google ? L.T("Works without a key") : null,
-            new AwAUI.Controls.ToggleSwitch { IsChecked = t.Enabled, IsCheckedChanged = v => Set(() => Change(t.Id, x => x with { Enabled = v })) },
-            Ui.IconButton("settings", L.T("Edit"), _ => { _open = open ? null : t.Id; _testResult = null; Invalidate(); }, open),
-            Ui.IconButton("trash", L.T("Remove"), _ => Remove(t), css: "danger"));
-        if (!open) yield break;
-        yield return Field(L.T("Name"), null, t.Name, v => Change(t.Id, x => x with { Name = v }), TranslatorProfile.DefaultName(t.Kind));
-        if (t.IsLlm || t.Kind is TranslatorKind.DeepL or TranslatorKind.Microsoft or TranslatorKind.Webhook)
-            yield return Field(L.T("Address"), t.Endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !t.Endpoint.Contains("127.0.0.1") && !t.Endpoint.Contains("localhost") ? L.T("This address is not encrypted.") : null,
-                t.Endpoint, v => Change(t.Id, x => x with { Endpoint = v.Trim() }), "https://");
-        if (t.IsLlm) yield return Field(L.T("Model"), null, t.Model, v => Change(t.Id, x => x with { Model = v.Trim() }));
-        if (TranslatorProfile.AccountLabel(t.Kind) is { } account) yield return Field(account, null, t.Account, v => Change(t.Id, x => x with { Account = v.Trim() }));
-        if (t.Kind != TranslatorKind.Google)
-            yield return Secret(t.Kind is TranslatorKind.Tencent or TranslatorKind.Baidu or TranslatorKind.Youdao ? L.T("Secret key") : L.T("API key"), t.Id);
-        if (t.IsLlm) yield return Field(L.T("Instructions"), L.T("Optional. Replaces the built-in instructions for the model."), t.Prompt, v => Change(t.Id, x => x with { Prompt = v }));
-        if (t.Kind == TranslatorKind.Webhook)
-        {
-            yield return Field(L.T("Request body"), L.T("JSON with {{text}}, {{from}} and {{to}}."), t.BodyTemplate, v => Change(t.Id, x => x with { BodyTemplate = v }));
-            yield return Field(L.T("Path of the result"), L.T("For example data.text"), t.ResponsePath, v => Change(t.Id, x => x with { ResponsePath = v.Trim() }));
-        }
-        var page = LlmPresets.All.FirstOrDefault(p => p.Kind == t.Kind && p.Endpoint == t.Endpoint)?.KeyPage;
-        yield return Row("", _testResult, page is null ? null : Action("external", L.T("Get a key"), () => ImageActions.OpenLink(page)), Action("play", _testing ? L.T("Testing…") : L.T("Test"), () => Test(t.Id), enabled: !_testing));
-    }
-
-    void Remove(TranslatorProfile t) => Ui.Run("settings", async () =>
-    {
-        bool hasKey = SecretStore.Get(t.Id).Length > 0;
-        if (hasKey && !await Application.Current!.Platform.Dialogs.ConfirmAsync(L.T("Remove {0}?", t.DisplayName), L.T("Its key is deleted from this computer."), L.T("Remove"), L.T("Cancel"), destructive: true)) return;
-        _pendingSecrets.Remove(t.Id);
-        SecretStore.Set(t.Id, "");
-        Set(() => C.Translators.RemoveAll(x => x.Id == t.Id));
-    });
-
-    void Test(string id) => Ui.Run("settings", async () =>
-    {
-        if (C.Translators.FirstOrDefault(t => t.Id == id) is not { } profile) return;
-        (_testing, _testResult) = (true, null);
-        Invalidate();
-        var secret = _pendingSecrets.TryGetValue(id, out var typed) ? typed : SecretStore.Get(id);
-        try { _testResult = "Hello, world → " + await Translator.Shared.TranslateAsync(profile, secret, "Hello, world", "en", C.TranslateTo == "en" ? C.TranslateSecond : C.TranslateTo); }
-        catch (Exception e) when (e is ServiceException or HttpRequestException or OperationCanceledException or UriFormatException or InvalidOperationException) { _testResult = Translator.Explain(e); }
-        _testing = false;
-        Invalidate();
-    });
+    static readonly TranslatorKind[] s_plainKinds = [.. Enum.GetValues<TranslatorKind>().Where(k => !new TranslatorProfile { Kind = k }.IsLlm)];
 }

@@ -35,12 +35,16 @@ sealed class FakePrograms : IOtherPrograms
     public FakePrograms Select(string text) { (Document, Start, Length) = (text, 0, text.Length); return this; }
     public FakePrograms Select(int start, int length) { (Start, Length) = (start, length); return this; }
 
+    /// <summary>Windows sometimes keeps another window in front.</summary>
+    public bool StaysBehind { get; set; }
+    public string NameOf(nint window) => window == 0 ? "" : Active.Name;
+
     public nint WindowAt(int x, int y) => Active.Window;
     public PixelRect BoundsOf(nint window) => WindowBounds;
     public bool FocusIsTerminal() => Terminal;
     /// <summary>The window that got the keyboard back last.</summary>
     public nint Activated { get; set; }
-    public void Activate(nint window) => (Activated, Active) = (window, Active with { Window = window });
+    public void Activate(nint window) { if (!StaysBehind) (Activated, Active) = (window, Active with { Window = window }); }
     /// <summary>The program that opens every kind of file.</summary>
     public string? Editor { get; set; }
     public string? DefaultProgram(string extension) => Editor;

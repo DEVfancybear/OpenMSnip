@@ -26,6 +26,8 @@ public closed record SelectionReading
 public interface IOtherPrograms
 {
     ActiveProgram Active { get; }
+    /// <summary>The name of the program that owns a window, like <see cref="ActiveProgram.Name"/>. Empty when Windows does not tell it.</summary>
+    string NameOf(nint window);
     /// <summary>The top window at a point of the screen.</summary>
     nint WindowAt(int x, int y);
     PixelRect BoundsOf(nint window);

@@ -31,11 +31,11 @@ public static class TextReplacement
 
     static async Task RunAsync(CancellationTokenSource cancel)
     {
-        if (App.Config.DefaultTranslator is not { } profile)
-        {
-            Toast.Show(L.T("No translation service is enabled. Add one in the settings"), ToastKind.Error, actions: new ToastAction(L.T("Settings"), () => Settings.SettingsView.Show(Settings.SettingsPage.Translation)));
-            return;
-        }
+        var desk = TranslationServices.Dispatcher;
+        TranslatorProfile service;
+        string? note;
+        try { (service, note) = desk.Default(); }
+        catch (ServiceException e) { Toast.Show(e.Message, ToastKind.Error, actions: new ToastAction(L.T("Settings"), TranslationServices.OpenSettings)); return; }
         var programs = OtherPrograms.Current;
         var origin = programs.Active;
         var reading = await SelectionReader.AskAsync(Limit, copy: true);
@@ -54,20 +54,21 @@ public static class TextReplacement
             return;
         }
 
-        var target = Languages.ResolveTarget(selection.Text, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond);
-        Toast.Show(L.T("Translating and replacing…"), ToastKind.Busy, actions: new ToastAction(L.T("Cancel"), cancel.Cancel));
+        var (target, reversed) = ReplaceTargets.Resolve(App.Config, selection.Text, origin.Name, DateTime.UtcNow);
+        Toast.Show(L.T("Translating and replacing…"), ToastKind.Busy, detail: note ?? $"{service.DisplayName} → {Languages.DisplayName(target)}{(reversed ? $" ({L.T("the language that you read there before")})" : "")}",
+            actions: new ToastAction(L.T("Cancel"), cancel.Cancel));
         string translated;
         bool used = false;
         try
         {
-            var translation = Translator.Shared.TranslateAsync(profile, SecretStore.Get(profile.Id), selection.Text.Trim(), App.Config.TranslateFrom, target, cancel: cancel.Token);
+            var translation = desk.AskAsync(TextTask.Translate, service, selection.Text.Trim(), Languages.Auto, target, backup: true, cancel: cancel.Token);
             // The keys of the shortcut itself are still down.
             for (int i = 0; i < 100 && programs.Modifiers != KeyModifiers.None; i++) await Task.Delay(15);
             using var watch = programs.Watch(m => used |= m.Kind == MouseKind.Down, (_, down) => used |= down);
-            translated = SelectedText.WithSpacesOf(selection.Text, await translation);
+            translated = SelectedText.WithSpacesOf(selection.Text, (await translation).Text);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { Toast.Close(); return; }
-        catch (Exception e) when (e is ServiceException or HttpRequestException or OperationCanceledException) { Toast.Show(L.T("Translation failed: {0}", Translator.Explain(e)), ToastKind.Error, seconds: 4); return; }
+        catch (Exception e) when (TranslationServices.IsServiceError(e)) { TranslationServices.Failed(e); return; }
         if (translated.Trim().Length == 0) { Refuse(L.T("The service returned no text")); return; }
         Toast.Close();
         if (used) { Refuse(L.T("You typed or clicked meanwhile, so nothing was replaced"), translated); return; }

@@ -85,14 +85,15 @@ public sealed class SelectionActions(ActiveProgram program, SelectionReading.Sel
             case "Search": Ocr.WebSearch.Open(_text.Length <= LongestQuestion ? _text : _text[..(char.IsHighSurrogate(_text[LongestQuestion - 1]) ? LongestQuestion - 1 : LongestQuestion)]); break;
             case "Pin": App.Controller.Pins.PinText(_text); break;
             case "Shelf": App.Controller.AddTextToShelf(_text); break;
-            case "Polish" or "Explain": AskModel(); break;
+            case "Polish": AskModel(TextTask.Polish); break;
+            case "Explain": AskModel(TextTask.Explain); break;
         }
     }
 
-    void AskModel()
+    void AskModel(TextTask task)
     {
-        if (App.Config.Translators.Any(t => t.Enabled && t.IsLlm)) SelectionReader.Show(program.Window, selection);
-        else Toast.Show(L.T("Improving and explaining a text needs a language model. Add one in the settings"), ToastKind.Info, actions: new ToastAction(L.T("Settings"), () => SettingsView.Show(SettingsPage.Translation)));
+        if (TranslationServices.Dispatcher.FirstReady(task) is not null) SelectionReader.Show(program.Window, selection, task);
+        else Toast.Show(L.T("Improving and explaining a text needs a language model. Add one in the settings"), ToastKind.Info, actions: new ToastAction(L.T("Settings"), TranslationServices.OpenSettings));
     }
 
     // ---- copying ----

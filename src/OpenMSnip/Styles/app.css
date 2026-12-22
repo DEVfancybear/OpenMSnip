@@ -14,6 +14,7 @@
 .ib.primary:hover { background-color: #5494f8; }
 .ib.danger:hover { background-color: #ef444459; }
 .ib-label { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.turned { transform: rotate(180deg); }
 .sep { width: 1px; height: 16px; background-color: #ffffff26; margin: 0 3px; flex-shrink: 0; }
 .light .ib, .themed .ib { color: var(--aw-text); }
 .themed .ib:hover { background-color: #8080802e; }

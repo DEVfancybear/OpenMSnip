@@ -76,6 +76,7 @@ public sealed partial class CaptureView
     {
         _root.Current?.Focus();
         _shiftAlone = false;
+        if (TranslationPointer(e, down: true)) return;
         var p = _mouse = e.Position;
         _hasMouse = true;
         if (e.Button == PointerButtons.Right) { StepBack(); return; }
@@ -106,7 +107,7 @@ public sealed partial class CaptureView
     {
         var p = e.Position;
         bool shift = e.Modifiers.Has(KeyModifiers.Shift);
-        if (DragBars(p)) return;
+        if (_translation is not null || DragBars(p)) return;
         var previous = _mouse;
         _mouse = p;
         if (!_hasMouse) { _hasMouse = true; Invalidate(); }
@@ -137,6 +138,7 @@ public sealed partial class CaptureView
 
     void PointerUp(PointerEvent e)
     {
+        if (TranslationPointer(e, down: false)) return;
         // The framework may leave out or predict moves, so the place of the release decides.
         if (_drag != Drag.None || _ink.IsDragging || _barsGrip is not null) PointerMove(e);
         _root.Current?.ReleasePointerCapture(e.PointerId);
@@ -163,7 +165,8 @@ public sealed partial class CaptureView
     void UpdateCursor()
     {
         string cursor = "crosshair";
-        if (_selection is { } s && !_eyedropper)
+        if (_translation is not null) cursor = "default";
+        else if (_selection is { } s && !_eyedropper)
         {
             cursor = _ink.Cursor(_mouse);
             if (cursor.Length == 0 || cursor == "crosshair")
@@ -179,6 +182,7 @@ public sealed partial class CaptureView
 
     void Wheel(WheelEvent e)
     {
+        if (_translation is not null) return;
         int direction = e.DeltaY < 0 ? 1 : -1;
         if (_selection is null && _drag == Drag.None) { StepLevel(direction); return; }
         if (_ink.Tool is not null || _ink.Selected is not null) _ink.AdjustSize(direction);
@@ -224,7 +228,7 @@ public sealed partial class CaptureView
     {
         bool isShift = e.PhysicalKey is PhysicalKey.ShiftLeft or PhysicalKey.ShiftRight;
         _shiftAlone = isShift && (_shiftAlone || !e.IsRepeat) && _ink.Editing is null && _drag == Drag.None;
-        if (_ink.Editing is not null) return;
+        if (_ink.Editing is not null || TranslationKey(e)) return;
         bool ctrl = e.Modifiers.Has(KeyModifiers.Control), shift = e.Modifiers.Has(KeyModifiers.Shift), alt = e.Modifiers.Has(KeyModifiers.Alt);
         if (isShift) return;
         if (Config.HotKey(GlobalAction.Pin) is { } pin && pin.Key == e.PhysicalKey && pin.Modifiers == e.Modifiers) { Finish(CaptureAction.Pin); return; }
