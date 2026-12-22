@@ -12,7 +12,13 @@
     <OptimizationPreference>Speed</OptimizationPreference>
     <EventSourceSupport>false</EventSourceSupport>
     <MetricsSupport>false</MetricsSupport>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The program waits next to the clock most of the time: memory of closed windows goes back to Windows. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenMSnip\OpenMSnip.csproj" />
     <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />

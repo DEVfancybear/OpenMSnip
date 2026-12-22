@@ -1,0 +1,18 @@
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,props,targets,csproj,slnx,yml}]
+indent_size = 2
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+# C# 15: labeled break and continue instead of flags and goto in nested loops
+csharp_style_prefer_labeled_jump_statements = true
+dotnet_diagnostic.IDE0410.severity = warning
+dotnet_diagnostic.IDE0161.severity = warning
