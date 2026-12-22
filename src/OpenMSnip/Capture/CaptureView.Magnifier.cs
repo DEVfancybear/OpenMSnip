@@ -14,7 +14,7 @@ public sealed partial class CaptureView
 
     /// <summary>With a region the magnifier shows up while its edges move, and otherwise as long as Alt is held.</summary>
     bool ShowsMagnifier => _hasMouse && _ink.Editing is null && !OverBars(_mouse)
-        && (_eyedropper || _magnifierForced || _alt || _magnifier && !_ink.IsDragging && (_caliper || _selection is null || _drag is Drag.Create or Drag.Resize));
+        && (_eyedropper || _magnifierForced || _alt || _nextClick is not null || _magnifier && !_ink.IsDragging && (_caliper || _selection is null || _drag is Drag.Create or Drag.Resize));
 
     const int LensColumns = 21, LensRows = 11;
     const float LensCell = 9, LegendLine = 17;

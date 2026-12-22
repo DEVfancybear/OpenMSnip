@@ -166,15 +166,11 @@ public sealed partial class CaptureView
 
     Node BuildSaveMenu()
     {
-        Node MenuItem(string icon, string text, string? key, Action click) => new Div
-        {
-            Class = "menu-item", Role = Role.Button, AriaLabel = text, OnClick = _ => click(),
-            Children = [Icons.Get(icon, 15), new Text(text) { Class = "menu-text" }, key is null ? new Div() : new Text(key) { Class = "menu-key" }],
-        };
         var items = new NodeList { MenuItem("folder", ImageActions.SaveFolder, "Ctrl+S", () => Finish(CaptureAction.QuickSave)), new Div { Class = "menu-line" } };
         foreach (var (icon, name, folder) in SaveFolders()) items.Add(MenuItem(icon, name, null, () => Finish(new CaptureCommand.SaveIn(folder))));
         items.Add(new Div { Class = "menu-line" });
         items.Add(MenuItem("save", L.T("Save as…"), "Ctrl+Shift+S", () => Finish(CaptureAction.SaveAs)));
+        items.Add(MenuItem("copy", L.T("Save and copy the path"), "Alt+Enter", () => Finish(CaptureAction.CopyPath)));
         return new Div { Class = "menu", Children = items };
     }
 }

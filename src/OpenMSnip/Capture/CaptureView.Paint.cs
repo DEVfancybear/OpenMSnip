@@ -16,7 +16,7 @@ public sealed partial class CaptureView
         var dc = context.DrawingContext;
         dc.DrawImage(_shot, Bounds, ImageSampling.Nearest);
         if (!_drawn) { _drawn = true; _session.Drawn(); }
-        if (_selection is { } selection) PaintSelection(dc, selection); else if (!_caliper) PaintHover(dc);
+        if (_selection is { } selection) PaintSelection(dc, selection); else if (!_caliper && _nextClick is null) PaintHover(dc);
         if (_caliper && _hasMouse) PaintCaliper(dc);
         if (ShowsMagnifier) PaintMagnifier(dc);
     }

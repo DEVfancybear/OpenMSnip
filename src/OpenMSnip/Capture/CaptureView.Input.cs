@@ -116,7 +116,8 @@ public sealed partial class CaptureView
         if (e.Button == PointerButtons.Middle) { Finish(CaptureAction.Pin); return; }
         if (e.Button != PointerButtons.Left) return;
         // A click beside the open menu only closes it.
-        if (_saveMenu) { _saveMenu = false; Refresh(); return; }
+        if (_saveMenu || _moreMenu) { (_saveMenu, _moreMenu) = (false, false); Refresh(); return; }
+        if (_nextClick is { Do: var act }) { OnNextClick(null); act(); return; }
         if (_caliper && _ink.Doc.IsEmpty && _drag is null && Measured is { Width: >= 8, Height: >= 8 } measured) { _caliper = false; TakeRegion(measured); return; }
         _root.Current?.SetPointerCapture(e.PointerId);
         if (_eyedropper || _selection is not null && e.Modifiers.Has(KeyModifiers.Alt)) { PickColor(); return; }
@@ -253,7 +254,8 @@ public sealed partial class CaptureView
     /// <summary>Esc and right click undo one thing at a time and finally leave the capture.</summary>
     void StepBack()
     {
-        if (_saveMenu) _saveMenu = false;
+        if (_saveMenu || _moreMenu) (_saveMenu, _moreMenu) = (false, false);
+        else if (_nextClick is not null) OnNextClick(null);
         else if (_caliper) _caliper = false;
         else if (_eyedropper) _eyedropper = false;
         else if (_panel != Panel.None) _panel = Panel.None;

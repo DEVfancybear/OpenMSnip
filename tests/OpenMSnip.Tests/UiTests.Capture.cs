@@ -419,6 +419,41 @@ public static partial class UiTests
                 foreach (var r in VisualDetector.Find(page, x, y, y > 600 ? new PixelRect(0, 0, 1280, 720) : new PixelRect(100, 80, 700, 480), 1)) True(r.Width > 650 && r.Height > 400, $"at {x}, {y}: {r}");
             Export(page, "seen-page");
         });
+
+        await TestAsync("ui capture: the menu of the upper bar has what else only keys would do", async () =>
+        {
+            var saved = App.Config.ShowShortcutTips;
+            Task More(HeadlessWindow w, string item) => Twofold(w, "More functions", item);
+            await After(w => Stroke(w, PhysicalKey.Enter));
+            var over = new Point(1000, 300);
+            // Colors and positions belong to the place of the next click.
+            await s_platform.Clipboard.SetTextAsync("");
+            await After(async w => { await Push(w, "More functions"); Save(w, "more-menu"); await Push(w, "Copy a color"); True(Tree(w).Any(e => e.TextContent == "Click a place to copy its color")); await Click(w, over); True(!CaptureSession.IsActive); }, select: false);
+            Equal("#20242C", (await Copied())!.ToUpperInvariant());
+            await After(async w => { await More(w, "Copy a position"); Save(w, "more-position"); await Click(w, over); }, select: false); Equal("1000, 300", await Copied());
+            await After(async w => { await More(w, "Copy a color"); await Stroke(w, PhysicalKey.Escape); True(CaptureSession.IsActive && Tree(w).All(e => e.TextContent != "Click a place to copy its color"), "Esc takes it back"); }, select: false);
+            Equal(s_region, (await After(async w => { await More(w, "Last region"); await Stroke(w, PhysicalKey.Enter); }, select: false))!.Region);
+            var ruled = await OnPicture(dc => dc.FillRect(new Rect(900, 500, 200, 60), Color.Parse("#d02060")), async w => { await Drag(w, s_from, s_to); await Stroke(w, PhysicalKey.Escape); await More(w, "Pixel ruler"); await Click(w, new Point(1000, 530)); await Stroke(w, PhysicalKey.Enter); });
+            Equal(new PixelRect(900, 500, 200, 60), ruled!.Region);
+            await After(async w =>
+            {
+                Pointer(w, RawPointerEventType.Move, over); await Frames(400);
+                await More(w, "Show shortcuts"); True(Tips(w) is null); await More(w, "Show shortcuts"); True(Tips(w) is not null);
+                await Push(w, "More functions"); await Click(w, over); True(CaptureSession.IsActive && !Has(w, "Copy a color") && !Has(w, "Copy to clipboard"), "a click beside the menu only closes it");
+                await More(w, "Detect windows and elements"); await Click(w, over); True(!Has(w, "Copy to clipboard"), "without detection a click takes no window");
+            }, select: false);
+            App.Config.ShowShortcutTips = saved;
+        });
+
+        await TestAsync("ui capture: a chosen mark is duplicated and removed with buttons, and the path of the file is copied from the save menu", async () =>
+        {
+            Task Mark(HeadlessWindow w) => Drag(w, new Point(230, 180), new Point(300, 220));
+            var r = (await After(async w => { await Stroke(w, PhysicalKey.KeyR); await Mark(w); Save(w, "mark-buttons"); await Push(w, "Duplicate this mark"); await Stroke(w, PhysicalKey.Enter); }))!;
+            Equal((2, new Rect(246, 196, 70, 40)), (r.Items.Count, r.Items[1].Box));
+            r = (await After(async w => { await Stroke(w, PhysicalKey.KeyR); await Mark(w); await Push(w, "Remove this mark"); True(!Has(w, "Remove this mark")); await Stroke(w, PhysicalKey.Enter); }))!;
+            Equal(0, r.Items.Count);
+            Equal(CaptureAction.CopyPath, (await After(async w => { await Push(w, "Save in another folder"); await Push(w, "Save and copy the path"); }))!.Action);
+        });
     }
 
     /// <summary>A capture of a picture that the test paints over the fake desktop.</summary>
@@ -443,4 +478,6 @@ public static partial class UiTests
     static void Code(DrawingContext dc, string text, float x, float y) { var code = QrEncoder.Draw(QrEncoder.Encode(text), 4, margin: 16); dc.DrawImage(code, new Rect(x, y, code.Width, code.Height)); }
     static Rect? Tips(HeadlessWindow w) => Tree(w).FirstOrDefault(e => e.HasClass("tips"))?.GetBoundingClientRect();
     static void Export(Bitmap picture, string name) { if (Output is not null) PngCodec.Save(picture, Path.Combine(Output, name + ".png")); }
+
+    static async Task Twofold(HeadlessWindow w, string first, string second) { await Push(w, first); await Push(w, second); }
 }

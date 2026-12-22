@@ -42,6 +42,7 @@
 .menu { min-width: 230px; max-width: 420px; padding: 5px; display: flex; flex-direction: column; border-radius: 9px; border: 1px solid var(--tb-edge); background-color: var(--tb-top); color: var(--tb-ink); box-shadow: 0 6px 18px #0a14294d; }
 .menu-item { height: 30px; padding: 0 9px; border-radius: 6px; display: flex; flex-direction: row; align-items: center; gap: 9px; cursor: pointer; }
 .menu-item:hover { background-color: var(--tb-on); }
+.menu-item.on { color: var(--tb-accent); }
 .menu-text { flex: 1; min-width: 0; font-size: 12.500px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-key { font-size: 11px; color: var(--tb-soft); }
 .menu-line { height: 1px; margin: 4px 6px; background-color: var(--tb-line); }

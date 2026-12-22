@@ -91,7 +91,7 @@ public sealed partial class CaptureView : Component, IDisposable
     {
         if (_selection is null && !_hasMouse) return;
         SetSelection(null);
-        (_drag, _panel, _hasMouse) = (null, Panel.None, false);
+        (_drag, _panel, _hasMouse, _moreMenu) = (null, Panel.None, false, false);
         _ink.Reset();
         Refresh();
     }
@@ -197,7 +197,7 @@ public sealed partial class CaptureView : Component, IDisposable
             children.Add(bars);
         }
         bool modes = Config.ShowModeBar && _selection is null && _drag is null && _hasMouse;
-        _modesBox = modes ? new Rect(Bounds.Width / 2 - 330, 16, 660, 80) : default;
+        _modesBox = modes ? new Rect(Bounds.Width / 2 - 350, 16, 700, _moreMenu ? 330 : 80) : default;
         if (modes) children.Add(BuildModes());
         _tipsBox = default;
         if (_tips && _drag is null && !_ink.IsDragging && _ink.Editing is null && _hasMouse && BuildTips() is { } tips) children.Add(tips);
@@ -367,8 +367,9 @@ public sealed partial class CaptureView : Component, IDisposable
         Mode("translate", L.T("Translate"), CaptureAction.Translate);
         bar.Add(new Div { Class = "sep" });
         bar.Add(Ui.IconButton("fullscreen", L.T("Whole screen"), _ => WholeScreen(), css: "mode", label: L.T("Whole screen")));
+        bar.Add(Ui.IconButton("more", L.T("More functions"), _ => { _moreMenu = !_moreMenu; Refresh(); }, _moreMenu, css: "mode"));
         bar.Add(Ui.IconButton("close", L.T("Quit capture") + " (Esc)", _ => _session.Cancel(), css: "mode danger"));
-        string hint = _session.Immediate switch
+        string hint = _nextClick is { Hint: var next } ? next : _caliper ? L.T("Click an area to capture it, Esc ends measuring") : _session.Immediate switch
         {
             null => L.T("Drag over a region or click a window, then choose what to do with it"), CaptureAction.Record => L.T("Drag over the part you want to record"), CaptureAction.LongShot => L.T("Drag over the part that scrolls"),
             CaptureAction.Latex => L.T("Drag over the formula"), _ => L.T("Drag over the text"),
@@ -378,7 +379,7 @@ public sealed partial class CaptureView : Component, IDisposable
             Class = "modes", Children =
             [
                 new Div { Class = "tb mode-bar", Children = bar, OnPointerDown = e => e.StopPropagation() },
-                new Div { Class = "panel mode-hint", Children = [new Text(hint)] },
+                _moreMenu ? BuildMoreMenu() : new Div { Class = "panel mode-hint", Children = [new Text(hint)] },
             ],
         };
     }

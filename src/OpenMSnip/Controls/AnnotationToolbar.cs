@@ -116,6 +116,12 @@ public static class AnnotationToolbar
             if (!AnnotationStyle.Presets.Contains(style.Color)) row.Add(Swatch(style.Color, true, () => { }));
             if (extras?.PickColor is { } pick) row.Add(Ui.IconButton("eyedropper", L.T("Take a color from the screen") + $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.Eyedropper))})", _ => pick(), extras.Picking, hover: hover));
         }
+        if (ink.Editing is null && ink.Selected is not null)
+        {
+            Separate();
+            row.Add(Ui.IconButton("copy", L.T("Duplicate this mark") + " (Ctrl+D)", _ => ink.DuplicateSelected(), hover: hover));
+            row.Add(Ui.IconButton("trash", L.T("Remove this mark") + " (Del)", _ => ink.RemoveSelected(), hover: hover, css: "danger"));
+        }
         // While a text is typed, the row changes it and leaves the keyboard focus with it.
         return new Div { Class = "tb row2", Children = row, OnPointerDownCapture = e => { if (ink.Editing is not null) e.PreventDefault(); } };
     }

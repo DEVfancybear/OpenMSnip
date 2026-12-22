@@ -90,5 +90,7 @@ public static class Icons
         ["crop"] = P("M6 2v14a2 2 0 0 0 2 2h14") + P("M18 22V8a2 2 0 0 0-2-2H2"),
         ["retry"] = P("M3 12a9 9 0 0 1 15-6.700L21 8") + P("M21 3v5h-5") + P("M21 12a9 9 0 0 1-15 6.700L3 16") + P("M3 21v-5h5"),
         ["grip"] = """<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>""",
+        ["more"] = """<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>""",
+        ["ruler"] = """<rect x="2" y="7" width="20" height="10" rx="1.500"/>""" + P("M6 7v4M10 7v5M14 7v4M18 7v5"),
     };
 }

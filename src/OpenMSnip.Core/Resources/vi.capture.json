@@ -76,5 +76,18 @@
   "Arrow": "Mũi tên",
   "Blur": "Làm mờ",
   "Mosaic": "Khảm",
-  "Eraser": "Tẩy"
+  "Eraser": "Tẩy",
+  "Last region": "Vùng vừa rồi",
+  "Copy a color": "Sao chép một màu",
+  "Click a place to copy its color": "Nhấp vào một chỗ để sao chép màu của nó",
+  "Copy a position": "Sao chép một toạ độ",
+  "Click a place to copy its position": "Nhấp vào một chỗ để sao chép toạ độ của nó",
+  "Positions relative to the element": "Toạ độ tính từ thành phần",
+  "Detect windows and elements": "Nhận diện cửa sổ và thành phần",
+  "Show shortcuts": "Hiện phím tắt",
+  "More functions": "Chức năng khác",
+  "Click an area to capture it, Esc ends measuring": "Nhấp vào vùng để chụp, Esc để ngừng đo",
+  "Save and copy the path": "Lưu và sao chép đường dẫn",
+  "Duplicate this mark": "Nhân đôi nét vẽ này",
+  "Remove this mark": "Xoá nét vẽ này"
 }
