@@ -11,6 +11,7 @@ using OpenMSnip.Core;
 using OpenMSnip.Ocr;
 using OpenMSnip.Recording;
 using OpenMSnip.Services;
+using OpenMSnip.Settings;
 using OpenMSnip.Translation;
 using static OpenMSnip.Tests.T;
 
@@ -154,6 +155,28 @@ public static partial class UiTests
             True(Environment.TickCount64 - pressed < 700, $"saving blocked the window for {Environment.TickCount64 - pressed} ms");
             await WaitFor(() => Directory.Exists(App.Config.SaveDirectory) && Directory.GetFiles(App.Config.SaveDirectory!, "*.mp4").Length == 1, "the saved video", 20);
             await Frames(300);
+            CloseAll();
+        });
+        await TestAsync("ui settings: every page opens, and keys can be recorded", async () =>
+        {
+            App.Config.Translators.Add(new TranslatorProfile { Id = "claude", Kind = TranslatorKind.Anthropic, Name = "Claude", Endpoint = "https://api.anthropic.com/v1", Model = "claude-haiku-5-5" });
+            foreach (var page in Enum.GetValues<SettingsPage>())
+            {
+                SettingsView.Show(page);
+                await Frames(250);
+                Save(Newest, "settings-" + page.ToString().ToLowerInvariant());
+            }
+            SettingsView.Show(SettingsPage.Shortcuts);
+            var w = Newest;
+            await Frames(200);
+            var before = App.Config.HotKey(GlobalAction.Capture);
+            await Click(w, new Point(w.Framebuffer!.Width - 130, 217));
+            await Frames(200);
+            Save(w, "settings-recording-key");
+            await Press(w, PhysicalKey.KeyD, KeyModifiers.Alt);
+            Save(w, "settings-key-moved");
+            Equal(new KeyCombo(PhysicalKey.KeyD, KeyModifiers.Alt), App.Config.HotKey(GlobalAction.Capture)!.Value); True(App.Config.HotKey(GlobalAction.Translate) is null, "the previous owner lost the key"); True(before is not null);
+            App.Config.HotKeys.Clear();
             CloseAll();
         });
         await TestAsync("ui selection: links and paths are recognized", () =>

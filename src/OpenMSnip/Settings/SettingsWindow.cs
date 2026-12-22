@@ -1,0 +1,236 @@
+using AwAUI;
+using AwAUI.Controls;
+using AwAUI.Platform;
+using AwAUI.UI;
+using OpenMSnip.Controls;
+using OpenMSnip.Core;
+using OpenMSnip.Native;
+using OpenMSnip.Ocr;
+using OpenMSnip.Services;
+
+namespace OpenMSnip.Settings;
+
+public enum SettingsPage { General, Shortcuts, Capture, Recording, Text, Translation, Shelf, About }
+
+/// <summary>All preferences. Every change applies at once and is saved shortly afterwards.</summary>
+public sealed partial class SettingsView : Component
+{
+    static Window? s_window;
+    static SettingsView? s_view;
+    static AppConfig C => App.Config;
+    SettingsPage _page;
+    string? _status;
+
+    public static void Show(SettingsPage page = SettingsPage.General)
+    {
+        if (s_window is { IsClosed: false } open) { s_view!._page = page; s_view.Invalidate(); open.ForceForeground(); return; }
+        s_view = new SettingsView { _page = page };
+        s_window = ToolWindow.Show(L.T("OpenMSnip Settings"), s_view, new Size(860, 620), min: new Size(720, 460));
+    }
+
+    protected override void OnUnmount()
+    {
+        StopRecordingKey();
+        foreach (var (id, value) in _pendingSecrets) SecretStore.Set(id, value);
+        _pendingSecrets.Clear();
+        App.SaveConfig();
+    }
+
+    /// <summary>Runs a change, saves it and lets background features follow.</summary>
+    void Set(Action change)
+    {
+        change();
+        App.SaveConfig();
+        App.Controller.ApplySettings();
+        Invalidate();
+    }
+
+    protected override string GlobalStyleSheet => """
+        .st { width: 100%; height: 100%; display: flex; flex-direction: row; }
+        .st-nav { width: 172px; flex-shrink: 0; height: 100%; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background-color: #80808014; border-right: 1px solid var(--aw-border); }
+        .st-tab { height: 34px; padding: 0 10px; border-radius: 7px; display: flex; flex-direction: row; align-items: center; gap: 10px; cursor: pointer; }
+        .st-tab:hover { background-color: #8080802a; }
+        .st-tab.on { background-color: #3b82f62e; color: #3b82f6; font-weight: 600; }
+        .st-body { flex: 1; min-width: 0; height: 100%; overflow-y: auto; padding: 18px 24px 24px 24px; }
+        .st-title { font-size: 20px; font-weight: 600; margin-bottom: 14px; }
+        .st-group { font-size: 12px; font-weight: 600; color: var(--aw-text-muted); margin: 14px 0 6px 2px; }
+        .st-card { width: 100%; border: 1px solid var(--aw-border); border-radius: 9px; background-color: #8080800f; display: flex; flex-direction: column; }
+        .st-row { width: 100%; min-height: 46px; padding: 7px 14px; display: flex; flex-direction: row; align-items: center; gap: 12px; border-bottom: 1px solid var(--aw-border); }
+        .st-last { border-bottom-width: 0; }
+        .st-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .st-note { font-size: 12px; color: var(--aw-text-muted); line-height: 1.35; }
+        .st-field { width: 230px; flex-shrink: 0; }
+        .st-key { min-width: 120px; height: 30px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--aw-border); background-color: var(--aw-control); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .st-key.on { border-color: #3b82f6; color: #3b82f6; }
+        .st-key.bad { border-color: var(--aw-danger); color: var(--aw-danger); }
+        .st-warn { color: var(--aw-danger); }
+        """;
+
+    protected override Node Build()
+    {
+        (SettingsPage Page, string Icon, string Name)[] pages =
+        [
+            (SettingsPage.General, "settings", L.T("General")), (SettingsPage.Shortcuts, "keyboard", L.T("Shortcuts")), (SettingsPage.Capture, "camera", L.T("Capture")), (SettingsPage.Recording, "video", L.T("Recording")),
+            (SettingsPage.Text, "ocr", L.T("Text and formulas")), (SettingsPage.Translation, "translate", L.T("Translation")), (SettingsPage.Shelf, "shelf", L.T("Shelf and history")), (SettingsPage.About, "info", L.T("About")),
+        ];
+        return new Div
+        {
+            Class = "st", Children =
+            [
+                new Div { Class = "st-nav", Children = [.. pages.Select(p => new Div
+                {
+                    Class = p.Page == _page ? "st-tab on" : "st-tab", Role = Role.Tab, AriaLabel = p.Name, Children = [Icons.Get(p.Icon), new Text(p.Name)],
+                    OnClick = _ => { StopRecordingKey(); _page = p.Page; _status = null; Invalidate(); },
+                })] },
+                new Div { Key = _page.ToString(), Class = "st-body", Children =
+                [
+                    new Text(pages.First(p => p.Page == _page).Name) { Class = "st-title" },
+                    .. _page switch
+                    {
+                        SettingsPage.General => General(), SettingsPage.Shortcuts => Shortcuts(), SettingsPage.Capture => Capture(), SettingsPage.Recording => Recording(),
+                        SettingsPage.Text => Text(), SettingsPage.Translation => Translation(), SettingsPage.Shelf => Shelf(), _ => About(),
+                    },
+                ] },
+            ],
+        };
+    }
+
+    // ---- building blocks ----
+
+    static Node Group(string name) => new Text(name) { Class = "st-group" };
+
+    static Node Card(params ReadOnlySpan<Node?> rows)
+    {
+        var list = rows.ToArray().OfType<Node>().ToList();
+        if (list.Count > 0 && list[^1] is Div last) last.Class += " st-last";
+        return new Div { Class = "st-card", Children = [.. list] };
+    }
+
+    static Div Row(string name, string? note, params ReadOnlySpan<Node?> content)
+    {
+        var title = new Div { Class = "st-name", Children = [new Text(name)] };
+        if (note is not null) title.Children!.Add(new Text(note) { Class = "st-note" });
+        var row = new Div { Class = "st-row", Children = [title] };
+        foreach (var c in content) if (c is not null) row.Children!.Add(c);
+        return row;
+    }
+
+    Div Switch(string name, string? note, bool on, Action<bool> set, bool enabled = true) =>
+        Row(name, note, new ToggleSwitch { IsChecked = on, IsEnabled = enabled, IsCheckedChanged = v => Set(() => set(v)) });
+
+    Div Choice<T>(string name, string? note, IReadOnlyList<(T Value, string Name)> items, T current, Action<T> set) =>
+        Row(name, note, new ComboBox
+        {
+            Class = "st-field", ItemsSource = items.Select(i => i.Name).ToList(), SelectedIndex = Math.Max(0, items.ToList().FindIndex(i => EqualityComparer<T>.Default.Equals(i.Value, current))),
+            SelectedIndexChanged = i => { if (i >= 0 && i < items.Count && !EqualityComparer<T>.Default.Equals(items[i].Value, current)) Set(() => set(items[i].Value)); },
+        });
+
+    Div Field(string name, string? note, string value, Action<string> set, string watermark = "", bool secret = false) =>
+        Row(name, note, new TextBox { Class = "st-field", Text = value, Watermark = watermark, IsPassword = secret, TextChanged = t => { if (t != value) Set(() => set(t)); } });
+
+    Div Number(string name, string? note, double value, double min, double max, double step, Action<double> set) =>
+        Row(name, note, new NumericUpDown { Class = "st-field", Value = value, Minimum = min, Maximum = max, Increment = step, ValueChanged = v => { if (v is { } n && n != value) Set(() => set(Math.Clamp(n, min, max))); } });
+
+    static Node Action(string icon, string label, Action click, bool primary = false, bool enabled = true) => Ui.IconButton(icon, label, _ => click(), css: primary ? "primary" : "", label: label, enabled: enabled);
+
+    // ---- pages ----
+
+    IEnumerable<Node> General() =>
+    [
+        Card(
+            Choice(L.T("Language"), null, [(AppLanguage.System, L.T("Same as Windows")), (AppLanguage.English, "English"), (AppLanguage.SimplifiedChinese, "简体中文"), (AppLanguage.TraditionalChinese, "繁體中文")], C.Language, v =>
+            {
+                C.Language = v; L.SetLanguage(v); App.Controller.RebuildMenu();
+            }),
+            Choice(L.T("Appearance"), L.T("Applies to windows. The capture tools are always dark."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
+            Switch(L.T("Start with Windows"), null, Autostart.IsEnabled, Autostart.Set),
+            Number(L.T("Message duration (seconds)"), null, C.ToastSeconds, 0.8, 10, 0.5, v => C.ToastSeconds = v)),
+        Group(L.T("Saving")),
+        Card(
+            Row(L.T("Folder"), ImageActions.SaveFolder, Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),
+            Field(L.T("File name"), L.T("Example: {0}", FilenameTemplate.Render(C.FilenameTemplate, DateTime.Now, 1280, 720, C.ExportFormat.Extension())), C.FilenameTemplate, v => C.FilenameTemplate = v, FilenameTemplate.Default),
+            Choice(L.T("Picture format"), null, [.. Enum.GetValues<ExportFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ExportFormat, v => C.ExportFormat = v),
+            Switch(L.T("Save at 100 % scale"), L.T("Makes pictures from high-resolution displays smaller."), C.ExportAt1x, v => C.ExportAt1x = v)),
+    ];
+
+    void PickFolder() => Ui.Run("settings", async () =>
+    {
+        var picked = await Application.Current!.Platform.Files.PickFolderAsync(new FilePickerOptions { Title = L.T("Choose the folder for screenshots") });
+        if (picked.Status == PickerStatus.Ok && picked.Value?.Path is { } path) Set(() => C.SaveDirectory = path);
+    });
+
+    IEnumerable<Node> Capture() =>
+    [
+        Card(
+            Choice(L.T("Recognize under the pointer"), null, [(AutoSnapMode.WindowAndControls, L.T("Windows and their parts")), (AutoSnapMode.WindowOnly, L.T("Windows only")), (AutoSnapMode.Off, L.T("Nothing"))], C.AutoSnap, v => C.AutoSnap = v),
+            Switch(L.T("Magnifier"), null, C.ShowMagnifier, v => C.ShowMagnifier = v),
+            Switch(L.T("Shortcut tips"), null, C.ShowShortcutTips, v => C.ShowShortcutTips = v),
+            Choice(L.T("Color format"), L.T("Used when a color is copied."), [.. Enum.GetValues<ColorCopyFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ColorFormat, v => C.ColorFormat = v)),
+        Group(L.T("Keys inside the capture screen")),
+        Card([.. CanvasKeys.All.Select(a => Row(a.Title(), null, KeyBox(CanvasKeys.Key(C.CanvasKeyOverrides, a).ToString().ToUpperInvariant(), _recordingCanvas == a, false, () => RecordCanvas(a))))]),
+        new Div { Class = "row", Style = "margin-top:10px", Children = [Action("retry", L.T("Restore the default keys"), () => Set(C.CanvasKeyOverrides.Clear)), Status()] },
+    ];
+
+    IEnumerable<Node> Recording()
+    {
+        var r = C.Recording;
+        return
+        [
+            Card(
+                Choice(L.T("Format"), null, [(RecordingFormat.Gif, "GIF"), (RecordingFormat.Mp4, "MP4")], C.RecordingFormat, v => C.RecordingFormat = v),
+                Choice(L.T("MP4 frame rate"), null, [(15, "15 fps"), (24, "24 fps"), (30, "30 fps"), (60, "60 fps")], r.Fps, v => C.Recording = C.Recording with { Fps = v }),
+                Choice(L.T("GIF frame rate"), null, [(8, "8 fps"), (10, "10 fps"), (15, "15 fps"), (20, "20 fps"), (25, "25 fps")], r.GifFps, v => C.Recording = C.Recording with { GifFps = v })),
+            Group(L.T("Picture")),
+            Card(
+                Switch(L.T("Countdown"), null, r.Countdown, v => C.Recording = C.Recording with { Countdown = v }),
+                Switch(L.T("Show the mouse pointer"), null, r.ShowCursor, v => C.Recording = C.Recording with { ShowCursor = v }),
+                Switch(L.T("Show clicks and shortcuts"), L.T("Plain typing is never shown."), C.RecordInteractionHud, v => C.RecordInteractionHud = v)),
+            Group(L.T("Sound in MP4")),
+            Card(
+                Switch(L.T("Record system sound"), null, r.SystemAudio, v => C.Recording = C.Recording with { SystemAudio = v }),
+                Switch(L.T("Record the microphone"), null, r.Microphone, v => C.Recording = C.Recording with { Microphone = v })),
+        ];
+    }
+
+    IEnumerable<Node> Text()
+    {
+        var installed = OcrService.Languages;
+        var x = C.Latex;
+        var models = C.Translators.Where(t => t.IsLlm).Select(t => (t.Id, t.DisplayName)).ToList();
+        return
+        [
+            Card(
+                Choice(L.T("Recognition language"), L.T("Windows provides the languages. Add more under Windows Settings > Time & language > Language."), [("", L.T("Same as Windows")), .. installed], C.OcrLanguage, v => C.OcrLanguage = v),
+                Choice(L.T("Show the result"), null, [(OcrPresentation.Auto, L.T("Copy short text, open a window for long text")), (OcrPresentation.SilentCopy, L.T("Always copy")), (OcrPresentation.DualPane, L.T("Always open a window"))], C.OcrPresentation, v => C.OcrPresentation = v),
+                Switch(L.T("Join lines into paragraphs"), null, C.OcrMergeParagraphs, v => C.OcrMergeParagraphs = v),
+                Choice(L.T("Search engine"), null, [.. Enum.GetValues<SearchEngine>().Select(e => (e, e.ToString()))], C.SearchEngine, v => C.SearchEngine = v)),
+            Group(L.T("Formulas to LaTeX")),
+            Card(
+                Choice(L.T("Service"), L.T("The picture of the formula is sent to this service."), [(LatexEngine.LanguageModel, L.T("Language model")), (LatexEngine.SimpleTex, "SimpleTex"), (LatexEngine.Mathpix, "Mathpix")], x.Engine, v => C.Latex = C.Latex with { Engine = v }),
+                x.Engine == LatexEngine.LanguageModel ? Choice(L.T("Model"), models.Count == 0 ? L.T("Add a language model on the Translation page first.") : null, [("", L.T("First available")), .. models], x.ProfileId, v => C.Latex = C.Latex with { ProfileId = v }) : null,
+                x.Engine == LatexEngine.SimpleTex ? Secret(L.T("Access token"), LatexRecognizer.SimpleTexSecret) : null,
+                x.Engine == LatexEngine.Mathpix ? Field("App ID", null, x.MathpixAppId, v => C.Latex = C.Latex with { MathpixAppId = v }) : null,
+                x.Engine == LatexEngine.Mathpix ? Secret("App key", LatexRecognizer.MathpixSecret) : null),
+        ];
+    }
+
+    static readonly (string Id, string Name)[] s_barActions = [("OpenLink", "Open link"), ("OpenPath", "Open path"), ("Translate", "Translate"), ("Search", "Search"), ("Copy", "Copy"), ("Pin", "Pin to desktop"), ("Shelf", "Add to shelf")];
+
+    IEnumerable<Node> Shelf() =>
+    [
+        Card(
+            Choice(L.T("Open the shelf"), L.T("The shelf holds pictures, files and text for later, at the top of the screen."), [(ShelfTrigger.TopEdgeHover, L.T("Pointer at the top edge")), (ShelfTrigger.ManualOnly, L.T("Shortcut only"))], C.ShelfTrigger, v => C.ShelfTrigger = v),
+            Switch(L.T("Add new screenshots to the shelf"), null, C.AutoAddToShelf, v => C.AutoAddToShelf = v),
+            Choice(L.T("Preview after a screenshot"), L.T("A small card in the corner with quick actions."), [(QuickAccessMode.SaveAndCapture, L.T("After copying and saving")), (QuickAccessMode.SaveOnly, L.T("After saving")), (QuickAccessMode.Off, L.T("Off"))], C.QuickAccess, v => C.QuickAccess = v)),
+        Group(L.T("History")),
+        Card(Number(L.T("Pictures to keep"), L.T("Stored on this computer only. 0 turns the history off."), C.HistoryLimit, 0, 200, 5, v => C.HistoryLimit = (int)v)),
+        Group(L.T("Selected text")),
+        Card(
+        [
+            Switch(L.T("Show a bar above selected text"), L.T("Appears after text is selected with the mouse in any program."), C.SelectionBarEnabled, v => C.SelectionBarEnabled = v),
+            .. s_barActions.Select(a => Switch(L.T(a.Name), null, C.SelectionBarActions.Contains(a.Id), v => { if (v) C.SelectionBarActions = [.. s_barActions.Select(b => b.Id).Where(b => b == a.Id || C.SelectionBarActions.Contains(b))]; else C.SelectionBarActions.Remove(a.Id); }, C.SelectionBarEnabled)),
+        ]),
+    ];
+
+    Node Status() => new Text(_status ?? "") { Class = "st-note grow" };
+}

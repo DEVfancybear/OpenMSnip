@@ -29,6 +29,9 @@ public static class App
 
 public sealed class AppHost : Application
 {
+    /// <summary>Set by a second start of the program, which then exits.</summary>
+    public static EventWaitHandle? Wake { get; set; }
+
     public override void OnFrameworkInitializationCompleted()
     {
         Ui.Attach();
@@ -38,5 +41,6 @@ public sealed class AppHost : Application
         Log.Info("app", $"OpenMSnip {App.Version} started");
         App.Controller = new AppController(() => Lifetime!.Shutdown());
         App.Controller.Start();
+        if (Wake is { } wake) new Thread(() => { while (wake.WaitOne()) Ui.Post(AppController.ShowSettings); }) { IsBackground = true, Name = "Wake" }.Start();
     }
 }

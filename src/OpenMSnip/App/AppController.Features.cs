@@ -33,7 +33,7 @@ public sealed partial class AppController
     }
 
     partial void AddToolItems(NativeMenu menu) { }
-    public void ShowSettings() { }
+    public static void ShowSettings() => Settings.SettingsView.Show();
 
     // ---- recording ----
 

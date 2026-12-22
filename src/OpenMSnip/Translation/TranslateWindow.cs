@@ -126,7 +126,7 @@ public sealed class TranslateView : Component
                     Picker([Languages.Auto, .. all], App.Config.TranslateFrom, c => { App.Config.TranslateFrom = c; Changed(); }),
                     Ui.IconButton("swap", L.T("Swap languages"), _ => { (App.Config.TranslateTo, App.Config.TranslateSecond) = (App.Config.TranslateSecond, App.Config.TranslateTo); Changed(); }),
                     Picker(all, App.Config.TranslateTo, c => { App.Config.TranslateTo = c; Changed(); }),
-                    Ui.IconButton("settings", L.T("Settings…"), _ => App.Controller.ShowSettings())),
+                    Ui.IconButton("settings", L.T("Settings…"), _ => Settings.SettingsView.Show(Settings.SettingsPage.Translation))),
                 new ScrollViewer { Style = "flex:1;min-height:0", Content = new Div { Children = results } },
                 new Text(_cards.Count > 0 ? L.T("Translated into {0}", Languages.DisplayName(_usedTarget)) : L.T("Text is sent to the services that you enabled")) { Class = "muted" },
             ],
