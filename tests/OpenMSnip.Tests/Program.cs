@@ -24,6 +24,7 @@ CoreTests.Run();
 ScrollTests.Run();
 TextTests.Run();
 RecognitionTests.Run();
+BarcodeTests.Run();
 RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();
