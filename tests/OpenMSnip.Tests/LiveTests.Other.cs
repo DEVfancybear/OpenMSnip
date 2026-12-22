@@ -94,7 +94,7 @@ public static partial class LiveTests
             await Task.Delay(100);
         }
 
-        static unsafe void PressUnassignedKey()
+        public static unsafe void PressUnassignedKey()
         {
             var i = new Win32.INPUT { type = 1 };
             i.u.ki.wVk = 0xE8;
