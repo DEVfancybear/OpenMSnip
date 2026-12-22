@@ -15,8 +15,11 @@ public sealed record CaptureResult(CaptureAction Action, Display Display, Bitmap
 {
     public PixelRect Region => Display.ToPhysical(Selection);
     public Bitmap Render() => AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, Options);
-    /// <summary>Pixels without any mark, used for text recognition.</summary>
-    public Bitmap RenderPlain() => Shot.Crop(AnnotationRenderer.ToPixels(Selection, Display.Scale));
+    /// <summary>
+    /// The region for text recognition and translation: without decoration, but with its marks. What the user covered must
+    /// stay covered, because the picture may go to a service.
+    /// </summary>
+    public Bitmap RenderPlain() => AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, new ExportOptions());
 }
 
 /// <summary>One capture: every display is frozen first, then covered by its own overlay window.</summary>
