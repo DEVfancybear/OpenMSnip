@@ -8,6 +8,20 @@ public sealed record WindowInfo(nint Handle, PixelRect Bounds, string Title, IRe
 /// <summary>Snapshot of the windows on screen, front to back, taken just before the overlay covers them.</summary>
 public static unsafe class WindowFinder
 {
+
+    /// <summary>True when the active program covers the whole display, taskbar included.</summary>
+    public static bool IsFullScreen(Display d)
+    {
+        nint window = Win32.GetForegroundWindow();
+        if (window == 0 || Win32.GetWindowRect(window, out var r) == 0) return false;
+        Span<char> name = stackalloc char[64];
+        int length;
+        fixed (char* p = name) length = Win32.GetClassNameW(window, p, name.Length);
+        // The desktop itself is as large as the display.
+        if (name[..Math.Max(0, length)] is "Progman" or "WorkerW") return false;
+        var b = r.ToPixelRect();
+        return b.X <= d.Bounds.X && b.Y <= d.Bounds.Y && b.X + b.Width >= d.Bounds.X + d.Bounds.Width && b.Y + b.Height >= d.Bounds.Y + d.Bounds.Height && Win32.GetWindowLongPtrW(window, -16) is var style && (style & 0x00C00000) != 0x00C00000;
+    }
     sealed class Collector { public List<nint> Handles = []; }
 
     [UnmanagedCallersOnly]

@@ -4,6 +4,7 @@
     <RootNamespace>OpenMSnip</RootNamespace>
     <AssemblyName>OpenMSnip</AssemblyName>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

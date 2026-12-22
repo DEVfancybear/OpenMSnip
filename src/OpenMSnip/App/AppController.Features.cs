@@ -13,11 +13,17 @@ public sealed partial class AppController
 {
     Translation.SelectionBar? _selectionBar;
 
-    partial void StartServices() => ApplySettings();
+    partial void StartServices()
+    {
+        _shelf = new Shelf.ShelfWindow();
+        ApplySettings();
+    }
 
     /// <summary>Starts or stops background features after a settings change.</summary>
     public void ApplySettings()
     {
+        // Takes effect with the next picture: a number that is still being typed must not delete anything.
+        Shelf.Library.History.Limit = App.Config.HistoryLimit;
         if (App.Config.SelectionBarEnabled != _selectionBar is not null)
         {
             if (_selectionBar is null) _selectionBar = new Translation.SelectionBar();
@@ -28,11 +34,16 @@ public sealed partial class AppController
     partial void StopServices()
     {
         _selectionBar?.Dispose();
+        _shelf?.Dispose();
+        Shelf.QuickCard.Close();
         LongShot.LongShotSession.CancelCurrent();
         Recording.RecordingSession.CancelCurrent();
     }
 
-    partial void AddToolItems(NativeMenu menu) { }
+    partial void AddToolItems(NativeMenu menu)
+    {
+        foreach (var item in (NativeMenuItem[])[Command(GlobalAction.ToggleShelf), Item(L.T("Screenshot history"), Shelf.HistoryView.Show), Item(L.T("Join pictures…"), () => Shelf.CollageView.Show([]))]) menu.Items.Add(item);
+    }
     public static void ShowSettings() => Settings.SettingsView.Show();
 
     // ---- recording ----
@@ -104,10 +115,22 @@ public sealed partial class AppController
         }
         catch (Exception e) when (e is ServiceException or HttpRequestException or OperationCanceledException) { Toast.Show(L.T("Translation failed: {0}", Translator.Explain(e)), ToastKind.Error, seconds: 4); }
     });
+
     // ---- shelf and history ----
 
-    void ToggleShelf() { }
-    public void AddToShelf(Bitmap image) { }
-    public void AddTextToShelf(string text) { }
-    void OnImageProduced(Bitmap image, CaptureResult? result, string? path) { }
+    Shelf.ShelfWindow? _shelf;
+
+    void ToggleShelf() => _shelf?.Toggle();
+    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image); Toast.Show(L.T("Added to the shelf")); });
+    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); Toast.Show(L.T("Added to the shelf")); }
+
+    /// <summary>Keeps every finished picture in the history and offers the next step.</summary>
+    void OnImageProduced(Bitmap image, CaptureResult? result, string? path) => Ui.Run("history", async () =>
+    {
+        bool copied = result?.Action is null or CaptureAction.Copy, saved = path is not null;
+        if (App.Config.QuickAccess == QuickAccessMode.SaveAndCapture && (copied || saved) || App.Config.QuickAccess == QuickAccessMode.SaveOnly && saved)
+            Shelf.QuickCard.Show(image, (result?.Display ?? Displays.UnderCursor()).Scale, path);
+        if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf) await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image);
+        if (App.Config.HistoryLimit > 0) await Shelf.Library.AddPictureAsync(Shelf.Library.History, image);
+    });
 }

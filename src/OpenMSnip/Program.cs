@@ -8,6 +8,14 @@ using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Op
 AppHost.Wake = wake;
 if (!first && !args.Contains("--allow-second")) { wake.Set(); return 0; }
 
+// "--data <folder>" keeps settings, history and logs somewhere else.
+if (Array.IndexOf(args, "--data") is >= 0 and var at && at + 1 < args.Length)
+{
+    OpenMSnip.Core.AppConfig.Directory = Path.GetFullPath(args[at + 1]);
+    OpenMSnip.Core.Log.Directory = Path.Combine(OpenMSnip.Core.AppConfig.Directory, "logs");
+}
+AppHost.OpenSettings = args.Contains("--settings");
+
 // The platform is created here because its dispatcher drives the UI thread context.
 var platform = DesktopPlatform.Create();
 try

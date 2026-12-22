@@ -6,11 +6,14 @@ int outIndex = Array.IndexOf(args, "--out");
 T.Output = outIndex >= 0 ? args[outIndex + 1] : null;
 T.Filter = args.Where((a, i) => i != outIndex && (outIndex < 0 || i != outIndex + 1)).FirstOrDefault();
 
+if (args is ["--icon", var iconPath]) { IconFile.Write(iconPath); return 0; }
+
 var clock = Stopwatch.StartNew();
 CoreTests.Run();
 ScrollTests.Run();
 TextTests.Run();
 RecordingTests.Run();
+LibraryTests.Run();
 await UiTests.RunAsync();
 Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
 return T.Failed == 0 ? 0 : 1;

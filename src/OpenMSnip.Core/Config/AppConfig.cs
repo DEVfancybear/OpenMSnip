@@ -73,6 +73,7 @@ public sealed class AppConfig
     /// <summary>Service used for pictures and for replacing text. Empty means the first enabled one.</summary>
     public string MainTranslator { get; set; } = "";
     public LatexOptions Latex { get; set; } = new();
+    public CollageOptions Collage { get; set; } = new();
 
     public TranslatorProfile? DefaultTranslator => Translators.FirstOrDefault(t => t.Enabled && t.Id == MainTranslator) ?? Translators.FirstOrDefault(t => t.Enabled);
 

@@ -67,6 +67,8 @@ public static partial class UiTests
         TextRendering.Layout("Download now", 16, Color.White, bold: true).Paint(dc, new Point(48, 211));
     }, Color.White);
 
+    static readonly Point RedactButton = new(600, 326);
+
     static void CloseAll() { foreach (var w in Application.Current!.WindowManager!.Windows.ToList()) w.Close(); }
 
     private static async partial Task FeatureScenarios()
@@ -178,6 +180,57 @@ public static partial class UiTests
             Equal(new KeyCombo(PhysicalKey.KeyD, KeyModifiers.Alt), App.Config.HotKey(GlobalAction.Capture)!.Value); True(App.Config.HotKey(GlobalAction.Translate) is null, "the previous owner lost the key"); True(before is not null);
             App.Config.HotKeys.Clear();
             CloseAll();
+        });
+        await TestAsync("ui shelf: shelf, history, preview card and collage", async () =>
+        {
+            s_platform.DefaultScale = 1;
+            await OpenMSnip.Shelf.Library.AddPictureAsync(OpenMSnip.Shelf.Library.Shelf, Article());
+            await OpenMSnip.Shelf.Library.AddPictureAsync(OpenMSnip.Shelf.Library.Shelf, Desktop(1280, 720));
+            App.Controller.AddTextToShelf("A note that was selected in another program");
+            for (int i = 0; i < 4; i++) await OpenMSnip.Shelf.Library.AddPictureAsync(OpenMSnip.Shelf.Library.History, i % 2 == 0 ? Article() : Desktop(1280, 720));
+            using var shelf = new OpenMSnip.Shelf.ShelfWindow();
+            shelf.Toggle();
+            var w = Newest;
+            await Frames(600);
+            await Click(w, new Point(240, 100));
+            Save(w, "shelf");
+            shelf.Toggle(); True(!shelf.IsOpen);
+            OpenMSnip.Shelf.HistoryView.Show();
+            w = Newest;
+            await Frames(600);
+            Pointer(w, RawPointerEventType.Move, new Point(100, 100));
+            await Frames(150);
+            Save(w, "history");
+            OpenMSnip.Shelf.QuickCard.Show(Article(), 1, null);
+            await Frames(200);
+            Save(Newest, "quick-card");
+            OpenMSnip.Shelf.QuickCard.Close();
+            OpenMSnip.Shelf.CollageView.Show([Article(), Desktop(1280, 720), Article()]);
+            w = Newest;
+            await Frames(1200);
+            Save(w, "collage");
+            CloseAll();
+        });
+        await TestAsync("ui redact: private data is covered in one step", async () =>
+        {
+            s_platform.DefaultScale = 1;
+            var shot = Pixels.Render(new PixelSize(1280, 720), 1, dc =>
+            {
+                TextRendering.Layout("Contact: maria.example@example.com", 20, Color.Black).Paint(dc, new Point(220, 160));
+                TextRendering.Layout("Nothing private in this line", 20, Color.Black).Paint(dc, new Point(220, 210));
+            }, Color.White);
+            CaptureResult? result = null;
+            var display = new OpenMSnip.Native.Display(1, "test", new PixelRect(0, 0, 1280, 720), new PixelRect(0, 0, 1280, 680), 1, true);
+            CaptureSession.Start(null, r => result = r, [(display, shot)], []);
+            await Frames(150);
+            var w = Newest;
+            await Drag(w, new Point(200, 130), new Point(980, 300));
+            Save(w, "redact-before");
+            await Click(w, RedactButton);
+            await Frames(1500);
+            Save(w, "redact-after");
+            await Press(w, PhysicalKey.Enter);
+            Equal(1, result!.Items.Count); True(result.Items[0].Tool == ToolKind.Mosaic && result.Items[0].Box.X > 280 && result.Items[0].Box.Y < 170, result.Items[0].Box.ToString());
         });
         await TestAsync("ui selection: links and paths are recognized", () =>
         {

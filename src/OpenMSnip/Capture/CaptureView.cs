@@ -144,7 +144,7 @@ public sealed partial class CaptureView : Component, IDisposable
     }
 
     /// <summary>Widest row, used to decide which edge the bars are aligned to.</summary>
-    float BarWidth => _panel == Panel.Watermark ? 740 : 700;
+    float BarWidth => _panel == Panel.Watermark ? 772 : 732;
 
     Node BuildBars(Rect selection)
     {
@@ -176,6 +176,7 @@ public sealed partial class CaptureView : Component, IDisposable
         Add("radius", Tip("Rounded corners", CanvasAction.CornerRadius), () => TogglePanel(Panel.Radius), _panel == Panel.Radius || _radiusRatio > 0);
         Add("backdrop", L.T("Gradient background"), () => TogglePanel(Panel.Backdrop), _panel == Panel.Backdrop || _backdrop != BackdropStyle.None);
         Add("watermark", Tip("Watermark", CanvasAction.Watermark), () => TogglePanel(Panel.Watermark), _panel == Panel.Watermark || _watermark != WatermarkStyle.None);
+        Add("shield", L.T("Hide private data"), HidePrivateData, _redacting);
         Sep();
         Add("longshot", Tip("Scrolling screenshot", CanvasAction.LongShot), () => Finish(CaptureAction.LongShot));
         Add("video", Tip("Record GIF or MP4", CanvasAction.Record), () => Finish(CaptureAction.Record));
@@ -190,6 +191,30 @@ public sealed partial class CaptureView : Component, IDisposable
         Add("check", Tip("Copy to clipboard", CanvasAction.Copy, " / Enter"), () => Finish(CaptureAction.Copy), css: "primary", label: L.T("Copy"));
         return new Div { Class = "panel toolbar", Children = bar };
     }
+
+    bool _redacting;
+
+    /// <summary>Covers e-mail addresses, phone and card numbers, keys and similar text. One undo removes all covers.</summary>
+    void HidePrivateData() => Ui.Run("redact", async () =>
+    {
+        if (_redacting || _selection is not { } selection) return;
+        _redacting = true;
+        Refresh();
+        try
+        {
+            var region = AnnotationRenderer.ToPixels(selection, _display.Scale);
+            var output = await Ocr.OcrService.RecognizeAsync(_shot.Crop(region), codes: false);
+            if (_closing.IsCancellationRequested) return;
+            float scale = _display.Scale;
+            var marks = SensitiveText.Boxes(output.Page).Select(b => new Annotation
+            {
+                Tool = ToolKind.Mosaic, Style = _ink.Style with { BlockSize = MathF.Max(14, _ink.Style.BlockSize) }, Box = new Rect((region.X + b.X) / scale, (region.Y + b.Y) / scale, b.Width / scale, b.Height / scale),
+            }).ToList();
+            _ink.Doc.AddRange(marks);
+            Toast.Show(marks.Count == 0 ? L.T("No private data was found. Please check the picture yourself") : L.T("Covered {0} places. Please check the picture yourself", marks.Count), marks.Count == 0 ? ToastKind.Info : ToastKind.Success, seconds: 3);
+        }
+        finally { _redacting = false; Refresh(); }
+    });
 
     void TogglePanel(Panel panel)
     {
