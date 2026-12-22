@@ -37,7 +37,8 @@ public sealed partial class AnnotationRenderer
         float margin = MathF.Max(4, MathF.Min(MathF.Round(10 * MathF.Pow(size / 520, 0.55f)), MathF.Floor(0.08f * smaller)));
         float wanted = 13.5f * MathF.Pow(size / 520, 0.46f) * (size > 1600 ? MathF.Pow(size / 1600, 0.25f) : 1) * scale;
         float font = HalfSteps(Math.Clamp(wanted, 6, MathF.Max(6, MathF.Min(200, 0.58f * (area.Height - 2 * margin)))));
-        float widest = MathF.Min(1, 0.82f + 0.09f * MathF.Max(0, scale - 1)) * (area.Width - 2 * margin);
+        // A long label would reach into the round corner on the other side.
+        float widest = MathF.Min(1, 0.82f + 0.09f * MathF.Max(0, scale - 1)) * (area.Width - 2 * MathF.Max(margin, 0.3f * cornerRadius));
         var ink = Color.White.WithAlpha(0.92f * opacity);
         var layout = TextRendering.Layout(text, font, ink, bold: true);
         float padding = MathF.Max(4, 0.54f * font);

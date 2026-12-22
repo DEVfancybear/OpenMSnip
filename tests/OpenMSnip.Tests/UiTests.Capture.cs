@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Headless;
@@ -309,7 +310,13 @@ public static partial class UiTests
                     var picture = AnnotationRenderer.Export(plain, 1, new Rect(0, 0, w, h), [], options); Export(picture, $"watermark-{style}-{w}x{h}-{radius:0}-{scale:0}".ToLowerInvariant());
                     int changed = 0; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (picture.GetRow(y)[x * 4 + 3] == 255 && picture.GetRow(y)[x * 4] < 250) changed++;
                     True(changed > 40, $"{style} on {w} × {h} shows {changed} pixels");
-                    if (style == WatermarkStyle.Corner && radius > 0) True(Math.Abs(picture.GetRow(h - 3)[(w - 3) * 4 + 3]) < 255, "the label does not lie in the cut corner");
+                    if (style == WatermarkStyle.Corner && radius > 0)
+                        for (int y = 0; y < h; y++)
+                        {
+                            var row = MemoryMarshal.Cast<byte, uint>(picture.GetRow(y))[..w];
+                            int first = row.IndexOfAnyInRange(0xFF000000u, 0xFFFFFFFFu), last = row.LastIndexOfAnyInRange(0xFF000000u, 0xFFFFFFFFu);
+                            if (first >= 0) True((row[first] & 255) > 250 && (row[last] & 255) > 250, $"the rim cuts the label in row {y} of {w} × {h}");
+                        }
                 }
         });
 
