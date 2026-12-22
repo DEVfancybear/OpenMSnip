@@ -1,10 +1,12 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using AwAUI;
 using AwAUI.Graphics;
 
 namespace OpenMSnip.Native;
 
 /// <summary>Reads desktop pixels through GDI. Works on every Windows 10/11 machine without a consent prompt.</summary>
-public static unsafe class ScreenCapture
+public static class ScreenCapture
 {
     public static Bitmap Capture(PixelRect region, bool includeCursor = false)
     {
@@ -22,9 +24,10 @@ public static unsafe class ScreenCapture
         readonly nint _bits;
         public int Width { get; }
         public int Height { get; }
-        public ReadOnlySpan<byte> Pixels => new((void*)_bits, Width * Height * 4);
+        // SAFETY: the DIB section has 32 bits per pixel without padding and lives until Dispose.
+        public unsafe ReadOnlySpan<byte> Pixels => new((void*)_bits, Width * Height * 4);
 
-        public Grabber(int width, int height)
+        public unsafe Grabber(int width, int height)
         {
             if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "The capture area is empty.");
             (Width, Height) = (width, height);
@@ -39,11 +42,11 @@ public static unsafe class ScreenCapture
         public void Grab(int x, int y, bool includeCursor)
         {
             if (Win32.BitBlt(_memory, 0, 0, Width, Height, _screen, x, y, Win32.SRCCOPY | Win32.CAPTUREBLT) == 0)
-                throw new InvalidOperationException($"Screen capture failed ({System.Runtime.InteropServices.Marshal.GetLastPInvokeError()}).");
+                throw new InvalidOperationException($"Screen capture failed ({Marshal.GetLastPInvokeError()}).");
             if (includeCursor) DrawCursor(x, y);
         }
 
-        void DrawCursor(int x, int y)
+        unsafe void DrawCursor(int x, int y)
         {
             Win32.CURSORINFO cursor;
             cursor.cbSize = (uint)sizeof(Win32.CURSORINFO);
@@ -57,11 +60,16 @@ public static unsafe class ScreenCapture
         /// <summary>GDI leaves the alpha byte undefined, so every pixel is made opaque.</summary>
         public void CopyTo(Bitmap target)
         {
-            uint* src = (uint*)_bits;
+            const uint opaque = 0xFF000000;
+            var source = MemoryMarshal.Cast<byte, uint>(Pixels);
+            var alpha = new Vector<uint>(opaque);
             for (int y = 0; y < Height; y++)
             {
-                var row = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(target.GetRow(y));
-                for (int x = 0; x < Width; x++) row[x] = src[y * Width + x] | 0xFF000000;
+                var from = source.Slice(y * Width, Width);
+                var to = MemoryMarshal.Cast<byte, uint>(target.GetRow(y))[..Width];
+                int x = 0;
+                for (; x <= Width - Vector<uint>.Count; x += Vector<uint>.Count) (new Vector<uint>(from[x..]) | alpha).CopyTo(to[x..]);
+                for (; x < Width; x++) to[x] = from[x] | opaque;
             }
             target.Invalidate();
         }

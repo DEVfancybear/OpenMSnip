@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using AwAUI.Svg;
 using AwAUI.UI;
 
@@ -7,7 +8,7 @@ namespace OpenMSnip.Controls;
 /// <summary>Icon outlines on a 24-unit grid, drawn with the current text color. Based on Lucide (ISC license, see THIRD-PARTY-NOTICES.md).</summary>
 public static class Icons
 {
-    static readonly ConcurrentDictionary<string, SvgDocument> s_cache = new();
+    static readonly ConcurrentDictionary<string, SvgDocument> s_cache = [];
 
     public static Svg Get(string name, float size = 16) => new(s_cache.GetOrAdd(name, Load)) { Width = size, Height = size };
 
@@ -18,7 +19,7 @@ public static class Icons
 
     static string P(string d) => $"<path d=\"{d}\"/>";
 
-    static readonly Dictionary<string, string> Shapes = new()
+    static readonly FrozenDictionary<string, string> Shapes = new Dictionary<string, string>
     {
         ["undo"] = P("M9 14 4 9l5-5") + P("M4 9h10.5a5.5 5.5 0 0 1 0 11H11"),
         ["redo"] = P("m15 14 5-5-5-5") + P("M20 9H9.5a5.5 5.5 0 0 0 0 11H13"),
@@ -87,5 +88,5 @@ public static class Icons
         ["crop"] = P("M6 2v14a2 2 0 0 0 2 2h14") + P("M18 22V8a2 2 0 0 0-2-2H2"),
         ["retry"] = P("M3 12a9 9 0 0 1 15-6.700L21 8") + P("M21 3v5h-5") + P("M21 12a9 9 0 0 1-15 6.700L3 16") + P("M3 21v-5h5"),
         ["grip"] = """<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>""",
-    };
+    }.ToFrozenDictionary();
 }
