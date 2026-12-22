@@ -9,7 +9,7 @@ namespace OpenMSnip.Settings;
 public sealed partial class SettingsView
 {
     readonly Dictionary<string, string> _pendingSecrets = [];
-    string? _open, _testResult, _updateText;
+    string? _open, _testResult;
     bool _testing, _adding;
 
     /// <summary>Keys are encrypted for the Windows account and never written to config.json.</summary>
@@ -102,21 +102,38 @@ public sealed partial class SettingsView
     [
         Card(
             Row($"OpenMSnip {App.Version}", L.T("An unofficial Windows port of MSnip by xy-tuoren, built with AwAUI.")),
-            Row(L.T("Updates"), _updateText ?? L.T("Asks GitHub for the newest release. Nothing is installed."), Action("retry", L.T("Check now"), CheckForUpdate)),
-            Row(L.T("License"), "PolyForm Noncommercial 1.0.0", Action("external", L.T("Read"), () => ImageActions.OpenLink(Updates.Repository + "/blob/main/LICENSE"))),
-            Row(L.T("Source code"), Updates.Repository, Action("external", L.T("Open"), () => ImageActions.OpenLink(Updates.Repository))),
+            UpdateRow(),
+            Row(L.T("License"), "PolyForm Noncommercial 1.0.0", Action("external", L.T("Read"), () => ImageActions.OpenLink(UpdateFeed.Repository + "/blob/main/LICENSE"))),
+            Row(L.T("Source code"), UpdateFeed.Repository, Action("external", L.T("Open"), () => ImageActions.OpenLink(UpdateFeed.Repository))),
             Row(L.T("Original project"), "https://github.com/xy-tuoren/MSnip", Action("external", L.T("Open"), () => ImageActions.OpenLink("https://github.com/xy-tuoren/MSnip"))),
             Row(L.T("Log files"), Log.Directory, Action("folder", L.T("Open"), () => ImageActions.Reveal(Log.Directory)))),
         new Text("Required Notice: Copyright (c) 2026 xy-tuoren (https://github.com/xy-tuoren/MSnip)") { Class = "st-note", Style = "margin:12px 2px" },
     ];
 
-    void CheckForUpdate() => Ui.Run("update", async () =>
+    static Node UpdateRow()
     {
-        _updateText = L.T("Checking…");
-        Invalidate();
-        var (version, page, error) = await Updates.CheckAsync();
-        _updateText = error ?? (version is null ? L.T("There is no release yet") : page is null ? L.T("You have the newest version") : L.T("Version {0} is available", version));
-        Invalidate();
-        if (page is not null) ImageActions.OpenLink(page);
+        var version = Updater.Release?.Version.ToString(3);
+        Node Check() => Action("retry", L.T("Check now"), () => Ui.Run("update", Updater.CheckAsync));
+        Node Page(string label) => Action("external", label, () => ImageActions.OpenLink(Updater.Release!.Page));
+        return Updater.State switch
+        {
+            UpdateState.Checking => Row(L.T("Updates"), L.T("Checking…")),
+            UpdateState.Current => Row(L.T("Updates"), L.T("You have the newest version"), Check()),
+            UpdateState.NoRelease => Row(L.T("Updates"), L.T("There is no release yet"), Check()),
+            UpdateState.Available when Updater.CanInstall => Row(L.T("Version {0} is available", version), L.T("OpenMSnip downloads it, closes and starts again."), Page(L.T("Details")), Action("save", L.T("Install"), Install, primary: true)),
+            UpdateState.Available => Row(L.T("Version {0} is available", version), L.T("This copy cannot replace itself. Download the new version from its page."), Page(L.T("Open"))),
+            UpdateState.Downloading => Row(L.T("Version {0} is available", version), L.T("Downloading… {0} %", (int)(Updater.Progress * 100)), Action("close", L.T("Cancel"), Updater.Cancel)),
+            UpdateState.Ready => Row(L.T("Version {0} is ready", version), L.T("Finish the screenshot or recording first."), Action("retry", L.T("Restart and install"), Updater.Restart, primary: true)),
+            UpdateState.Failed => Row(L.T("Updates"), Updater.Error, Check()),
+            _ => Row(L.T("Updates"), L.T("Asks GitHub for the newest release."), Check()),
+        };
+    }
+
+    static void Install() => Ui.Run("update", async () =>
+    {
+        await Updater.RefreshAsync();
+        if (Updater.State != UpdateState.Available || !Updater.CanInstall || Updater.Release is not { Asset: { } asset } release) return;
+        if (!await Application.Current!.Platform.Dialogs.ConfirmAsync(L.T("Install version {0}?", release.Version.ToString(3)), L.T("Downloads {0} MB from GitHub. OpenMSnip then closes and starts again; pinned pictures are closed.", Math.Max(1, (asset.Size + 500_000) / 1_000_000)), L.T("Install"), L.T("Cancel"), destructive: false)) return;
+        await Updater.DownloadAsync();
     });
 }

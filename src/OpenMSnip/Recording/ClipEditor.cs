@@ -41,6 +41,9 @@ public sealed class ClipEditor : Component
         _pictures = [.. Enumerable.Range(0, 3).Select(_ => new Bitmap(new PixelSize(clip.Frames.Width, clip.Frames.Height), PixelFormat.Bgra8888))];
     }
 
+    static readonly List<Window> s_open = [];
+    public static bool IsOpen { get { s_open.RemoveAll(w => w.IsClosed); return s_open.Count > 0; } }
+
     public static Window Show(Clip clip)
     {
         var editor = new ClipEditor(clip);
@@ -48,6 +51,7 @@ public sealed class ClipEditor : Component
         var window = ToolWindow.Show(L.T("Recording"), editor, new Size(w, h), min: new Size(640, 380));
         editor._window = window;
         window.Closing += editor.MayClose;
+        s_open.Add(window);
         return window;
     }
 

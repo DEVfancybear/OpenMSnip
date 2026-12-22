@@ -42,6 +42,7 @@ public sealed class AppHost : Application
         Log.Info("app", $"OpenMSnip {App.Version} started");
         App.Controller = new AppController(() => Lifetime!.Shutdown());
         App.Controller.Start();
+        Services.Updater.ReportResult();
         if (OpenSettings) Ui.Post(AppController.ShowSettings);
         if (Wake is { } wake) new Thread(() => { while (wake.WaitOne()) Ui.Post(AppController.ShowSettings); }) { IsBackground = true, Name = "Wake" }.Start();
     }

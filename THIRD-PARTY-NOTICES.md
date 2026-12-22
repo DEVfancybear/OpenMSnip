@@ -85,3 +85,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ```
+
+## .NET
+
+<https://github.com/dotnet/runtime>, MIT License. Release packages contain the .NET runtime; its license and notices are in the `runtime` folder of the package.

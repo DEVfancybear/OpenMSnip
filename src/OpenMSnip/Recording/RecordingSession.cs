@@ -71,6 +71,10 @@ public sealed class RecordingSession
         return true;
     }
 
+    static int s_finishing;
+    /// <summary>Also true while a finished recording is on its way to the editor.</summary>
+    public static bool IsActive => s_current is not null || s_finishing > 0;
+
     public static void CancelCurrent() => s_current?.Cancel();
 
     void Set(RecordingState state) { State = state; _bar.Refresh(); }
@@ -115,8 +119,13 @@ public sealed class RecordingSession
         Close();
         Ui.Run("record", async () =>
         {
-            var clip = await Task.Run(() => recorder.Stop(_display.Scale));
-            if (clip is not null) _completed(clip); else Toast.Show(L.T("Nothing was recorded"), ToastKind.Info);
+            s_finishing++;
+            try
+            {
+                var clip = await Task.Run(() => recorder.Stop(_display.Scale));
+                if (clip is not null) _completed(clip); else Toast.Show(L.T("Nothing was recorded"), ToastKind.Info);
+            }
+            finally { s_finishing--; }
         });
     }
 

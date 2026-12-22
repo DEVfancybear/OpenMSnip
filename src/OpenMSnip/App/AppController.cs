@@ -104,6 +104,7 @@ public sealed partial class AppController(Action shutdown)
 
     public void Quit()
     {
+        Settings.SettingsView.CloseWindow();
         UnregisterHotKeys();
         StopServices();
         CaptureSession.CancelCurrent();

@@ -67,6 +67,21 @@ dotnet run --project tests/OpenMSnip.Tests -- "ui settings" --out screens
 
 `src/OpenMSnip.Core` holds the logic without windows, `src/OpenMSnip` the app, `tests/OpenMSnip.Tests` a console test runner.
 
+## Updates
+
+"Check now" under Settings > About asks GitHub for the newest release. "Install" then downloads the package, compares it with the SHA-256 value that GitHub publishes for the file, replaces the program files and starts OpenMSnip again. If a file cannot be replaced, the old version is put back. OpenMSnip never looks for or installs an update on its own.
+
+This works for copies that were unpacked from a release package into a folder you may write to. Copies built from source get a link to the release page instead. The packages are not signed, so Windows may warn before the first start.
+
+To publish a release: raise `Version` in `Directory.Build.props`, then build the package and upload it under a tag with the same number. The updater looks for exactly this file name.
+
+```powershell
+pwsh scripts/package.ps1
+gh release create v0.1.0 artifacts/OpenMSnip-0.1.0-win-x64.zip --title "OpenMSnip 0.1.0"
+```
+
+The package contains the .NET runtime of the installed SDK, so users do not need to install .NET.
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE), the license of MSnip. **Commercial use is not allowed.**

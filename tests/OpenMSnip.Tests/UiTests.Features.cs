@@ -192,6 +192,39 @@ public static partial class UiTests
             App.Config.HotKeys.Clear();
             CloseAll();
         });
+        await TestAsync("ui update: from the check to the installer", async () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-update").FullName;
+            var saved = (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder);
+            string answer = UpdateTests.Json("v0.0.1"), installed = "";
+            bool busy = true, damaged = false;
+            var zip = UpdateTests.Package("9.1.0", ("OpenMSnip.exe", "new"));
+            try
+            {
+                UpdateInstaller.Folder = Path.Combine(root, "update");
+                (Updater.Target, Updater.Busy, Updater.Install) = (Directory.CreateDirectory(Path.Combine(root, "app")).FullName, () => busy, p => installed = p);
+                Updater.Http = new HttpClient(new UpdateTests.Server(u => u.AbsoluteUri == UpdateFeed.LatestRelease ? System.Text.Encoding.UTF8.GetBytes(answer) : damaged ? [.. zip.Reverse()] : zip));
+                SettingsView.Show(SettingsPage.About); await Frames(200); Save(Newest, "update-idle");
+                await Updater.CheckAsync(); Equal(UpdateState.Current, Updater.State);
+                answer = UpdateTests.Json("v9.1.0", digest: "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(zip)), size: zip.Length);
+                await Updater.CheckAsync(); Equal(UpdateState.Available, Updater.State); True(!Updater.CanInstall, "a copy built from source");
+                await Frames(200); Save(Newest, "update-source");
+                File.WriteAllText(Path.Combine(Updater.Target, "OpenMSnip.exe"), ""); File.WriteAllText(Path.Combine(Updater.Target, UpdateInstaller.Manifest), "OpenMSnip.exe");
+                True(Updater.CanInstall); damaged = true;
+                await Updater.DownloadAsync(); Equal(UpdateState.Failed, Updater.State); Equal("", installed);
+                await Frames(200); Save(Newest, "update-failed"); damaged = false;
+                await Updater.CheckAsync(); await Frames(200); Save(Newest, "update-available");
+                await Updater.DownloadAsync(); Equal(UpdateState.Ready, Updater.State); Equal("", installed, "waits for the recording");
+                await Frames(200); Save(Newest, "update-ready");
+                Updater.Restart(); Equal("", installed); busy = false; Updater.Restart(); True(File.Exists(Path.Combine(installed, "OpenMSnip.dll")));
+            }
+            finally
+            {
+                CloseAll(); Updater.Reset();
+                (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder) = saved;
+                Directory.Delete(root, true);
+            }
+        });
         await TestAsync("ui shelf: shelf, history, preview card and collage", async () =>
         {
             s_platform.DefaultScale = 1;

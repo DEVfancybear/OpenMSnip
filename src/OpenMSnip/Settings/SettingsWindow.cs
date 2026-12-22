@@ -28,9 +28,14 @@ public sealed partial class SettingsView : Component
         s_window = ToolWindow.Show(L.T("OpenMSnip Settings"), s_view, new Size(860, 620), min: new Size(720, 460));
     }
 
+    public static void CloseWindow() { if (s_window is { IsClosed: false } open) open.Close(); }
+
+    protected override void OnMount() => Updater.Changed += Invalidate;
+
     protected override void OnUnmount()
     {
         StopRecordingKey();
+        Updater.Changed -= Invalidate;
         foreach (var (id, value) in _pendingSecrets) SecretStore.Set(id, value);
         _pendingSecrets.Clear();
         App.SaveConfig();
