@@ -23,6 +23,7 @@ if (live)
 CoreTests.Run();
 ScrollTests.Run();
 TextTests.Run();
+RecognitionTests.Run();
 RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();

@@ -8,6 +8,9 @@ public sealed partial class PopupMenu
 {
     readonly List<(string? Text, Action? Click, bool Checked, bool Enabled, PopupMenu? Submenu)> _items = [];
 
+    /// <summary>What the menu offers, in its order. A separator has no text.</summary>
+    public IEnumerable<(string? Text, Action? Click)> Items => _items.Select(i => (i.Text, i.Click));
+
     public PopupMenu Add(string text, Action click, bool isChecked = false, bool enabled = true) { _items.Add((text, click, isChecked, enabled, null)); return this; }
     public PopupMenu Separator() { _items.Add((null, null, false, true, null)); return this; }
     public PopupMenu Submenu(string text, PopupMenu menu) { _items.Add((text, null, false, true, menu)); return this; }
