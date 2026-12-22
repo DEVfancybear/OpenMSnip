@@ -12,6 +12,11 @@ public enum QuickAccessMode { Off, SaveOnly, SaveAndCapture }
 public enum ShelfTrigger { TopEdgeHover, ManualOnly }
 public enum SearchEngine { Bing, Google, Baidu }
 public enum TranslateWindowPlacement { FollowCursor, ScreenCenter, RememberLast }
+/// <summary>Where the translation of a region appears: over the original while the capture stays open, or next to it in a window.</summary>
+public enum PictureTranslationView { InPlace, SideBySide }
+
+/// <summary>Position of a window in physical pixels and its size in logical ones.</summary>
+public sealed record WindowPlace(int X, int Y, float Width, float Height);
 
 public sealed record RecordingOptions
 {
@@ -73,8 +78,24 @@ public sealed class AppConfig
     /// <summary>Target language, and the one used when the text is already in the target language.</summary>
     public string TranslateTo { get; set; } = Languages.SystemLanguage;
     public string TranslateSecond { get; set; } = Languages.SystemLanguage == "en" ? "vi" : "en";
-    /// <summary>Service used for pictures and for replacing text. Empty means the first enabled one.</summary>
+    /// <summary>Service used for pictures, for replacing text and in a new translation window. Empty means the first enabled one.</summary>
     public string MainTranslator { get; set; } = "";
+    /// <summary>Is asked when another service fails. Empty means none, so no text goes to a service that the user did not choose.</summary>
+    public string BackupTranslator { get; set; } = "";
+    /// <summary>Services in the translation window, in their order. Two or more are compared, an empty list means the main one.</summary>
+    public List<string> WindowTranslators { get; set; } = [];
+    /// <summary>Starts after a pause in typing. Off, because every start sends the text to a service.</summary>
+    public bool TranslateWhileTyping { get; set; }
+    public PictureTranslationView PictureTranslation { get; set; } = PictureTranslationView.InPlace;
+    /// <summary>Target for replacing text: empty like everywhere else, <see cref="ReplaceTargets.Reverse"/>, or a language.</summary>
+    public string ReplaceTarget { get; set; } = "";
+    public bool MergeLinesOfSelection { get; set; }
+    public bool ShowDictionary { get; set; } = true;
+    public PolishTone PolishTone { get; set; } = PolishTone.Natural;
+    public float TranslateTextSize { get; set; } = 13.5f;
+    /// <summary>The translation window stays open when another program gets the focus.</summary>
+    public bool KeepTranslateWindow { get; set; }
+    public Dictionary<string, WindowPlace> WindowPlaces { get; set; } = [];
     public LatexOptions Latex { get; set; } = new();
     public CollageOptions Collage { get; set; } = new();
 
@@ -120,6 +141,7 @@ public sealed class AppConfig
         }
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
         config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
+        config.TranslateTextSize = float.IsFinite(config.TranslateTextSize) ? Math.Clamp(config.TranslateTextSize, 11, 22) : 13.5f;
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
         return config;
     }
