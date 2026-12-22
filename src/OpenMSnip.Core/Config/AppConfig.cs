@@ -62,6 +62,19 @@ public sealed class AppConfig
     public QuickAccessMode QuickAccess { get; set; } = QuickAccessMode.SaveAndCapture;
     public double ToastSeconds { get; set; } = 2;
     public int HistoryLimit { get; set; } = 15;
+    /// <summary>Language tag for text recognition; empty means the languages of the Windows profile.</summary>
+    public string OcrLanguage { get; set; } = "";
+    public bool OcrMergeParagraphs { get; set; } = true;
+    public List<TranslatorProfile> Translators { get; set; } = [new() { Id = "google", Kind = TranslatorKind.Google }];
+    public string TranslateFrom { get; set; } = Languages.Auto;
+    /// <summary>Target language, and the one used when the text is already in the target language.</summary>
+    public string TranslateTo { get; set; } = Languages.SystemLanguage;
+    public string TranslateSecond { get; set; } = Languages.SystemLanguage == "en" ? "zh-Hans" : "en";
+    /// <summary>Service used for pictures and for replacing text. Empty means the first enabled one.</summary>
+    public string MainTranslator { get; set; } = "";
+    public LatexOptions Latex { get; set; } = new();
+
+    public TranslatorProfile? DefaultTranslator => Translators.FirstOrDefault(t => t.Enabled && t.Id == MainTranslator) ?? Translators.FirstOrDefault(t => t.Enabled);
 
     public KeyCombo? HotKey(GlobalAction action) => HotKeys.TryGetValue(action, out var combo) ? combo : HotKeyPresets.Default(HotKeyPreset, action);
 

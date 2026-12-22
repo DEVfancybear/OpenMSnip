@@ -6,6 +6,8 @@ namespace OpenMSnip;
 /// <summary>The app icon: a selection frame around a cut corner. Drawn, so every size stays sharp.</summary>
 public static class AppIcon
 {
+    public static Bitmap Bitmap(int size) => Core.Pixels.Render(new PixelSize(size, size), 1, dc => Draw(dc, size));
+
     public static void Draw(DrawingContext dc, float size)
     {
         float u = size / 32;

@@ -89,4 +89,10 @@ public static class Ui
     }
 
     public static bool Has(this KeyModifiers m, KeyModifiers flag) => (m & flag) != 0;
+
+    /// <summary>A multi-line text box that fills the size given by <paramref name="style"/>.</summary>
+    public static TextArea TextArea(string text, Action<string> changed, string style, string placeholder = "") => new()
+    {
+        Class = "area", Value = text, Placeholder = placeholder, Style = style, OnInput = e => changed(e.Value),
+    };
 }

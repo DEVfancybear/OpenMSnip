@@ -19,10 +19,10 @@ public sealed class PinManager
     public bool CanReopen => _closed.Count > 0;
 
     /// <summary>Pins at the captured place when a region is given, otherwise near the cursor.</summary>
-    public PinWindow Pin(Bitmap image, float scale, PixelRect? region = null, string? text = null)
+    public PinWindow Pin(Bitmap image, float scale, PixelRect? region = null, string? text = null, Bitmap? original = null)
     {
         ShowAll();
-        var content = new PinContent(image, scale, text);
+        var content = new PinContent(image, scale, text, original);
         var pin = new PinWindow(this, content, region ?? NearCursor(content));
         _pins.Add(pin);
         return pin;

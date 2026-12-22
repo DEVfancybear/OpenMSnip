@@ -10,7 +10,8 @@ using OpenMSnip.Services;
 namespace OpenMSnip.Pins;
 
 /// <summary>Content of a pin. Text pins keep their text so that it can be copied again.</summary>
-public sealed record PinContent(Bitmap Image, float Scale, string? Text = null)
+/// <remarks>A translated picture also keeps the original, so that both can be compared.</remarks>
+public sealed record PinContent(Bitmap Image, float Scale, string? Text = null, Bitmap? Original = null)
 {
     public Size LogicalSize => new(Image.Width / Scale, Image.Height / Scale);
 }
@@ -105,6 +106,12 @@ public sealed class PinWindow
         _view.ContentChanged();
     }
 
+    public void Rotate() => Replace(Content with { Image = Content.Image.RotateClockwise(), Original = Content.Original?.RotateClockwise() });
+    public void Flip() => Replace(Content with { Image = Content.Image.FlipHorizontal(), Original = Content.Original?.FlipHorizontal() });
+
+    /// <summary>Exchanges the translated and the original picture.</summary>
+    public void ToggleOriginal() { if (Content.Original is { } original) Replace(Content with { Image = original, Original = Content.Image }); }
+
     public void Close() { if (!Window.IsClosed) Window.Close(); }
 
     public void ShowMenu()
@@ -115,6 +122,7 @@ public sealed class PinWindow
             .Add(L.T("Save") + "\tCtrl+S", () => Ui.Run("pin", async () => await ImageActions.QuickSaveAsync(image)))
             .Add(L.T("Save as…"), () => Ui.Run("pin", async () => await ImageActions.SaveAsAsync(image)));
         if (Content.Text is { } text) menu.Add(L.T("Copy text"), () => ImageActions.CopyText(text));
+        if (Content.Original is not null) menu.Add(L.T("Switch between original and translation") + "\tTab", ToggleOriginal);
         menu.Separator()
             .Add(L.T("Draw on this pin") + "\tSpace", _view.BeginEdit)
             .Add(L.T("Recognize text"), () => App.Controller.RecognizeText(image, false))
@@ -123,8 +131,8 @@ public sealed class PinWindow
             .Separator()
             .Submenu(L.T("Zoom"), Presets([25, 50, 75, 100, 150, 200, 300], v => $"{v}%", v => (int)MathF.Round(Zoom * 100) == v, v => SetZoom(v / 100f)))
             .Submenu(L.T("Opacity"), Presets([25, 50, 75, 90, 100], v => $"{v}%", v => (int)Math.Round(Opacity * 100) == v, v => SetOpacity(v / 100.0)))
-            .Add(L.T("Rotate right") + "\tR", () => Replace(Content with { Image = image.RotateClockwise() }))
-            .Add(L.T("Flip horizontally") + "\tF", () => Replace(Content with { Image = image.FlipHorizontal() }))
+            .Add(L.T("Rotate right") + "\tR", Rotate)
+            .Add(L.T("Flip horizontally") + "\tF", Flip)
             .Add(L.T("Click through"), () => SetClickThrough(true))
             .Separator()
             .Add(L.T("Close other pins"), () => _manager.CloseAll(except: this), enabled: _manager.Count > 1)
@@ -141,7 +149,7 @@ public sealed class PinWindow
 
     public void Copy()
     {
-        if (Content.Text is { } text) { ImageActions.CopyText(text); return; }
+        if (Content.Text is { } text && Content.Original is null) { ImageActions.CopyText(text); return; }
         Ui.Run("pin", async () => await ImageActions.CopyImageAsync(Content.Image, L.T("Copied")));
     }
 
@@ -284,10 +292,11 @@ public sealed class PinView : Component
         {
             case PhysicalKey.Escape: _pin.Close(); break;
             case PhysicalKey.Space: BeginEdit(); break;
+            case PhysicalKey.Tab: _pin.ToggleOriginal(); break;
             case PhysicalKey.KeyC when ctrl: _pin.Copy(); break;
             case PhysicalKey.KeyS when ctrl: Ui.Run("pin", async () => await ImageActions.QuickSaveAsync(_pin.Content.Image)); break;
-            case PhysicalKey.KeyR when !ctrl: _pin.Replace(_pin.Content with { Image = _pin.Content.Image.RotateClockwise() }); break;
-            case PhysicalKey.KeyF when !ctrl: _pin.Replace(_pin.Content with { Image = _pin.Content.Image.FlipHorizontal() }); break;
+            case PhysicalKey.KeyR when !ctrl: _pin.Rotate(); break;
+            case PhysicalKey.KeyF when !ctrl: _pin.Flip(); break;
             case PhysicalKey.Digit0 or PhysicalKey.Digit1 when !ctrl: _pin.SetZoom(1); break;
             case PhysicalKey.Equal: _pin.SetZoom(_pin.Zoom * 1.1f); break;
             case PhysicalKey.Minus: _pin.SetZoom(_pin.Zoom / 1.1f); break;
@@ -318,7 +327,7 @@ public sealed class PinView : Component
         ink.CommitText();
         _ink = null;
         if (keep && !ink.Doc.IsEmpty)
-            _pin.Replace(_pin.Content with { Image = AnnotationRenderer.Export(_pin.Content.Image, _pin.Content.Scale, ink.Limit, ink.Items, new ExportOptions()), Text = null });
+            _pin.Replace(_pin.Content with { Image = AnnotationRenderer.Export(_pin.Content.Image, _pin.Content.Scale, ink.Limit, ink.Items, new ExportOptions()), Text = null, Original = null });
         _pin.EditingChanged();
         Refresh();
     }

@@ -43,5 +43,7 @@ public static class Theme
         .themed .ib:hover { background-color: #8080802e; }
         .themed .ib.on { background-color: #3b82f633; color: #3b82f6; }
         .themed .ib.primary { color: #ffffff; }
+        .area { width: 100%; min-width: 0; min-height: 0; padding: 9px 11px; font-size: 14px; line-height: 1.5; color: var(--aw-text); background-color: var(--aw-control); border: 1px solid var(--aw-border); border-radius: 8px; resize: none; overflow: auto; }
+        .area:focus { border-color: var(--aw-accent); outline: none; }
         """;
 }

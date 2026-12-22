@@ -5,6 +5,7 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OpenMSnip.Tests" />
     <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
   </ItemGroup>
 </Project>
