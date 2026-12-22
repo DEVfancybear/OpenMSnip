@@ -283,9 +283,9 @@ public static partial class UiTests
         });
         await TestAsync("ui selection: links and paths are recognized", () =>
         {
-            Equal("https://www.example.com/a", SelectionBar.LinkIn(" www.example.com/a ")); True(SelectionBar.LinkIn("not a link") is null); True(SelectionBar.LinkIn("javascript:alert(1)") is null);
+            Equal("https://www.example.com/a", SelectedText.LinkIn(" www.example.com/a ")); True(SelectedText.LinkIn("not a link") is null); True(SelectedText.LinkIn("javascript:alert(1)") is null);
             var file = Path.Combine(AppConfig.Directory, "x.txt"); Directory.CreateDirectory(AppConfig.Directory); File.WriteAllText(file, "");
-            Equal(file, SelectionBar.PathIn($"\"{file}\"")); True(SelectionBar.PathIn(@"\\server\share\x") is null);
+            Equal(new SelectedThing.Document(file, null), SelectedText.PathIn($"\"{file}\"")); True(SelectedText.PathIn(@"\\server\share\x") is null);
             return Task.CompletedTask;
         });
     }

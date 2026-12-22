@@ -32,11 +32,8 @@ sealed class WindowsPrograms : IOtherPrograms
         return ok ? Path.GetFileNameWithoutExtension(new string(name, 0, (int)length)) : "";
     }
 
-    public (nint Window, PixelRect Bounds) WindowAt(int x, int y)
-    {
-        nint window = Win32.GetAncestor(Win32.WindowFromPoint(new POINT { X = x, Y = y }), Ancestor);
-        return (window, Win32.GetWindowRect(window, out var r) != 0 ? r.ToPixelRect() : default);
-    }
+    public nint WindowAt(int x, int y) => Win32.GetAncestor(Win32.WindowFromPoint(new POINT { X = x, Y = y }), Ancestor);
+    public PixelRect BoundsOf(nint window) => Win32.GetWindowRect(window, out var r) != 0 ? r.ToPixelRect() : default;
 
     public unsafe bool TextPointer
     {

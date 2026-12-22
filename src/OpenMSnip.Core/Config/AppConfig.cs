@@ -48,7 +48,12 @@ public sealed class AppConfig
     public RecordingOptions Recording { get; set; } = new();
     public OcrPresentation OcrPresentation { get; set; } = OcrPresentation.Auto;
     public bool SelectionBarEnabled { get; set; } = true;
-    public List<string> SelectionBarActions { get; set; } = ["OpenLink", "OpenPath", "Translate", "Search", "Copy", "Pin", "Shelf"];
+    /// <summary>Asks programs that do not report their selection for a copy. The clipboard is put back.</summary>
+    public bool SelectionBarCopies { get; set; } = true;
+    /// <summary>In the order of the buttons. The bar has a menu with the other ones.</summary>
+    public List<string> SelectionBarActions { get; set; } = ["OpenLink", "OpenPath", "Translate", "Speak", "Search", "Copy", "Pin", "Shelf"];
+    /// <summary>Offers a copied picture as a file in Explorer and as a path in terminals.</summary>
+    public bool SmartPaste { get; set; } = true;
     public SearchEngine SearchEngine { get; set; } = SearchEngine.Bing;
     public TranslateWindowPlacement TranslatePlacement { get; set; } = TranslateWindowPlacement.FollowCursor;
     public ExportFormat ExportFormat { get; set; } = ExportFormat.Png;

@@ -18,6 +18,9 @@ public static class Toast
     static Window? s_window;
     static int s_version;
 
+    /// <summary>The number of the message on the screen, 0 when there is none.</summary>
+    internal static int Current => s_window is null ? 0 : s_version;
+
     public static void Show(string message, ToastKind kind = ToastKind.Success, Rgb? swatch = null, double? seconds = null, string? detail = null, params ToastAction[] actions)
     {
         Close();

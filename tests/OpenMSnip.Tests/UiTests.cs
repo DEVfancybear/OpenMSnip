@@ -25,6 +25,8 @@ public static partial class UiTests
         AppConfig.Directory = Path.Combine(home, "config");
         Log.Directory = Path.Combine(home, "logs");
         s_platform = new HeadlessPlatform();
+        // The programs, the mouse and the clipboard of the user are out of reach for every test.
+        OtherPrograms.Current = new FakePrograms { HasClipboard = false };
         Ui.Initialize(s_platform);
         AwAppBuilder.Create().UsePlatform(s_platform).UseShutdownMode(ShutdownMode.OnExplicitShutdown).Run<TestApp>([]);
         Directory.Delete(home, true);

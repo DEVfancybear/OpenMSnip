@@ -151,7 +151,7 @@ public static partial class SelectedText
         else if (text is ['~', '/' or '\\', ..]) text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + text[1..];
         else if (text is ['%', ..]) text = Environment.ExpandEnvironmentVariables(text);
         // The way of Git Bash and MSYS.
-        else if (text is ['/', var drive, '/', ..] && char.IsAsciiLetter(drive)) text = $"{drive}:{text[2..]}";
+        else if (text is ['/', var drive, '/', ..] && char.IsAsciiLetter(drive)) text = $"{char.ToUpperInvariant(drive)}:{text[2..]}";
         if (text is not [var letter, ':', '\\' or '/', ..] || !char.IsAsciiLetter(letter) || text.AsSpan(2).ContainsAny('<', '>', '"') || text.AsSpan().ContainsAny('|', '*', '?')) return null;
         try { return Path.GetFullPath(text); } catch (Exception e) when (e is ArgumentException or PathTooLongException or NotSupportedException) { return null; }
     }

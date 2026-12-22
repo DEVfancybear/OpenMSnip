@@ -19,7 +19,7 @@ public static partial class UiTests
         var before = (App.Config.Translators, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond);
         (App.Config.Translators, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond) =
             ([new TranslatorProfile { Id = "test", Kind = TranslatorKind.OpenAiChat, Name = "Local model", Endpoint = model.Address, Model = "m" }], Languages.Auto, "vi", "en");
-        var programs = new FakePrograms();
+        var (others, programs) = (OtherPrograms.Current, new FakePrograms());
         OtherPrograms.Current = programs;
         try { await body(programs, model); }
         finally
@@ -27,6 +27,7 @@ public static partial class UiTests
             // The clipboard is put back a moment after a text was replaced.
             for (int i = 0; i < 100 && TextReplacement.IsRunning; i++) await Task.Delay(20);
             Toast.Close(); CloseAll();
+            OtherPrograms.Current = others;
             (App.Config.Translators, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond) = before;
         }
     }
@@ -46,6 +47,7 @@ public static partial class UiTests
     static async Task SelectionScenarios()
     {
         await ReplaceScenarios();
+        await SelectionBarScenarios();
     }
 
     static async Task ReplaceScenarios()
@@ -211,6 +213,14 @@ public static partial class UiTests
             program.Select("Something else");
             await Push(Newest, "Replace the selected text");
             await Says("The selection changed"); Equal("Something else", program.Document);
+        }));
+        await TestAsync("ui selection: without a selection the text is written at the cursor, and never over words selected since", () => WithProgram(async (program, _) =>
+        {
+            program.Document = "ab"; program.Select(1, 0);
+            True(await SelectionReader.ReadAsync(allowClipboard: true) is null); program.Keys = "";
+            await SelectionReader.ReplaceAsync("-"); Equal("a-b", program.Document);
+            program.Select(0, 3);
+            await SelectionReader.ReplaceAsync("lost"); await Says("The selection changed"); Equal("a-b", program.Document); Equal("V", program.Keys);
         }));
     }
 }

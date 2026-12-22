@@ -100,6 +100,17 @@ public static class TextReplacement
         bool Same(SelectionReading now) => now is SelectionReading.Selected { Complete: true, Parts: 1 } s && s.Text == selection.Text && s.Control == selection.Control;
     }
 
+    /// <summary>Writes at the cursor. Text that was selected since would be lost, so then nothing happens.</summary>
+    internal static async Task<string?> InsertAsync(nint window, string text)
+    {
+        var programs = OtherPrograms.Current;
+        var now = await SelectionReader.AskAsync(Limit, copy: false);
+        if (now is SelectionReading.Secret) return Problem(now);
+        if (now is SelectionReading.Selected) return L.T("The selection changed, so nothing was replaced");
+        if (programs.Active.Window != window) return L.T("Another window is active now, so nothing was replaced");
+        return await BorrowedClipboard.PasteAsync(text) ? null : L.T("The clipboard is in use by another program");
+    }
+
     /// <summary>Says why nothing was changed. A finished translation is not lost.</summary>
     internal static void Refuse(string reason, string? translated = null) =>
         Toast.Show(reason, ToastKind.Error, actions: translated is null ? [] : [new ToastAction(L.T("Copy translation"), () => ImageActions.CopyText(translated, L.T("Translation copied")))]);

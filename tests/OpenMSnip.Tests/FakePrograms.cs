@@ -13,7 +13,9 @@ sealed class FakePrograms : IOtherPrograms
     public int Start, Length;
     public ActiveProgram Active { get; set; } = new(100, 7, "notes", "Notes");
     public FakeClipboard Raw { get; } = new();
-    public IRawClipboard? Clipboard => Raw;
+    /// <summary>Without it, only the clipboard of the headless platform is there.</summary>
+    public bool HasClipboard { get; init; } = true;
+    public IRawClipboard? Clipboard => HasClipboard ? Raw : null;
 
     /// <summary>Whether the program answers questions about its selection, whether its text can be changed, and whether the control hides what is typed.</summary>
     public bool Reports { get; set; } = true;
@@ -33,9 +35,12 @@ sealed class FakePrograms : IOtherPrograms
     public FakePrograms Select(string text) { (Document, Start, Length) = (text, 0, text.Length); return this; }
     public FakePrograms Select(int start, int length) { (Start, Length) = (start, length); return this; }
 
-    public (nint, PixelRect) WindowAt(int x, int y) => (Active.Window, WindowBounds);
+    public nint WindowAt(int x, int y) => Active.Window;
+    public PixelRect BoundsOf(nint window) => WindowBounds;
     public bool FocusIsTerminal() => Terminal;
-    public void Activate(nint window) => Active = Active with { Window = window };
+    /// <summary>The window that got the keyboard back last.</summary>
+    public nint Activated { get; set; }
+    public void Activate(nint window) => (Activated, Active) = (window, Active with { Window = window });
     /// <summary>The program that opens every kind of file.</summary>
     public string? Editor { get; set; }
     public string? DefaultProgram(string extension) => Editor;

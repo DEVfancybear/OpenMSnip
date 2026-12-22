@@ -20,10 +20,8 @@ public static class BorrowedClipboard
 
     public static ClipboardItem TextItem(string text) => new(UnicodeText, Encoding.Unicode.GetBytes(text.ReplaceLineEndings("\r\n") + "\0"));
 
-    /// <summary>Formats that ask Windows not to put the content into its clipboard history or on other devices.</summary>
-    public static ClipboardItem[] Unrecorded(IRawClipboard raw) => [.. ((string[])[Hidden, History, Cloud]).Select(name => new ClipboardItem(raw.Format(name), new byte[4]))];
-
-    static ClipboardItem[] Marks(IRawClipboard raw) => [.. Unrecorded(raw), new ClipboardItem(raw.Format(Mark), new byte[4])];
+    /// <summary>Formats that ask Windows not to put the content into its clipboard history or on other devices, and the mark of the app.</summary>
+    public static ClipboardItem[] Marks(IRawClipboard raw) => [.. ((string[])[Hidden, History, Cloud, Mark]).Select(name => new ClipboardItem(raw.Format(name), new byte[4]))];
 
     public static string? TextIn(IClipboardContent content)
     {

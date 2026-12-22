@@ -26,8 +26,9 @@ public closed record SelectionReading
 public interface IOtherPrograms
 {
     ActiveProgram Active { get; }
-    /// <summary>The top window at a point of the screen, with its place.</summary>
-    (nint Window, PixelRect Bounds) WindowAt(int x, int y);
+    /// <summary>The top window at a point of the screen.</summary>
+    nint WindowAt(int x, int y);
+    PixelRect BoundsOf(nint window);
     /// <summary>True while the pointer has the shape for text.</summary>
     bool TextPointer { get; }
     KeyModifiers Modifiers { get; }

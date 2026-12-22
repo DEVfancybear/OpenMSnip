@@ -288,8 +288,8 @@ public static partial class LiveTests
                 Win32.GetWindowRect(window, out var r);
                 float s = Displays.At(r.Left, r.Top).Scale;
                 uint before = Win32.GetClipboardSequenceNumber();
-                // Translate, search, copy …
-                Win32.SetCursorPos(r.Left + (int)((11 + 31 * 2 + 15) * s), (r.Top + r.Bottom) / 2); await Task.Delay(150);
+                // Translate, read aloud, search, copy …
+                Win32.SetCursorPos(r.Left + (int)((14 + 30 * 3 + 14) * s), (r.Top + r.Bottom) / 2); await Task.Delay(150);
                 Mouse(2); await Task.Delay(40); Mouse(4);
                 await Until("a copy", () => Win32.GetClipboardSequenceNumber() != before);
                 await Task.Delay(100);
