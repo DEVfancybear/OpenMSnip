@@ -53,7 +53,9 @@ public sealed partial class TranslateView
         .tr-bold { font-weight: 700; }
         .tr-code { font-family: Consolas, "Cascadia Mono", monospace; background-color: #8080802e; border-radius: 4px; padding: 0 4px; }
         .tr-block { font-family: Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; background-color: #80808022; padding: 1px 8px; user-select: text; }
-        .tr-bullet { display: flex; flex-direction: row; gap: 7px; }
+        .tr-bullet { display: flex; flex-direction: row; gap: 7px; padding-left: 2px; }
+        .tr-bullet.in { padding-left: 16px; }
+        .tr-bullet.in2 { padding-left: 30px; }
         .tr-error { color: var(--aw-danger); font-size: 13px; line-height: 1.45; user-select: text; }
         .tr-status { flex-shrink: 0; font-size: 11.500px; color: var(--aw-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tr-behind { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
@@ -119,7 +121,7 @@ public sealed partial class TranslateView
                     Button("join", _raw is null ? L.T("Join broken lines") : L.T("Bring the line breaks back"), ToggleJoined, active: _raw is not null, enabled: _raw is not null || _source.Trim().Contains('\n')),
                     TextTasks.HasNames(_source) ? Button("split", L.T("Take names such as maxRetryCount apart into words"), SplitNames) : null,
                     Button("close", L.T("Clear the text"), Clear, enabled: _source.Length > 0),
-                    new Text(text ? L.T("{0} characters", _source.Count(c => !char.IsWhiteSpace(c))) : "") { Class = "muted grow" },
+                    new Text(text ? L.T("{0} characters", TextTasks.Count(_source)) : "") { Class = "muted grow" },
                     Button("translate", L.T("{0} (Enter)", _task.Title()), () => Start(force: _asked?.Text == _source), enabled: text, css: "primary", label: _task.Title())),
             ] },
             new Div { Class = "tr-row", Ref = _picks, Children = Picks() },
@@ -218,7 +220,7 @@ public sealed partial class TranslateView
             lines.Add(line switch
             {
                 MarkdownLine.Heading h => new Div { Class = "tr-line tr-head", Children = Spans(h.Spans) },
-                MarkdownLine.Bullet b => new Div { Class = "tr-bullet", Style = $"padding-left:{b.Indent * 14 + 2}px", Children = [new Text("•"), new Div { Class = "tr-line grow", Children = Spans(b.Spans) }] },
+                MarkdownLine.Bullet b => new Div { Class = ClassValue.Cx("tr-bullet", ("in", b.Indent == 1), ("in2", b.Indent > 1)), Children = [new Text("•"), new Div { Class = "tr-line grow", Children = Spans(b.Spans) }] },
                 MarkdownLine.Code c => new Text(c.Text) { Class = "tr-block" },
                 MarkdownLine.Paragraph p => new Div { Class = "tr-line", Children = Spans(p.Spans) },
                 MarkdownLine.Blank => new Div { Class = "tr-gap" },

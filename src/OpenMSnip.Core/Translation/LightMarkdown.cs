@@ -25,7 +25,7 @@ public static class LightMarkdown
         foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
         {
             var body = line.TrimStart(' ', '\t');
-            if (body.StartsWith("```")) { code = !code; continue; }
+            if (body.StartsWith("```", StringComparison.Ordinal)) { code = !code; continue; }
             if (code) { result.Add(new MarkdownLine.Code(line)); continue; }
             if (body.Length == 0) { result.Add(new MarkdownLine.Blank()); continue; }
             int marks = body.TakeWhile(c => c == '#').Count();

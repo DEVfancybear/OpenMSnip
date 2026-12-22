@@ -45,7 +45,7 @@ public sealed record TranslatorProfile
     {
         address = address.Trim();
         if (!Uri.TryCreate(address.Contains("://") ? address : "http://" + address, UriKind.Absolute, out var uri)) return false;
-        if (uri.IsLoopback || uri.Port == 11434 || uri.Host.EndsWith(".local") || uri.Host.EndsWith(".lan") || uri.Host.EndsWith(".internal")) return true;
+        if (uri.IsLoopback || uri.Port == 11434 || uri.Host.EndsWith(".local", StringComparison.Ordinal) || uri.Host.EndsWith(".lan", StringComparison.Ordinal) || uri.Host.EndsWith(".internal", StringComparison.Ordinal)) return true;
         return IPAddress.TryParse(uri.Host, out var ip) && ip.GetAddressBytes() is [10, _, _, _] or [192, 168, _, _] or [172, >= 16 and <= 31, _, _];
     }
 

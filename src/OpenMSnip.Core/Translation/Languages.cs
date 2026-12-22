@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Text;
 
 namespace OpenMSnip.Core;
 
@@ -89,20 +91,31 @@ public static class Languages
         }
     }
 
-    const string TraditionalOnly = "這為說時會來經國學體點發動關實機開門問間長對進過還樣從當無與總頭處業現義產電畫給讓選讀寫詞語";
-    static readonly HashSet<string> s_english = ["the", "is", "are", "was", "were", "this", "that", "with", "from", "have", "has", "for", "not", "you", "your", "can", "will", "and", "to", "of", "in", "on", "it", "a"];
-    static readonly (string Code, HashSet<string> Words, string Letters)[] s_latin =
+    static readonly SearchValues<char> s_traditional = SearchValues.Create("這為說時會來經國學體點發動關實機開門問間長對進過還樣從當無與總頭處業現義產電畫給讓選讀寫詞語"), s_ukrainian = SearchValues.Create("іїєґ"), s_betweenWords = SearchValues.Create(" \n\r\t,.!?:;\"()'");
+    /// <summary>Frequent words of a language, and letters that English does not have.</summary>
+    sealed record Hints(string Code, string[] Words, string Letters)
+    {
+        public readonly SearchValues<char> Special = SearchValues.Create(Letters + Letters.ToUpperInvariant());
+    }
+
+    /// <summary>English comes first, so it wins when nothing speaks for another language.</summary>
+    static readonly Hints[] s_latin =
     [
-        ("vi", ["và", "của", "là", "không", "có", "cho", "được", "một", "những", "người"], "ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ"),
-        ("fr", ["le", "les", "des", "une", "est", "dans", "pour", "vous", "nous", "avec", "je", "pas"], "çœêèûîëï"),
-        ("de", ["der", "die", "das", "und", "ist", "nicht", "ich", "mit", "ein", "eine", "auch", "wir"], "ßäöü"),
-        ("es", ["el", "los", "las", "una", "por", "para", "con", "que", "está", "muy", "hola"], "ñ¿¡"),
-        ("pt", ["não", "uma", "você", "para", "com", "são", "está", "mais", "isso"], "ãõ"),
-        ("it", ["il", "gli", "che", "della", "sono", "per", "non", "una", "ciao", "questo"], ""),
-        ("pl", ["nie", "jest", "się", "że", "dla"], "łąęśżźćń"), ("tr", ["ve", "bir", "için", "bu", "değil"], "ığş"),
-        ("id", ["yang", "dan", "untuk", "dengan", "tidak", "ini"], ""), ("nl", ["het", "een", "niet", "van", "voor", "zijn"], ""),
-        ("sv", ["och", "att", "det", "som", "inte", "för"], "å"),
+        new("en", ["the", "is", "are", "was", "were", "this", "that", "with", "from", "have", "has", "for", "not", "you", "your", "can", "will", "and", "to", "of", "in", "on", "it", "a"], ""),
+        new("vi", ["và", "của", "là", "không", "có", "cho", "được", "một", "những", "người"], "ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ"),
+        new("fr", ["le", "les", "des", "une", "est", "dans", "pour", "vous", "nous", "avec", "je", "pas"], "çœêèûîëï"),
+        new("de", ["der", "die", "das", "und", "ist", "nicht", "ich", "mit", "ein", "eine", "auch", "wir"], "ßäöü"),
+        new("es", ["el", "los", "las", "una", "por", "para", "con", "que", "está", "muy", "hola"], "ñ¿¡"),
+        new("pt", ["não", "uma", "você", "para", "com", "são", "está", "mais", "isso"], "ãõ"),
+        new("it", ["il", "gli", "che", "della", "sono", "per", "non", "una", "ciao", "questo"], ""),
+        new("pl", ["nie", "jest", "się", "że", "dla"], "łąęśżźćń"), new("tr", ["ve", "bir", "için", "bu", "değil"], "ığş"),
+        new("id", ["yang", "dan", "untuk", "dengan", "tidak", "ini"], ""), new("nl", ["het", "een", "niet", "van", "voor", "zijn"], ""),
+        new("sv", ["och", "att", "det", "som", "inte", "för"], "å"),
     ];
+
+    /// <summary>The languages that a frequent word belongs to, one bit for each of <see cref="s_latin"/>.</summary>
+    static readonly FrozenDictionary<string, int> s_words = s_latin.Index().SelectMany(l => l.Item.Words.Select(w => (Word: w, Bit: 1 << l.Index))).GroupBy(x => x.Word, StringComparer.OrdinalIgnoreCase)
+        .ToFrozenDictionary(g => g.Key, g => g.Aggregate(0, (bits, x) => bits | x.Bit), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Best guess of the language. Returns "en" for unknown Latin text and "auto" without letters.</summary>
     public static string Detect(string text)
@@ -111,7 +124,7 @@ public static class Languages
         foreach (char c in text)
         {
             if (c is >= '\u3040' and <= '\u30ff') kana++;
-            else if (c is >= '\u3400' and <= '\u9fff') { han++; if (TraditionalOnly.Contains(c)) traditional++; }
+            else if (c is >= '\u3400' and <= '\u9fff') { han++; if (s_traditional.Contains(c)) traditional++; }
             else if (c is >= '\uac00' and <= '\ud7af') hangul++;
             else if (c is >= '\u0400' and <= '\u04ff') cyrillic++;
             else if (c is >= '\u0600' and <= '\u06ff') arabic++;
@@ -123,15 +136,25 @@ public static class Languages
         }
         if (kana > 0 && kana * 8 >= han) return "ja";
         // One CJK character carries about as much as a short Latin word.
-        var best = new (string Code, float Weight)[] { ("zh", han * 3), ("ko", hangul * 2.5f), ("ru", cyrillic), ("ar", arabic), ("th", thai), ("hi", hindi), ("el", greek), ("he", hebrew), ("latin", latin) }.MaxBy(x => x.Weight);
-        if (best.Weight == 0) return Auto;
-        if (best.Code == "zh") return traditional > 0 ? "zh-Hant" : "zh-Hans";
-        if (best.Code == "ru") return text.IndexOfAny(['і', 'ї', 'є', 'ґ']) >= 0 ? "uk" : "ru";
-        if (best.Code != "latin") return best.Code;
-        var words = text.ToLowerInvariant().Split((char[])[' ', '\n', '\r', '\t', ',', '.', '!', '?', ':', ';', '"', '(', ')', '\''], StringSplitOptions.RemoveEmptyEntries);
-        float english = words.Count(s_english.Contains);
-        var other = s_latin.Select(l => (l.Code, Score: words.Count(l.Words.Contains) + 1.5f * words.Count(w => w.IndexOfAny(l.Letters.ToCharArray()) >= 0))).MaxBy(x => x.Score);
-        return other.Score > english ? other.Code : "en";
+        var script = new (string Code, float Weight)[] { ("zh", han * 3), ("ko", hangul * 2.5f), ("ru", cyrillic), ("ar", arabic), ("th", thai), ("hi", hindi), ("el", greek), ("he", hebrew), ("latin", latin) }.MaxBy(x => x.Weight);
+        if (script.Weight == 0) return Auto;
+        if (script.Code == "zh") return traditional > 0 ? "zh-Hant" : "zh-Hans";
+        if (script.Code == "ru") return text.AsSpan().ContainsAny(s_ukrainian) ? "uk" : "ru";
+        if (script.Code != "latin") return script.Code;
+        Span<float> scores = stackalloc float[s_latin.Length];
+        scores.Clear();
+        var words = s_words.GetAlternateLookup<ReadOnlySpan<char>>();
+        foreach (var range in text.AsSpan().SplitAny(s_betweenWords))
+        {
+            var word = text.AsSpan(range);
+            if (words.TryGetValue(word, out int languages))
+                for (int i = 0; i < scores.Length; i++) scores[i] += languages >> i & 1;
+            if (!Ascii.IsValid(word))
+                for (int i = 0; i < scores.Length; i++) if (word.ContainsAny(s_latin[i].Special)) scores[i] += 1.5f;
+        }
+        int best = 0;
+        for (int i = 1; i < scores.Length; i++) if (scores[i] > scores[best]) best = i;
+        return s_latin[best].Code;
     }
 
     /// <summary>Text already in the main target language is translated into the second one.</summary>

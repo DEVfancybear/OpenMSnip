@@ -272,5 +272,31 @@ public static class TranslationTests
             Equal(("a b", "b", "reverse", PolishTone.Concise, PictureTranslationView.SideBySide, new WindowPlace(-5, 7, 400, 300), 22f), (string.Join(' ', back.WindowTranslators), back.BackupTranslator, back.ReplaceTarget, back.PolishTone, back.PictureTranslation, back.WindowPlaces["translate"], back.TranslateTextSize));
             var old = AppConfig.Parse("{}"); True(!old.TranslateWhileTyping && old.PictureTranslation == PictureTranslationView.InPlace && old.TranslateTextSize == 13.5f && old.BackupTranslator == "" && old.WindowTranslators.Count == 0);
         });
+        Test("translate: settings of version 0.1.0 are still read", () =>
+        {
+            // What that version wrote: no region, no order of services, nothing about pictures or typing.
+            var c = AppConfig.Parse("""
+                {
+                  "translatePlacement": "RememberLast",
+                  "translators": [
+                    { "id": "google", "kind": "Google", "name": "", "enabled": false, "endpoint": "", "model": "", "account": "", "prompt": "", "bodyTemplate": "{\u0022text\u0022:\u0022{{text}}\u0022}", "responsePath": "data" },
+                    { "id": "t1", "kind": "Tencent", "name": "My cloud", "enabled": true, "endpoint": "", "model": "", "account": "AKID1", "prompt": "", "bodyTemplate": "{}", "responsePath": "data" },
+                    { "id": "c1", "kind": "Anthropic", "name": "Claude", "enabled": true, "endpoint": "https://api.anthropic.com/v1", "model": "claude-haiku-4-5", "account": "", "prompt": "Into {to}", "bodyTemplate": "{}", "responsePath": "data" }
+                  ],
+                  "translateFrom": "auto", "translateTo": "ja", "translateSecond": "vi", "mainTranslator": "t1"
+                }
+                """);
+            Equal((TranslateWindowPlacement.RememberLast, "auto", "ja", "vi", "t1"), (c.TranslatePlacement, c.TranslateFrom, c.TranslateTo, c.TranslateSecond, c.MainTranslator));
+            Equal("google False, t1 True, c1 True", string.Join(", ", c.Translators.Select(t => $"{t.Id} {t.Enabled}"))); Equal("""{"text":"{{text}}"}""", c.Translators[0].BodyTemplate);
+            Equal((TranslatorKind.Tencent, "My cloud", "AKID1", TranslatorProfile.DefaultRegion, ""), (c.Translators[1].Kind, c.Translators[1].Name, c.Translators[1].Account, c.Translators[1].Region, c.Translators[1].Headers));
+            Equal((TranslatorKind.Anthropic, "claude-haiku-4-5", "Into {to}"), (c.Translators[2].Kind, c.Translators[2].Model, c.Translators[2].Prompt));
+            // Nothing is sent to more places than before the update.
+            Equal(("", 0, false), (c.BackupTranslator, c.WindowTranslators.Count, c.TranslateWhileTyping)); Equal("t1", c.DefaultTranslator!.Id);
+        });
+        Test("translate: the language guess does not depend on upper case", () =>
+        {
+            foreach (var (code, text) in ((string, string)[])[("vi", "TÔI KHÔNG BIẾT"), ("de", "Ich weiß NICHT, OB DAS IST"), ("tr", "Bu DEĞİL, bir için"), ("en", "THE END OF IT"), ("en", "Lorem ipsum"), ("fr", "\"Je ne sais pas\" (nous avons)"), ("uk", "Привіт, як справи"), ("ru", "Привет, как дела"), ("auto", "123 456")])
+                Equal(code, Languages.Detect(text), text);
+        });
     }
 }

@@ -147,7 +147,7 @@ public sealed partial class Translator(HttpClient http)
             }
             case TranslatorKind.DeepL:
             {
-                var address = Address(key.EndsWith(":fx") ? "https://api-free.deepl.com/v2/translate" : "https://api.deepl.com/v2/translate");
+                var address = Address(key.EndsWith(":fx", StringComparison.Ordinal) ? "https://api-free.deepl.com/v2/translate" : "https://api.deepl.com/v2/translate");
                 if (address.Host.EndsWith("deepl.com", StringComparison.OrdinalIgnoreCase))
                 {
                     Require(key);

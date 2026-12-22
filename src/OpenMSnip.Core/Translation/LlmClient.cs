@@ -42,8 +42,9 @@ public sealed partial class LlmClient(HttpClient http)
 
     static string Leaf(string model) => model.ToLowerInvariant()[(model.LastIndexOf('/') + 1)..];
 
-    static bool FixedTemperature(string leaf) => leaf.StartsWith("o1") || leaf.StartsWith("o3") || leaf.StartsWith("o4") || leaf.StartsWith("gpt-5") || leaf.StartsWith("kimi-k2.5") || leaf.StartsWith("qwen-mt");
-    static bool NoSystemRole(string leaf) => leaf.StartsWith("o1-mini") || leaf.StartsWith("o1-preview") || leaf.StartsWith("qwen-mt");
+    static bool Starts(string leaf, params ReadOnlySpan<string> with) { foreach (var s in with) if (leaf.StartsWith(s, StringComparison.Ordinal)) return true; return false; }
+    static bool FixedTemperature(string leaf) => Starts(leaf, "o1", "o3", "o4", "gpt-5", "kimi-k2.5", "qwen-mt");
+    static bool NoSystemRole(string leaf) => Starts(leaf, "o1-mini", "o1-preview", "qwen-mt");
 
     // ---- fields that not every server knows ----
 
@@ -68,7 +69,6 @@ public sealed partial class LlmClient(HttpClient http)
     /// <summary>Asks for an answer without a long consideration first. Translations need none, and the first words come much sooner.</summary>
     static void AddNoReasoning(JsonObject body, TranslatorKind kind, string leaf)
     {
-        bool Is(params ReadOnlySpan<string> starts) { foreach (var s in starts) if (leaf.StartsWith(s)) return true; return false; }
         switch (kind)
         {
             case TranslatorKind.Anthropic:
@@ -84,12 +84,12 @@ public sealed partial class LlmClient(HttpClient http)
                 if (leaf.Contains("flash") && (leaf.Contains("2.5") || leaf.Contains("gemini-3"))) body["generationConfig"]!["thinkingConfig"] = new JsonObject { ["thinkingBudget"] = 0 };
                 return;
             case TranslatorKind.OpenAiResponses:
-                if (Is("gpt-5")) body["reasoning"] = new JsonObject { ["effort"] = leaf.StartsWith("gpt-5.") ? "none" : "minimal" };
-                else if (Is("o1", "o3", "o4")) body["reasoning"] = new JsonObject { ["effort"] = "low" };
+                if (Starts(leaf, "gpt-5")) body["reasoning"] = new JsonObject { ["effort"] = Starts(leaf, "gpt-5.") ? "none" : "minimal" };
+                else if (Starts(leaf, "o1", "o3", "o4")) body["reasoning"] = new JsonObject { ["effort"] = "low" };
                 return;
             default:
-                if (Is("gpt-5")) body["reasoning_effort"] = leaf.StartsWith("gpt-5.") ? "none" : "minimal";
-                else if (Is("deepseek", "qwen3", "qwen-plus", "qwen-turbo", "qwen-max", "qwq", "gemini-2.5", "gemini-3", "doubao-seed", "glm-4.5", "glm-4.6", "glm-z1", "kimi-k2", "claude-3-7", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4", "claude-4", "claude-5")) body["reasoning_effort"] = "none";
+                if (Starts(leaf, "gpt-5")) body["reasoning_effort"] = Starts(leaf, "gpt-5.") ? "none" : "minimal";
+                else if (Starts(leaf, "deepseek", "qwen3", "qwen-plus", "qwen-turbo", "qwen-max", "qwq", "gemini-2.5", "gemini-3", "doubao-seed", "glm-4.5", "glm-4.6", "glm-z1", "kimi-k2", "claude-3-7", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4", "claude-4", "claude-5")) body["reasoning_effort"] = "none";
                 return;
         }
     }
@@ -211,7 +211,7 @@ public sealed partial class LlmClient(HttpClient http)
             while (await reader.ReadLineAsync(alive.Token) is { } line)
             {
                 alive.CancelAfter(s_silence);
-                if (!line.StartsWith("data:")) continue;
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
                 var data = line[5..].Trim();
                 if (data is "" or "[DONE]") continue;
                 JsonNode? node;

@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace OpenMSnip.Core;
 
 public enum TextTask { Translate, Polish, Grammar, Explain }
@@ -50,11 +52,13 @@ public static class TextTasks
 
     // ---- dictionary ----
 
+    static readonly SearchValues<char> s_notInWords = SearchValues.Create("\r\n@/\\\"();<=>[]`{}");
+
     /// <summary>One to three plain words can be looked up. Addresses, paths and code cannot.</summary>
     public static bool IsWord(string text)
     {
         text = text.Trim();
-        if (text.Length is 0 or > 40 || !text.Any(char.IsLetter) || text.AsSpan().IndexOfAny("\r\n@/\\\"();<=>[]`{}") >= 0 || text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 3) return false;
+        if (text.Length is 0 or > 40 || !text.Any(char.IsLetter) || text.AsSpan().ContainsAny(s_notInWords) || text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 3) return false;
         // "example.com" and "report.pdf" are names, not words.
         return !text.Index().Any(c => c.Item == '.' && c.Index > 0 && c.Index + 1 < text.Length && char.IsLetterOrDigit(text[c.Index - 1]) && char.IsLetterOrDigit(text[c.Index + 1]));
     }
@@ -78,6 +82,14 @@ public static class TextTasks
 
     // ---- tools for the source text ----
 
+    /// <summary>Number of characters without spaces. The windows show it again for every letter that is typed.</summary>
+    public static int Count(ReadOnlySpan<char> text)
+    {
+        int count = 0;
+        foreach (char c in text) if (!char.IsWhiteSpace(c)) count++;
+        return count;
+    }
+
     /// <summary>Joins the lines of each paragraph. Empty lines, list items and indented code stay apart.</summary>
     public static string MergeLines(string text)
     {
@@ -86,7 +98,7 @@ public static class TextTasks
         foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
         {
             var part = line.Trim();
-            bool list = part.StartsWith("- ") || part.StartsWith("* ") || part.StartsWith("• ") || part.TakeWhile(char.IsAsciiDigit).Count() is > 0 and < 4 and var n && part.Length > n + 1 && part[n] is '.' or ')' && part[n + 1] == ' ';
+            bool list = part is ['-' or '*' or '•', ' ', ..] || part.TakeWhile(char.IsAsciiDigit).Count() is > 0 and < 4 and var n && part.Length > n + 1 && part[n] is '.' or ')' && part[n + 1] == ' ';
             // A word that was divided at the end of a line grows together again.
             if (open && part.Length > 0 && !list)
                 result[^1] = result[^1] is [.., var before, '-'] && char.IsLetter(before) && char.IsLower(part[0]) ? result[^1][..^1] + part : OcrText.Join([result[^1], part]);

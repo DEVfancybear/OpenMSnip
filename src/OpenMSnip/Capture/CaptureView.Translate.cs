@@ -148,7 +148,7 @@ public sealed partial class CaptureView
     {
         if (_translation?.Result is not { } result) return;
         _session.Cancel();
-        ImageActions.CopyText(result.Text, L.T("Copied the translation, {0} characters", result.Text.Count(c => !char.IsWhiteSpace(c))));
+        ImageActions.CopyText(result.Text, L.T("Copied the translation, {0} characters", TextTasks.Count(result.Text)));
     }
 
     void ShowBeside()

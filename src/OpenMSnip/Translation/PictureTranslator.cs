@@ -17,7 +17,7 @@ public sealed class PictureTranslator(Bitmap picture)
         public string Text => string.Join("\n", Texts);
     }
 
-    List<List<OcrLine>> _paragraphs = [];
+    TranslatedPicture? _drawing;
     string[] _texts = [];
 
     public Bitmap Original => picture;
@@ -29,8 +29,9 @@ public sealed class PictureTranslator(Bitmap picture)
     public async Task<bool> ReadAsync()
     {
         Output ??= await OcrService.RecognizeAsync(picture, codes: false);
-        _paragraphs = OcrText.Paragraphs(Output.Page);
-        _texts = [.. _paragraphs.Select(p => OcrText.Join(p.Select(l => l.Text)))];
+        var paragraphs = OcrText.Paragraphs(Output.Page);
+        _drawing = new TranslatedPicture(picture, paragraphs);
+        _texts = [.. paragraphs.Select(p => OcrText.Join(p.Select(l => l.Text)))];
         return _texts.Length > 0;
     }
 
@@ -52,14 +53,7 @@ public sealed class PictureTranslator(Bitmap picture)
     }
 
     /// <summary>A paragraph without a translation, or with an unchanged one, keeps its original pixels.</summary>
-    Bitmap Render(IReadOnlyList<string?> texts)
-    {
-        List<TranslatedPicture.Block> blocks = [with(capacity: _texts.Length)];
-        for (int i = 0; i < _texts.Length; i++)
-            if (texts[i] is { } text && !string.IsNullOrWhiteSpace(text) && text != _texts[i])
-                blocks.Add(new(_paragraphs[i], text));
-        return TranslatedPicture.Render(picture, blocks);
-    }
+    Bitmap Render(IReadOnlyList<string?> texts) => _drawing!.Render([.. texts.Zip(_texts, (text, original) => string.IsNullOrWhiteSpace(text) || text == original ? null : text)]);
 
     /// <summary>
     /// Draws at most one unfinished picture at a time. A completed paragraph appears at once, and growing text every 150 ms.

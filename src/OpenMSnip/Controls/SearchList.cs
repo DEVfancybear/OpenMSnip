@@ -18,6 +18,8 @@ public sealed class SearchList(Func<string, IReadOnlyList<SearchList.Item>> find
 
     readonly Ref<Element> _input = new();
     readonly ScrollController _scroll = new();
+    static readonly Func<object?, object> s_key = r => ((Row)r!).Item.Value;
+    Func<object?, Node>? _show;
     IReadOnlyList<Item> _items = [];
     string _query = "";
     int _at;
@@ -80,14 +82,21 @@ public sealed class SearchList(Func<string, IReadOnlyList<SearchList.Item>> find
             new Input { Ref = _input, Class = "sl-search", Value = _query, Placeholder = placeholder, AriaLabel = placeholder, OnInput = e => Search(e.Value) },
             _items.Count == 0 ? new Text(nothing) { Class = "muted" } : new Div { Class = "sl-list", Children =
             [
-                new ItemsRepeater { Class = "sl-rows", ItemsSource = _items.Select((item, i) => new Row(item, i == _at)).ToList(), ItemHeight = RowHeight, Overscan = 4, ScrollController = _scroll, ItemKey = r => ((Row)r!).Item.Value, ItemTemplate = r => Show((Row)r!) },
+                new ItemsRepeater { Class = "sl-rows", ItemsSource = Rows(), ItemHeight = RowHeight, Overscan = 4, ScrollController = _scroll, ItemKey = s_key, ItemTemplate = _show ??= r => Show((Row)r!) },
             ] },
         ],
     };
 
+    List<Row> Rows()
+    {
+        List<Row> rows = [with(capacity: _items.Count)];
+        foreach (var item in _items) rows.Add(new Row(item, rows.Count == _at));
+        return rows;
+    }
+
     Node Show(Row row) => new Div
     {
-        Class = $"sl-row{(row.At ? " at" : "")}{(row.Item.Value == current ? " on" : "")}", Role = Role.Option, AriaLabel = row.Item.Name, OnClick = e => { e.StopPropagation(); choose(row.Item.Value); },
+        Class = ClassValue.Cx("sl-row", ("at", row.At), ("on", row.Item.Value == current)), Role = Role.Option, AriaLabel = row.Item.Name, OnClick = e => { e.StopPropagation(); choose(row.Item.Value); },
         Children = [new Text(row.Item.Name) { Class = "sl-name" }, new Text(row.Item.Note) { Class = "sl-note" }],
     };
 }
