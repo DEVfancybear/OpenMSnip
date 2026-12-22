@@ -121,6 +121,7 @@ public sealed class AppConfig
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
         config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
+        config.Collage = config.Collage.Checked();
         return config;
     }
 

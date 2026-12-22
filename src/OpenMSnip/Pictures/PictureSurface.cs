@@ -146,7 +146,7 @@ public sealed class PictureSurface(IPictureHost host) : Component
             _grab = at >= Along(thumb.TopLeft) && at <= Along(new Point(thumb.Right, thumb.Bottom)) ? at - Along(thumb.TopLeft) : Length(thumb) / 2;
             DragBar(p);
         }
-        else if (_grip == Grip.Picture && e.Button == PointerButtons.Left && _clicks.Press(e) >= 2) { _grip = Grip.None; ToggleFit(p); }
+        else if (_grip == Grip.Picture && e.Button == PointerButtons.Left && _clicks.Press(e) == 2) { _grip = Grip.None; ToggleFit(p); }
         SetCursor(p);
     }
 

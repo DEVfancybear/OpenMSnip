@@ -5,6 +5,7 @@ using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
+using OpenMSnip.Pictures;
 using OpenMSnip.Services;
 
 namespace OpenMSnip.Shelf;
@@ -13,6 +14,7 @@ namespace OpenMSnip.Shelf;
 public sealed class HistoryView : Component
 {
     static Window? s_window;
+    readonly Dictionary<string, PixelSize?> _sizes = [];
     string? _hover;
 
     public static void Show()
@@ -52,21 +54,53 @@ public sealed class HistoryView : Component
 
     Node Card(StoredItem item)
     {
-        var children = new NodeList { Thumb.Node(Library.Thumbnail(item, Invalidate), "hs-thumb", cover: false), new Text(item.Added.ToString("g")) { Class = "muted" } };
+        var children = new NodeList
+        {
+            Thumb.Node(Library.Thumbnail(item, Invalidate), "hs-thumb", cover: false),
+            new Text(SizeOf(item) is { } size ? $"{item.Added:g}  ·  {size.Width} × {size.Height}" : item.Added.ToString("g")) { Class = "muted" },
+        };
         if (_hover == item.Id)
             children.Add(new Div { Class = "hs-tools", Children =
             [
-                Ui.IconButton("copy", L.T("Copy"), _ => Library.Copy(item)), Ui.IconButton("pin", L.T("Pin to desktop"), _ => Library.Pin(item, Displays.UnderCursor().Scale)),
-                Ui.IconButton("ocr", L.T("Recognize text"), _ => With(item, i => { App.Controller.RecognizeText(i, false); return Task.CompletedTask; })), Ui.IconButton("save", L.T("Save as…"), _ => With(item, ImageActions.SaveAsAsync)),
-                Ui.IconButton("shelf", L.T("Add to shelf"), _ => With(item, async i => { await Library.AddPictureAsync(Library.Shelf, i); Toast.Show(L.T("Added to the shelf")); })),
-                Ui.IconButton("trash", L.T("Delete"), _ => Library.History.Remove([item.Id]), css: "danger"),
+                Ui.IconButton("fullscreen", L.T("Open in the viewer"), _ => View(item)), Ui.IconButton("copy", L.T("Copy"), _ => Library.Copy(item)), Ui.IconButton("pin", L.T("Pin to desktop"), _ => Library.Pin(item, Displays.UnderCursor().Scale)),
+                Ui.IconButton("pen", L.T("Edit"), _ => Edit(item)), Ui.IconButton("more", L.T("More actions"), _ => ShowMenu(item)), Ui.IconButton("trash", L.T("Delete"), _ => Library.History.Remove([item.Id]), css: "danger"),
             ] });
         return new Div
         {
             Key = item.Id, Class = "hs-card", Children = children, AriaLabel = item.Name,
             OnPointerEnter = _ => { _hover = item.Id; Invalidate(); }, OnPointerLeave = _ => { if (_hover == item.Id) { _hover = null; Invalidate(); } },
-            OnDoubleClick = _ => Library.Copy(item),
+            OnPointerDown = e => { if (e.Button == PointerButtons.Right) ShowMenu(item); }, OnDoubleClick = _ => Library.Copy(item),
         };
+    }
+
+    /// <summary>Read once from the first bytes of the file. Null when it is gone.</summary>
+    PixelSize? SizeOf(StoredItem item)
+    {
+        if (!_sizes.TryGetValue(item.Path, out var size)) _sizes[item.Path] = size = PngHeader.Size(item.Path);
+        return size;
+    }
+
+    static void View(StoredItem item)
+    {
+        var items = Library.History.Items;
+        PictureViewer.Show([.. items.Select(i => new PictureItem(i.Name, () => ImageActions.LoadAsync(i.Path), i.Path, i.Added))], Math.Max(0, items.ToList().FindIndex(i => i.Id == item.Id)));
+    }
+
+    /// <summary>The file in the history stays as it is; the result is copied.</summary>
+    static void Edit(StoredItem item) => With(item, image => { PictureEditor.Show(image, Displays.UnderCursor().Scale); return Task.CompletedTask; });
+    static void Shelve(StoredItem item) => With(item, async image => { await Library.AddPictureAsync(Library.Shelf, image); Toast.Show(L.T("Added to the shelf")); });
+
+    void ShowMenu(StoredItem item)
+    {
+        if (HostWindow is not { } window) return;
+        new PopupMenu()
+            .Add(L.T("Open in the viewer"), () => View(item)).Add(L.T("Copy"), () => Library.Copy(item)).Add(L.T("Pin to desktop"), () => Library.Pin(item, Displays.UnderCursor().Scale))
+            .Add(L.T("Edit"), () => Edit(item)).Add(L.T("Recognize text"), () => With(item, image => { App.Controller.RecognizeText(image, false); return Task.CompletedTask; }))
+            .Separator()
+            .Add(L.T("Add to shelf"), () => Shelve(item)).Add(L.T("Save"), () => With(item, image => ImageActions.QuickSaveAsync(image))).Add(L.T("Save as…"), () => With(item, ImageActions.SaveAsAsync)).Add(L.T("Show in folder"), () => ImageActions.Reveal(item.Path))
+            .Separator()
+            .Add(L.T("Delete"), () => Library.History.Remove([item.Id]))
+            .Show(window);
     }
 
     static void With(StoredItem item, Func<Bitmap, Task> action) => Ui.Run("history", async () => { if (await ImageActions.LoadAsync(item.Path) is { } image) await action(image); });

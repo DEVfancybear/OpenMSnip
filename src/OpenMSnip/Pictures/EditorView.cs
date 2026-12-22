@@ -337,10 +337,10 @@ public sealed class EditorView : Component, IPictureHost
         {
             Class = "pe-head", Children =
             [
-                Button("chevron-left", L.T("Back without the changes") + " (Esc)", Leave, label: L.T("Back")),
+                Button("chevron-left", L.T("Back without the changes") + " (Esc)", Leave, label: L.T("Cancel")),
                 new Text(_hint ?? $"{_request.Title}  ·  {_base.Width} × {_base.Height}") { Class = "pe-title" },
                 .. _steps.Count > 0 ? [Button("undo", L.T("Take the last crop or turn back") + " (Ctrl+Z)", TakeBack, enabled: idle)] : Array.Empty<Node>(),
-                Button("crop", L.T("Crop the picture"), BeginCrop, on: !idle, label: L.T("Crop")),
+                Button("crop", L.T("Crop this picture"), BeginCrop, on: !idle, label: L.T("Crop")),
                 Button("rotate-left", L.T("Rotate left"), () => Transform(Pixels.RotateCounterClockwise), enabled: idle), Button("rotate", L.T("Rotate right"), () => Transform(Pixels.RotateClockwise), enabled: idle),
                 Button("flip", L.T("Flip horizontally"), () => Transform(Pixels.FlipHorizontal), enabled: idle), Button("history", L.T("Back to the original"), BackToOriginal, enabled: idle && changed),
                 new Div { Class = "sep" }, _zoom, new Div { Class = "sep" },

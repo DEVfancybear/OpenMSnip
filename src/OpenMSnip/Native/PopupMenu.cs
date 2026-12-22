@@ -8,6 +8,12 @@ public sealed partial class PopupMenu
 {
     readonly List<(string? Text, Action? Click, bool Checked, bool Enabled, PopupMenu? Submenu)> _items = [];
 
+    /// <summary>What the menu offers, in its order. A separator has no text.</summary>
+    public IEnumerable<(string? Text, Action? Click)> Items => _items.Select(i => (i.Text, i.Click));
+    /// <summary>Tests receive the menu here instead of seeing it on the screen.</summary>
+    internal static Action<PopupMenu>? Shown;
+    internal PopupMenu? Below(string text) => _items.Find(i => i.Text == text).Submenu;
+
     public PopupMenu Add(string text, Action click, bool isChecked = false, bool enabled = true) { _items.Add((text, click, isChecked, enabled, null)); return this; }
     public PopupMenu Separator() { _items.Add((null, null, false, true, null)); return this; }
     public PopupMenu Submenu(string text, PopupMenu menu) { _items.Add((text, null, false, true, menu)); return this; }
@@ -34,6 +40,7 @@ public sealed partial class PopupMenu
 
     public void Show(Window owner)
     {
+        if (Shown is { } shown) { shown(this); return; }
         var commands = new List<Action>();
         nint menu = Build(commands);
         var p = Win32.CursorPosition;

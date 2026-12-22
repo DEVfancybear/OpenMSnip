@@ -77,6 +77,7 @@ public static class Icons
         ["keyboard"] = """<rect x="2" y="4" width="20" height="16" rx="2"/>""" + P("M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"),
         ["info"] = """<circle cx="12" cy="12" r="10"/>""" + P("M12 16v-4M12 8h.01"),
         ["more"] = """<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>""",
+        ["clipboard"] = """<rect x="8" y="2" width="8" height="4" rx="1"/>""" + P("M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"),
         ["minus"] = P("M5 12h14"),
         ["plus"] = P("M5 12h14M12 5v14"),
         ["swap"] = P("m16 3 4 4-4 4") + P("M20 7H4") + P("m8 21-4-4 4-4") + P("M4 17h16"),
