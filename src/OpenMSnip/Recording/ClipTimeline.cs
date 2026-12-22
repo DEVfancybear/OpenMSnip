@@ -7,8 +7,10 @@ namespace OpenMSnip.Recording;
 /// <summary>Places the parts of a clip one after the other on a bar, and finds what is under the mouse.</summary>
 sealed class ClipTimeline
 {
-    public enum Target { Part, Start, End }
+    /// <summary>One end of a part, which can be dragged.</summary>
+    public readonly record struct End(int Part, bool IsStart);
 
+    static readonly Color s_strip = Color.Parse("#00000050"), s_tone = Color.Parse("#fbbf24");
     const float Edge = 10, Gap = 4;
     /// <summary>Frozen while an end is dragged, so that the end stays under the pointer.</summary>
     float? _scale;
@@ -44,23 +46,22 @@ sealed class ClipTimeline
         return 0;
     }
 
-    /// <summary>The selected part has the wider ends, because its handles are visible.</summary>
-    public (int Part, Target Target) Hit(ClipState s, float x)
+    /// <summary>The end under the mouse. The selected part has the wider ends, because its handles are visible.</summary>
+    public End? EndAt(ClipState s, float x)
     {
-        (int, Target)? found = null;
+        End? found = null;
         float nearest = float.MaxValue;
         for (int i = 0; i < s.Parts.Length; i++)
         {
             var card = Card(s, i);
             float reach = MathF.Min(i == s.Selected ? 10 : 7, card.Width / 3 + 2);
-            foreach (var (at, target) in (ReadOnlySpan<(float, Target)>)[(card.X, Target.Start), (card.Right, Target.End)])
+            foreach (bool start in (ReadOnlySpan<bool>)[true, false])
             {
-                bool outside = target == Target.Start ? x < at : x > at;
-                float distance = MathF.Abs(x - at);
-                if (distance <= reach + (outside ? 6 : 0) && distance < nearest) (found, nearest) = ((i, target), distance);
+                float beyond = start ? card.X - x : x - card.Right, distance = MathF.Abs(beyond);
+                if (distance <= reach + (beyond > 0 ? 6 : 0) && distance < nearest) (found, nearest) = (new End(i, start), distance);
             }
         }
-        return found ?? (s.PartAt(PositionAt(s, x)), Target.Part);
+        return found;
     }
 
     /// <summary>Milliseconds of one point while an end is dragged.</summary>
@@ -71,11 +72,10 @@ sealed class ClipTimeline
 
     public void EndTrim() => (_scale, _anchor, _shift) = (null, -1, 0);
 
-    public void Paint(DrawingContext dc, ClipState s, long position, double speed, Func<long, Bitmap?> thumbnail, (int Part, Target Target)? trimming)
+    public void Paint(DrawingContext dc, ClipState s, long position, double speed, Func<long, Bitmap?> thumbnail, End? trimming)
     {
         var strip = Strip;
-        dc.FillRoundRect(new RoundRect(strip, 6), Color.Parse("#00000050"));
-        var tone = Color.Parse("#fbbf24");
+        dc.FillRoundRect(new RoundRect(strip, 6), s_strip);
         for (int i = 0; i < s.Parts.Length; i++)
         {
             var card = Card(s, i);
@@ -102,11 +102,11 @@ sealed class ClipTimeline
             if (selected)
                 foreach (float x in (ReadOnlySpan<float>)[card.X, card.Right - 9])
                 {
-                    dc.FillRect(new Rect(x, card.Y, 9, card.Height), tone);
+                    dc.FillRect(new Rect(x, card.Y, 9, card.Height), s_tone);
                     dc.FillRect(new Rect(x + 3.75f, card.Center.Y - 8, 1.5f, 16), Color.Black.WithAlpha(0.5f));
                 }
             dc.Restore();
-            if (selected) dc.StrokeRoundRect(new RoundRect(card.Inflate(-1), 5), tone, new Stroke(2.2f));
+            if (selected) dc.StrokeRoundRect(new RoundRect(card.Inflate(-1), 5), s_tone, new Stroke(2.2f));
         }
         float at = X(s, position);
         dc.FillRect(new Rect(at - 1, strip.Y - 4, 2, strip.Height + 8), Color.White);
@@ -114,8 +114,8 @@ sealed class ClipTimeline
         if (trimming is not { } drag) return;
         var edge = Card(s, drag.Part);
         var part = s.Parts[drag.Part];
-        var text = TextRendering.Layout(ClipEditor.Time(drag.Target == Target.Start ? part.Start : part.End), 12, Color.White, bold: true);
-        float width = text.Width + 14, left = Math.Clamp((drag.Target == Target.Start ? edge.X : edge.Right) - width / 2, Box.X, Box.Right - width);
+        var text = TextRendering.Layout(ClipEditor.Time(drag.IsStart ? part.Start : part.End), 12, Color.White, bold: true);
+        float width = text.Width + 14, left = Math.Clamp((drag.IsStart ? edge.X : edge.Right) - width / 2, Box.X, Box.Right - width);
         dc.FillRoundRect(new RoundRect(new Rect(left, strip.Y + 6, width, 20), 5), Color.Black.WithAlpha(0.82f));
         text.Paint(dc, new Point(left + 7, strip.Y + 6 + (20 - text.Height) / 2));
     }

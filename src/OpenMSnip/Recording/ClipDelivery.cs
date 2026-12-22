@@ -91,14 +91,6 @@ public static class ClipDelivery
         else Toast.Show(notice, ToastKind.Info, seconds: 15, detail: message, actions: show);
         bool saved = target != RecordingTarget.Copy;
         if (App.Config.QuickAccess == QuickAccessMode.SaveAndCapture || App.Config.QuickAccess == QuickAccessMode.SaveOnly && saved)
-            Shelf.QuickCard.Show(await Task.Run(() => Poster(clip, plan)), 1, path);
-    }
-
-    /// <summary>The first picture of the result.</summary>
-    static Bitmap Poster(Clip clip, ClipPlan plan)
-    {
-        var f = clip.Frames;
-        var size = plan.Size(f.Width, f.Height, even: false);
-        return VideoFrames.ToBitmap(plan.Picture(clip.Read(f.IndexAt(plan.SourceTime(0))), f.Width, f.Height, even: false), size.Width, size.Height);
+            Shelf.QuickCard.Show(await Task.Run(() => clip.Picture(plan, plan.SourceTime(0))), 1, path);
     }
 }

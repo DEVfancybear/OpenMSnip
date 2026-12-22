@@ -11,7 +11,10 @@ public sealed class GifEncoder : IDisposable
 {
     readonly Stream _output;
     readonly int _width, _height;
-    readonly Queue<Task<byte[]>> _pending = new();
+    readonly Queue<Task<Frame>> _pending = new();
+    // Used again for later frames. Only the thread that adds frames touches these two.
+    readonly Stack<Frame> _idle = new();
+    readonly Stack<uint[]> _canvases = new();
     uint[]? _previous;
 
     public GifEncoder(Stream output, int width, int height, bool loop = true)
@@ -25,16 +28,26 @@ public sealed class GifEncoder : IDisposable
         if (loop) output.Write([0x21, 0xFF, 11, .. "NETSCAPE2.0"u8, 3, 1, 0, 0, 0]);
     }
 
-    /// <summary>Adds a frame that stays for a number of hundredths of a second. The pixels are kept, not copied.</summary>
+    /// <summary>An array for the pixels of the next frame, with any content. It may have carried an earlier frame.</summary>
+    public uint[] Canvas() => _canvases.TryPop(out var canvas) ? canvas : new uint[_width * _height];
+
+    /// <summary>Adds a frame that stays for a number of hundredths of a second. The encoder keeps the array and may hand it out again.</summary>
     public void Add(uint[] pixels, int hundredths)
     {
+        var frame = _idle.TryPop(out var idle) ? idle : new Frame(_width, _height);
         var before = _previous;
         _previous = pixels;
-        _pending.Enqueue(Task.Run(() => Encode(before, pixels, hundredths)));
+        _pending.Enqueue(Task.Run(() => { frame.Encode(before, pixels, hundredths); return frame; }));
         while (_pending.Count > Environment.ProcessorCount) Write();
     }
 
-    void Write() => _output.Write(_pending.Dequeue().GetAwaiter().GetResult());
+    void Write()
+    {
+        var frame = _pending.Dequeue().GetAwaiter().GetResult();
+        _output.Write(frame.Written);
+        if (frame.Release() is { } canvas) _canvases.Push(canvas);
+        _idle.Push(frame);
+    }
 
     public void Finish()
     {
@@ -45,163 +58,215 @@ public sealed class GifEncoder : IDisposable
 
     public void Dispose() { while (_pending.Count > 0) _pending.Dequeue().ContinueWith(_ => { }); }
 
-    byte[] Encode(uint[]? before, uint[] pixels, int hundredths)
+    /// <summary>Compresses one frame at a time. Its tables serve many frames.</summary>
+    sealed class Frame(int width, int height)
     {
-        var area = before is null ? new PixelRect(0, 0, _width, _height) : FrameSpool.Changed(before, pixels, _width, _height);
-        if (area.Width == 0) area = new PixelRect(0, 0, 1, 1);
-        var (palette, indexes) = Quantize(before, pixels, area);
-        var result = new MemoryStream();
-        // Graphic control: keep the picture, one transparent index for unchanged pixels, delay.
-        result.Write([0x21, 0xF9, 4, 0x05, (byte)hundredths, (byte)(hundredths >> 8), 255, 0]);
-        Span<byte> d = stackalloc byte[10];
-        d[0] = 0x2C;
-        BinaryPrimitives.WriteUInt16LittleEndian(d[1..], (ushort)area.X); BinaryPrimitives.WriteUInt16LittleEndian(d[3..], (ushort)area.Y);
-        BinaryPrimitives.WriteUInt16LittleEndian(d[5..], (ushort)area.Width); BinaryPrimitives.WriteUInt16LittleEndian(d[7..], (ushort)area.Height);
-        d[9] = 0x87;
-        result.Write(d);
-        result.Write(palette);
-        Lzw(result, indexes);
-        return result.ToArray();
-    }
+        const int Colors = 255, Unchanged = 255;
 
-    static int Bucket(uint p) => (int)((p >> 9 & 0x7C00) | (p >> 6 & 0x3E0) | (p >> 3 & 0x1F));
+        /// <summary>The pixels that share their upper five bits of each channel.</summary>
+        struct Bucket { public long R, G, B; public int Count; }
 
-    (byte[] Palette, byte[] Indexes) Quantize(uint[]? before, uint[] pixels, PixelRect area)
-    {
-        var indexes = new byte[area.Width * area.Height];
-        var palette = new byte[768];
-        // Screens often have few colors; then the result is exact.
-        var exact = new Dictionary<uint, byte>();
-        bool few = true;
-        for (int y = 0, i = 0; y < area.Height && few; y++)
-            for (int x = 0, at = (y + area.Y) * _width + area.X; x < area.Width; x++, at++, i++)
-            {
-                uint p = pixels[at] | 0xFF000000;
-                if (before is not null && (before[at] | 0xFF000000) == p) { indexes[i] = 255; continue; }
-                if (!exact.TryGetValue(p, out byte index))
+        /// <summary>A range of the used buckets that becomes one color.</summary>
+        readonly record struct Box(int Start, int Length, int Axis, long Pixels);
+
+        static readonly Comparison<int>[] s_byChannel = [(a, b) => Channel(a, 0).CompareTo(Channel(b, 0)), (a, b) => Channel(a, 1).CompareTo(Channel(b, 1)), (a, b) => Channel(a, 2).CompareTo(Channel(b, 2))];
+
+        readonly MemoryStream _written = new();
+        readonly byte[] _palette = new byte[768];
+        readonly uint[] _codes = new uint[1 << 13];
+        readonly Dictionary<uint, byte> _exact = new(Colors);
+        byte[] _indexes = [];
+        uint[]? _before;
+        // Only pictures with many colors need these.
+        Bucket[]? _buckets;
+        int[]? _used;
+        byte[]? _nearest;
+        List<Box>? _boxes;
+        PriorityQueue<int, double>? _next;
+
+        public ReadOnlySpan<byte> Written => _written.GetBuffer().AsSpan(0, (int)_written.Length);
+
+        /// <summary>The picture before this one, which nobody reads any more after this frame was written.</summary>
+        public uint[]? Release() { var before = _before; _before = null; return before; }
+
+        public void Encode(uint[]? before, uint[] pixels, int hundredths)
+        {
+            _before = before;
+            var area = before is null ? new PixelRect(0, 0, width, height) : FrameSpool.Changed(before, pixels, width, height);
+            if (area.Width == 0) area = new PixelRect(0, 0, 1, 1);
+            int count = area.Width * area.Height;
+            if (_indexes.Length < count) _indexes = new byte[Math.Min(width * height, Math.Max(count, _indexes.Length * 2))];
+            var indexes = _indexes.AsSpan(0, count);
+            Array.Clear(_palette);
+            if (!Exact(before, pixels, area, indexes)) Reduce(before, pixels, area, indexes);
+
+            _written.SetLength(0);
+            // Graphic control: keep the picture, one transparent index for unchanged pixels, delay.
+            _written.Write([0x21, 0xF9, 4, 0x05, (byte)hundredths, (byte)(hundredths >> 8), Unchanged, 0]);
+            Span<byte> d = stackalloc byte[10];
+            d[0] = 0x2C;
+            BinaryPrimitives.WriteUInt16LittleEndian(d[1..], (ushort)area.X); BinaryPrimitives.WriteUInt16LittleEndian(d[3..], (ushort)area.Y);
+            BinaryPrimitives.WriteUInt16LittleEndian(d[5..], (ushort)area.Width); BinaryPrimitives.WriteUInt16LittleEndian(d[7..], (ushort)area.Height);
+            d[9] = 0x87;
+            _written.Write(d);
+            _written.Write(_palette);
+            Lzw(_written, indexes, _codes);
+        }
+
+        /// <summary>Screens often have few colors; then the result is exact. False when there are too many.</summary>
+        bool Exact(uint[]? before, uint[] pixels, PixelRect area, Span<byte> indexes)
+        {
+            _exact.Clear();
+            // Neighbours mostly have the same color. No opaque pixel is 0.
+            uint last = 0;
+            byte index = 0;
+            for (int y = 0, i = 0; y < area.Height; y++)
+                for (int x = 0, at = (y + area.Y) * width + area.X; x < area.Width; x++, at++, i++)
                 {
-                    if (exact.Count == 255) { few = false; break; }
-                    exact[p] = index = (byte)exact.Count;
+                    uint p = pixels[at] | 0xFF000000;
+                    if (before is not null && (before[at] | 0xFF000000) == p) { indexes[i] = Unchanged; continue; }
+                    if (p != last)
+                    {
+                        if (!_exact.TryGetValue(p, out index))
+                        {
+                            if (_exact.Count == Colors) return false;
+                            _exact[p] = index = (byte)_exact.Count;
+                        }
+                        last = p;
+                    }
+                    indexes[i] = index;
                 }
-                indexes[i] = index;
-            }
-        if (few)
-        {
-            foreach (var (c, i) in exact) { palette[i * 3] = (byte)(c >> 16); palette[i * 3 + 1] = (byte)(c >> 8); palette[i * 3 + 2] = (byte)c; }
-            return (palette, indexes);
+            foreach (var (c, i) in _exact) SetColor(i, c >> 16, c >> 8, c);
+            return true;
         }
 
-        var count = new int[32768];
-        var (sumR, sumG, sumB) = (new long[32768], new long[32768], new long[32768]);
-        for (int y = area.Y; y < area.Y + area.Height; y++)
-            for (int at = y * _width + area.X, end = at + area.Width; at < end; at++)
+        void SetColor(int index, long r, long g, long b) => (_palette[index * 3], _palette[index * 3 + 1], _palette[index * 3 + 2]) = ((byte)r, (byte)g, (byte)b);
+
+        static int BucketOf(uint p) => (int)((p >> 9 & 0x7C00) | (p >> 6 & 0x3E0) | (p >> 3 & 0x1F));
+        static int Channel(int bucket, int axis) => bucket >> (10 - axis * 5) & 31;
+
+        /// <summary>Finds the colors that fit best (median cut) and takes the nearest one for each pixel.</summary>
+        void Reduce(uint[]? before, uint[] pixels, PixelRect area, Span<byte> indexes)
+        {
+            _buckets ??= new Bucket[1 << 15]; _used ??= new int[1 << 15]; _nearest ??= new byte[1 << 15]; _boxes ??= new(Colors); _next ??= new(Colors);
+            Array.Clear(_buckets);
+            for (int y = area.Y; y < area.Y + area.Height; y++)
+                for (int at = y * width + area.X, end = at + area.Width; at < end; at++)
+                {
+                    uint p = pixels[at];
+                    if (before is not null && ((before[at] ^ p) & 0xFFFFFF) == 0) continue;
+                    ref var bucket = ref _buckets[BucketOf(p)];
+                    bucket.Count++; bucket.R += p >> 16 & 255; bucket.G += p >> 8 & 255; bucket.B += p & 255;
+                }
+            int count = 0;
+            for (int b = 0; b < _buckets.Length; b++) if (_buckets[b].Count > 0) _used[count++] = b;
+            var used = _used.AsSpan(0, count);
+            Cut(used, _buckets, _boxes, _next);
+            for (int k = 0; k < _boxes.Count; k++)
             {
-                uint p = pixels[at];
-                if (before is not null && ((before[at] ^ p) & 0xFFFFFF) == 0) continue;
-                int b = Bucket(p);
-                count[b]++; sumR[b] += p >> 16 & 255; sumG[b] += p >> 8 & 255; sumB[b] += p & 255;
+                long r = 0, g = 0, b = 0;
+                foreach (int c in used.Slice(_boxes[k].Start, _boxes[k].Length)) { r += _buckets[c].R; g += _buckets[c].G; b += _buckets[c].B; }
+                SetColor(k, r / _boxes[k].Pixels, g / _boxes[k].Pixels, b / _boxes[k].Pixels);
             }
-        var used = new List<int>();
-        for (int b = 0; b < count.Length; b++) if (count[b] > 0) used.Add(b);
-        var boxes = MedianCut(used, count, 255);
-        var lookup = new byte[32768];
-        for (int k = 0; k < boxes.Count; k++)
-        {
-            long n = 0, r = 0, g = 0, b = 0;
-            foreach (int c in boxes[k]) { n += count[c]; r += sumR[c]; g += sumG[c]; b += sumB[c]; }
-            palette[k * 3] = (byte)(r / n); palette[k * 3 + 1] = (byte)(g / n); palette[k * 3 + 2] = (byte)(b / n);
-        }
-        // The nearest entry is often in a neighbouring box.
-        foreach (int c in used)
-        {
-            int r = (int)(sumR[c] / count[c]), g = (int)(sumG[c] / count[c]), b = (int)(sumB[c] / count[c]), best = int.MaxValue;
-            for (int k = 0; k < boxes.Count; k++)
+            // The nearest entry is often in a neighbouring box.
+            var colors = _palette.AsSpan(0, _boxes.Count * 3);
+            foreach (int c in used)
             {
-                int dr = palette[k * 3] - r, dg = palette[k * 3 + 1] - g, db = palette[k * 3 + 2] - b, distance = dr * dr * 3 + dg * dg * 6 + db * db;
-                if (distance < best) (best, lookup[c]) = (distance, (byte)k);
+                ref readonly var bucket = ref _buckets[c];
+                int r = (int)(bucket.R / bucket.Count), g = (int)(bucket.G / bucket.Count), b = (int)(bucket.B / bucket.Count), best = int.MaxValue;
+                for (int k = 0; k < colors.Length; k += 3)
+                {
+                    int dr = colors[k] - r, dg = colors[k + 1] - g, db = colors[k + 2] - b, distance = dr * dr * 3 + dg * dg * 6 + db * db;
+                    if (distance < best) (best, _nearest[c]) = (distance, (byte)(k / 3));
+                }
             }
+            for (int y = 0, i = 0; y < area.Height; y++)
+                for (int x = 0, at = (y + area.Y) * width + area.X; x < area.Width; x++, at++, i++)
+                    indexes[i] = before is not null && ((before[at] ^ pixels[at]) & 0xFFFFFF) == 0 ? (byte)Unchanged : _nearest[BucketOf(pixels[at])];
         }
-        for (int y = 0, i = 0; y < area.Height; y++)
-            for (int x = 0, at = (y + area.Y) * _width + area.X; x < area.Width; x++, at++, i++)
-                indexes[i] = before is not null && ((before[at] ^ pixels[at]) & 0xFFFFFF) == 0 ? (byte)255 : lookup[Bucket(pixels[at])];
-        return (palette, indexes);
-    }
 
-    static List<List<int>> MedianCut(List<int> colors, int[] count, int limit)
-    {
-        static int Channel(int c, int axis) => c >> (10 - axis * 5) & 31;
-        var boxes = new List<List<int>> { colors };
-        var priority = new PriorityQueue<int, double>();
-        void Queue(int box)
+        /// <summary>Splits the box with the widest range and the most pixels until every color of the palette has one.</summary>
+        static void Cut(Span<int> used, Bucket[] buckets, List<Box> boxes, PriorityQueue<int, double> next)
         {
-            var list = boxes[box];
-            if (list.Count < 2) return;
-            int span = Enumerable.Range(0, 3).Max(a => list.Max(c => Channel(c, a)) - list.Min(c => Channel(c, a)));
-            priority.Enqueue(box, -span * Math.Sqrt(list.Sum(c => (double)count[c])));
-        }
-        Queue(0);
-        while (boxes.Count < limit && priority.TryDequeue(out int box, out _))
-        {
-            var list = boxes[box];
-            int axis = Enumerable.Range(0, 3).MaxBy(a => list.Max(c => Channel(c, a)) - list.Min(c => Channel(c, a)));
-            list.Sort((a, b) => Channel(a, axis).CompareTo(Channel(b, axis)));
-            long total = list.Sum(c => (long)count[c]), half = 0;
-            int cut = 0;
-            while (cut < list.Count - 1 && (half += count[list[cut]]) < total / 2) cut++;
-            cut = Math.Clamp(cut, 1, list.Count - 1);
-            boxes[box] = list[..cut];
-            boxes.Add(list[cut..]);
-            Queue(box);
-            Queue(boxes.Count - 1);
-        }
-        return boxes;
-    }
-
-    /// <summary>GIF's variable-width LZW with 8-bit symbols, in blocks of at most 255 bytes.</summary>
-    static void Lzw(Stream output, byte[] data)
-    {
-        const int clear = 256, end = 257;
-        output.WriteByte(8);
-        Span<byte> block = stackalloc byte[256];
-        int filled = 0, bits = 0, held = 0, width = 9, next = 258;
-        var table = new int[1 << 13];
-        var keys = new int[1 << 13];
-        Array.Fill(keys, -1);
-
-        void Emit(int code, Span<byte> block)
-        {
-            held |= code << bits;
-            bits += width;
-            while (bits >= 8)
+            boxes.Clear();
+            next.Clear();
+            Measure(used, 0, used.Length, 0);
+            while (boxes.Count < Colors && next.TryDequeue(out int at, out _))
             {
-                block[++filled] = (byte)held;
-                held >>= 8; bits -= 8;
-                if (filled == 255) { block[0] = 255; output.Write(block); filled = 0; }
+                var box = boxes[at];
+                var list = used.Slice(box.Start, box.Length);
+                list.Sort(s_byChannel[box.Axis]);
+                long half = 0;
+                int cut = 0;
+                while (cut < list.Length - 1 && (half += buckets[list[cut]].Count) < box.Pixels / 2) cut++;
+                cut = Math.Clamp(cut, 1, list.Length - 1);
+                Measure(used, box.Start, cut, at);
+                Measure(used, box.Start + cut, box.Length - cut, boxes.Count);
+            }
+
+            void Measure(ReadOnlySpan<int> used, int start, int length, int at)
+            {
+                Span<int> least = [31, 31, 31], most = [0, 0, 0];
+                long pixels = 0;
+                foreach (int c in used.Slice(start, length))
+                {
+                    pixels += buckets[c].Count;
+                    for (int a = 0; a < 3; a++) { int v = Channel(c, a); least[a] = Math.Min(least[a], v); most[a] = Math.Max(most[a], v); }
+                }
+                int axis = 0;
+                for (int a = 1; a < 3; a++) if (most[a] - least[a] > most[axis] - least[axis]) axis = a;
+                var box = new Box(start, length, axis, pixels);
+                if (at == boxes.Count) boxes.Add(box); else boxes[at] = box;
+                if (length > 1) next.Enqueue(at, -(most[axis] - least[axis]) * Math.Sqrt(pixels));
             }
         }
 
-        Emit(clear, block);
-        int prefix = data[0];
-        for (int i = 1; i < data.Length; i++)
+        /// <summary>GIF's variable-width LZW with 8-bit symbols, in blocks of at most 255 bytes.</summary>
+        static void Lzw(Stream output, ReadOnlySpan<byte> data, uint[] codes)
         {
-            int symbol = data[i], key = prefix << 8 | symbol, slot = (int)((uint)key * 0x9E3779B1u >> 19);
-            while (keys[slot] != -1 && keys[slot] != key) slot = slot + 1 & 0x1FFF;
-            if (keys[slot] == key) { prefix = table[slot]; continue; }
+            // A slot holds the prefix (12 bits), the symbol (8) and their code (12). No entry has all bits set, because 4095 is the last code.
+            const uint free = uint.MaxValue;
+            const int clear = 256, end = 257;
+            output.WriteByte(8);
+            Span<byte> block = stackalloc byte[256];
+            int filled = 0, bits = 0, held = 0, width = 9, next = 258;
+            Array.Fill(codes, free);
+
+            void Emit(int code, Span<byte> block)
+            {
+                held |= code << bits;
+                bits += width;
+                while (bits >= 8)
+                {
+                    block[++filled] = (byte)held;
+                    held >>= 8; bits -= 8;
+                    if (filled == 255) { block[0] = 255; output.Write(block); filled = 0; }
+                }
+            }
+
+            Emit(clear, block);
+            int prefix = data[0];
+            foreach (byte symbol in data[1..])
+            {
+                uint key = (uint)(prefix << 8 | symbol), slot = key * 0x9E3779B1u >> 19;
+                while (codes[slot] != free && codes[slot] >> 12 != key) slot = slot + 1 & 0x1FFF;
+                if (codes[slot] != free) { prefix = (int)(codes[slot] & 0xFFF); continue; }
+                Emit(prefix, block);
+                if (next < 4096)
+                {
+                    codes[slot] = key << 12 | (uint)next;
+                    if (next == 1 << width && width < 12) width++;
+                    next++;
+                }
+                else { Emit(clear, block); Array.Fill(codes, free); (width, next) = (9, 258); }
+                prefix = symbol;
+            }
             Emit(prefix, block);
-            if (next < 4096)
-            {
-                (keys[slot], table[slot]) = (key, next);
-                if (next == 1 << width && width < 12) width++;
-                next++;
-            }
-            else { Emit(clear, block); Array.Fill(keys, -1); (width, next) = (9, 258); }
-            prefix = symbol;
+            if (next == 1 << width && width < 12) width++;
+            Emit(end, block);
+            if (bits > 0) block[++filled] = (byte)held;
+            if (filled > 0) { block[0] = (byte)filled; output.Write(block[..(filled + 1)]); }
+            output.WriteByte(0);
         }
-        Emit(prefix, block);
-        if (next == 1 << width && width < 12) width++;
-        Emit(end, block);
-        if (bits > 0) block[++filled] = (byte)held;
-        if (filled > 0) { block[0] = (byte)filled; output.Write(block[..(filled + 1)]); }
-        output.WriteByte(0);
     }
 }

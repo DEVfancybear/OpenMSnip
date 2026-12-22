@@ -12,6 +12,7 @@ public sealed class AudioTrack(Stream? store = null) : IDisposable
     const int FrameBytes = 4;
     readonly Stream _store = store ?? new MemoryStream();
     readonly Lock _lock = new();
+    short[] _samples = [];
     long _written = (store?.Length ?? 0) / FrameBytes;
 
     public bool IsEmpty => _written == 0;
@@ -33,7 +34,7 @@ public sealed class AudioTrack(Stream? store = null) : IDisposable
             if (Math.Abs(start - _written) < Rate / 20) start = _written;
             if (start < 0) return;
             int count = (int)((long)frames * Rate / rate);
-            var samples = new short[count * 2];
+            var samples = Samples(count * 2);
             for (int i = 0; i < count; i++)
             {
                 double at = i * (double)rate / Rate;
@@ -46,7 +47,7 @@ public sealed class AudioTrack(Stream? store = null) : IDisposable
             }
             // Writing behind the end fills the gap with silence.
             _store.Position = start * FrameBytes;
-            _store.Write(MemoryMarshal.AsBytes(samples.AsSpan()));
+            _store.Write(MemoryMarshal.AsBytes(samples));
             _written = Math.Max(_written, start + count);
         }
     }
@@ -58,13 +59,20 @@ public sealed class AudioTrack(Stream? store = null) : IDisposable
         long from = start + skip;
         int count = (int)Math.Clamp(_written - from, 0, stereo.Length / 2 - skip);
         if (count == 0) return;
-        var samples = new short[count * 2];
         lock (_lock)
         {
+            var samples = Samples(count * 2);
             _store.Position = from * FrameBytes;
-            _store.ReadAtLeast(MemoryMarshal.AsBytes(samples.AsSpan()), count * FrameBytes, throwOnEndOfStream: false);
+            int read = _store.ReadAtLeast(MemoryMarshal.AsBytes(samples), count * FrameBytes, throwOnEndOfStream: false) / sizeof(short);
+            for (int i = 0; i < read; i++) stereo[skip * 2 + i] += samples[i];
         }
-        for (int i = 0; i < samples.Length; i++) stereo[skip * 2 + i] += samples[i];
+    }
+
+    /// <summary>Memory for one packet, used again for the next one.</summary>
+    Span<short> Samples(int count)
+    {
+        if (_samples.Length < count) _samples = new short[count];
+        return _samples.AsSpan(0, count);
     }
 
     /// <summary>Closes the file and leaves it for the next start.</summary>

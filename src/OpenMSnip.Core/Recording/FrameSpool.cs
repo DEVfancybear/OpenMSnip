@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using AwAUI;
 
@@ -15,7 +17,11 @@ public sealed class FrameSpool : IDisposable
     const ulong Magic = 0x31434552_50494E53; // "SNIPREC1"
     const long StillInterval = 1000;
 
-    readonly record struct Entry(long Time, long Offset, PixelRect Area, bool Key, int[] Sizes);
+    readonly record struct Entry(long Time, long Offset, PixelRect Area, bool Key, int Bands, BandSizes Sizes);
+
+    /// <summary>Kept inside of the entry: an hour of video has a hundred thousand of them.</summary>
+    [InlineArray(Bands)]
+    struct BandSizes { int _first; }
 
     /// <summary>Start of the file. "Settled" recordings were saved or thrown away and are not offered again.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -29,6 +35,8 @@ public sealed class FrameSpool : IDisposable
     readonly List<Entry> _entries = [];
     readonly Lock _lock = new();
     readonly uint[] _last, _view;
+    readonly Band[] _bands = [.. Enumerable.Range(0, Bands).Select(_ => new Band())];
+    byte[] _packed = [];
     int _viewIndex = -1, _sinceKey;
     long _end, _told;
 
@@ -68,7 +76,7 @@ public sealed class FrameSpool : IDisposable
         _last = [];
         _view = new uint[Width * Height];
         long at = HeaderSize, length = file.Length;
-        Span<byte> head = stackalloc byte[System.Runtime.CompilerServices.Unsafe.SizeOf<Record>()];
+        Span<byte> head = stackalloc byte[Unsafe.SizeOf<Record>()];
         while (at + head.Length <= length)
         {
             file.Position = at;
@@ -80,12 +88,12 @@ public sealed class FrameSpool : IDisposable
             if (r.Bands > 0)
             {
                 if (r.X < 0 || r.Y < 0 || r.Width <= 0 || r.Height <= 0 || r.X > Width - r.Width || r.Y > Height - r.Height || _entries.Count == 0 && r.Key == 0) break;
-                var sizes = new int[r.Bands];
-                file.ReadExactly(MemoryMarshal.AsBytes(sizes.AsSpan()));
-                at += sizes.Length * sizeof(int);
-                if (sizes.Any(s => s < 0) || at + sizes.Sum(s => (long)s) > length) break;
-                _entries.Add(new Entry(r.Time, at, area, r.Key != 0, sizes));
-                at += sizes.Sum(s => (long)s);
+                BandSizes sizes = default;
+                file.ReadExactly(MemoryMarshal.AsBytes(sizes[..r.Bands]));
+                at += r.Bands * sizeof(int);
+                if (sizes[..r.Bands].ContainsAnyInRange(int.MinValue, -1) || at + Total(sizes) > length) break;
+                _entries.Add(new Entry(r.Time, at, area, r.Key != 0, r.Bands, sizes));
+                at += Total(sizes);
             }
             Duration = r.Time;
             _end = at;
@@ -135,7 +143,7 @@ public sealed class FrameSpool : IDisposable
     }
 
     /// <summary>Closes the file and leaves it for the next start.</summary>
-    public void Leave() => _file.Dispose();
+    public void Leave() => Close();
 
     public long TimeOf(int index) { lock (_lock) return _entries[index].Time; }
 
@@ -167,33 +175,35 @@ public sealed class FrameSpool : IDisposable
             if (key) _sinceKey = 0;
             pixels.CopyTo(_last);
             int bands = Math.Min(Bands, area.Height);
-            var parts = new byte[bands][];
-            Parallel.For(0, bands, b =>
-            {
-                using var output = new MemoryStream();
-                using (var z = new DeflateStream(output, CompressionLevel.Fastest, leaveOpen: true))
-                    for (int y = area.Y + b * area.Height / bands, end = area.Y + (b + 1) * area.Height / bands; y < end; y++)
-                        z.Write(MemoryMarshal.AsBytes(_last.AsSpan(y * Width + area.X, area.Width)));
-                parts[b] = output.ToArray();
-            });
-            Write(time, area, key, parts);
+            Parallel.For(0, bands, b => _bands[b].Compress(_last, Width, Strip(area, b, bands)));
+            Write(time, area, key, _bands.AsSpan(0, bands));
             return true;
         }
     }
 
-    void Write(long time, PixelRect area, bool key, byte[][] bands)
+    /// <summary>The rows of an area that one band compresses.</summary>
+    static PixelRect Strip(PixelRect area, int band, int bands)
+    {
+        int top = band * area.Height / bands;
+        return new PixelRect(area.X, area.Y + top, area.Width, (band + 1) * area.Height / bands - top);
+    }
+
+    static long Total(ReadOnlySpan<int> sizes) { long sum = 0; foreach (int s in sizes) sum += s; return sum; }
+
+    void Write(long time, PixelRect area, bool key, ReadOnlySpan<Band> bands)
     {
         _file.Position = _end;
-        int[] sizes = [.. bands.Select(b => b.Length)];
+        BandSizes sizes = default;
+        for (int b = 0; b < bands.Length; b++) sizes[b] = bands[b].Packed.Length;
         var record = new Record { Time = time, X = area.X, Y = area.Y, Width = area.Width, Height = area.Height, Key = key ? 1 : 0, Bands = bands.Length };
         _file.Write(MemoryMarshal.AsBytes(new ReadOnlySpan<Record>(in record)));
-        _file.Write(MemoryMarshal.AsBytes(sizes.AsSpan()));
+        _file.Write(MemoryMarshal.AsBytes(sizes[..bands.Length]));
         long offset = _file.Position;
-        foreach (var b in bands) _file.Write(b);
+        foreach (var b in bands) _file.Write(b.Packed);
         // What Windows has got survives the end of this program.
         _file.Flush();
         // Only now, because the disk may be full.
-        if (bands.Length > 0) _entries.Add(new Entry(time, offset, area, key, sizes));
+        if (bands.Length > 0) _entries.Add(new Entry(time, offset, area, key, bands.Length, sizes));
         (_end, _told) = (_file.Position, time);
     }
 
@@ -202,6 +212,8 @@ public sealed class FrameSpool : IDisposable
     {
         lock (_lock)
         {
+            // Reading creates only what it needs.
+            foreach (var b in _bands) b.Dispose();
             Duration = Math.Max(Duration, time);
             if (Duration <= _told) return;
             // The mark is needed only after a crash, so a full disk does not matter here.
@@ -248,22 +260,79 @@ public sealed class FrameSpool : IDisposable
 
     void Apply(Entry e)
     {
-        var data = new byte[e.Sizes.Sum()];
+        BandSizes sizes = e.Sizes, starts = default;
+        int length = 0;
+        for (int b = 0; b < e.Bands; b++) { starts[b] = length; length += sizes[b]; }
+        if (_packed.Length < length) _packed = new byte[Math.Max(length, _packed.Length * 2)];
         _file.Position = e.Offset;
-        _file.ReadExactly(data);
-        int bands = e.Sizes.Length;
-        Parallel.For(0, bands, b =>
+        _file.ReadExactly(_packed, 0, length);
+        Parallel.For(0, e.Bands, b => _bands[b].Expand(_packed.AsSpan(starts[b], sizes[b]), _view, Width, Strip(e.Area, b, e.Bands)));
+    }
+
+    void Close()
+    {
+        lock (_lock)
         {
-            using var z = new DeflateStream(new MemoryStream(data, e.Sizes[..b].Sum(), e.Sizes[b]), CompressionMode.Decompress);
-            for (int y = e.Area.Y + b * e.Area.Height / bands, end = e.Area.Y + (b + 1) * e.Area.Height / bands; y < end; y++)
-                z.ReadExactly(MemoryMarshal.AsBytes(_view.AsSpan(y * Width + e.Area.X, e.Area.Width)));
-        });
+            _file.Dispose();
+            foreach (var b in _bands) b.Dispose();
+        }
+    }
+
+    /// <summary>One of the strips that are packed side by side. The codecs and the buffer serve every frame.</summary>
+    sealed class Band : IDisposable
+    {
+        DeflateEncoder? _encoder;
+        DeflateDecoder? _decoder;
+        byte[] _buffer = [];
+        int _length;
+
+        public ReadOnlySpan<byte> Packed => _buffer.AsSpan(0, _length);
+
+        public void Compress(ReadOnlySpan<uint> frame, int width, PixelRect strip)
+        {
+            if (_encoder is null) _encoder = new DeflateEncoder(1); else _encoder.Reset();
+            if (_buffer.Length == 0) _buffer = new byte[1 << 14];
+            _length = 0;
+            for (int y = 0; y < strip.Height; y++)
+            {
+                var row = MemoryMarshal.AsBytes(frame.Slice((strip.Y + y) * width + strip.X, strip.Width));
+                bool last = y == strip.Height - 1;
+                while (true)
+                {
+                    var status = _encoder.Compress(row, _buffer.AsSpan(_length), out int read, out int written, last);
+                    row = row[read..];
+                    _length += written;
+                    if (status != OperationStatus.DestinationTooSmall) break;
+                    Array.Resize(ref _buffer, _buffer.Length * 2);
+                }
+            }
+        }
+
+        public void Expand(ReadOnlySpan<byte> packed, Span<uint> frame, int width, PixelRect strip)
+        {
+            if (_decoder is null) _decoder = new DeflateDecoder(); else _decoder.Reset();
+            for (int y = strip.Y; y < strip.Y + strip.Height; y++)
+                for (var row = MemoryMarshal.AsBytes(frame.Slice(y * width + strip.X, strip.Width)); row.Length > 0;)
+                {
+                    _decoder.Decompress(packed, row, out int read, out int written);
+                    if (read == 0 && written == 0) throw new InvalidDataException("A frame of the recording is damaged");
+                    packed = packed[read..];
+                    row = row[written..];
+                }
+        }
+
+        public void Dispose()
+        {
+            _encoder?.Dispose();
+            _decoder?.Dispose();
+            (_encoder, _decoder, _buffer, _length) = (null, null, [], 0);
+        }
     }
 
     /// <summary>Deletes the recording.</summary>
     public void Dispose()
     {
-        _file.Dispose();
+        Close();
         Delete(_file.Name);
     }
 }

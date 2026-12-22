@@ -126,6 +126,30 @@ public static partial class RecordingTests
             Equal((160u, 200u), (video.Width, video.Height)); Near(1000, media.OriginalDuration.TotalMilliseconds, 80);
             Close((await Frame(media, 130, 160, 200))(150, 100), s_colors[1], "first part"); Close((await Frame(media, 380, 160, 200))(80, 100), s_colors[3], "second part"); Close((await Frame(media, 880, 160, 200))(10, 10), s_colors[5], "the end");
         }).GetAwaiter().GetResult();
+        TestAsync("rec: every frame of a long export keeps its own picture", async () =>
+        {
+            // The number of the frame as black and white fields. The encoders use the memory of earlier pictures again.
+            const int count = 90, bits = 7;
+            using var s = new FrameSpool(W, H);
+            var p = new uint[W * H];
+            for (int i = 0; i < count; i++)
+            {
+                for (int k = 0; k < p.Length; k++) p[k] = (i >> k % W * bits / W & 1) != 0 ? 0xFFFFFFFF : 0xFF000000;
+                s.Add(p, i * 100);
+            }
+            s.Finish(count * 100);
+            using var clip = new Clip(s, []);
+            static int Number(Func<int, int> red) { int n = 0; for (int b = 0; b < bits; b++) if (red((b * 2 + 1) * W / (bits * 2)) > 127) n |= 1 << b; return n; }
+            var plan = new ClipPlan(0, count * 100, 1, 10);
+            string gif = TempFile(".gif"), mp4 = TempFile(".mp4");
+            await ClipExporter.ExportAsync(clip, plan, RecordingFormat.Gif, false, gif, null, default);
+            var image = GifCodec.DecodeAnimation(File.ReadAllBytes(gif));
+            Equal(count, image.FrameCount);
+            for (int i = 0; i < count; i++) { using var frame = image.RenderFrame(i); Equal(i, Number(x => frame.Sample(x, H / 2).R), "GIF"); }
+            await ClipExporter.ExportAsync(clip, plan, RecordingFormat.Mp4, false, mp4, null, default);
+            var media = await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(mp4));
+            for (int i = 0; i < count; i += 4) { var frame = await Frame(media, i * 100 + 50, W, H); Equal(i, Number(x => frame(x, H / 2).R), "MP4"); }
+        }).GetAwaiter().GetResult();
         TestAsync("rec: a muted clip has no sound track, and a GIF over a minute is refused", async () =>
         {
             using var clip = new Clip(Colors(), [Tone(440, 3000)]);
@@ -175,7 +199,8 @@ public static partial class RecordingTests
             var found = FrameSpool.Unfinished().Single();
             Equal((W, H, spool.Count), (found.Width, found.Height, found.Count)); Equal(1000, found.Duration);
             var clip = Clip.Recover(found);
-            True(clip.Read(clip.Frames.Count - 1).AsSpan().SequenceEqual(last)); Equal(1, clip.Audio.Count); Equal(2000, clip.Frames.Duration, "the sound went on");
+            var again = new uint[W * H]; clip.Frames.Read(clip.Frames.Count - 1, again);
+            True(again.AsSpan().SequenceEqual(last)); Equal(1, clip.Audio.Count); Equal(2000, clip.Frames.Duration, "the sound went on");
             clip.Frames.Settle();
             clip.Leave();
             True(File.Exists(spool.FilePath)); Equal(0, FrameSpool.Unfinished().Count, "what was saved is not offered");

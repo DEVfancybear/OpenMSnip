@@ -52,10 +52,15 @@ public sealed record ClipPlan(ImmutableArray<ClipPart> Parts, double Speed, int 
     /// <summary>One frame of the recording as it is exported.</summary>
     public uint[] Picture(uint[] source, int width, int height, bool even)
     {
-        var region = Region(Crop, width, height, even);
-        if (region.Width != width || region.Height != height) source = VideoFrames.Crop(source, width, region);
-        return VideoFrames.Scale(source, region.Width, region.Height, Size(width, height, even), Scale);
+        var size = Size(width, height, even);
+        var target = new uint[size.Width * size.Height];
+        Picture(source, width, height, even, target);
+        return target;
     }
+
+    /// <summary>The same into an array that serves many frames.</summary>
+    public void Picture(uint[] source, int width, int height, bool even, uint[] target) =>
+        VideoFrames.Scale(source, width, Region(Crop, width, height, even), target, Size(width, height, even), Scale);
 
     /// <summary>Spool frames with their delay in hundredths of a second. Equal neighbours become one long frame.</summary>
     public List<(int Index, int Hundredths)> GifFrames(FrameSpool spool)
@@ -82,43 +87,38 @@ public sealed record ClipPlan(ImmutableArray<ClipPart> Parts, double Speed, int 
 
 public static class VideoFrames
 {
-    public static uint[] Crop(uint[] source, int width, PixelRect region)
-    {
-        var result = new uint[region.Width * region.Height];
-        for (int y = 0; y < region.Height; y++) source.AsSpan((region.Y + y) * width + region.X, region.Width).CopyTo(result.AsSpan(y * region.Width));
-        return result;
-    }
+    public static int Nv12Bytes(PixelSize size) => size.Width * size.Height * 3 / 2;
 
-    /// <summary>Scales opaque BGRA pixels; the same size is a plain copy, a larger target gets a black border.</summary>
-    public static uint[] Scale(uint[] source, int width, int height, PixelSize size, float scale)
+    /// <summary>Scales a part of a picture of opaque BGRA pixels. A target that is larger than the part gets a black border.</summary>
+    public static void Scale(uint[] source, int stride, PixelRect part, uint[] target, PixelSize size, float scale)
     {
-        if (size.Width == width && size.Height == height) return [.. source];
-        var result = new uint[size.Width * size.Height];
-        Array.Fill(result, 0xFF000000);
-        if (scale == 1)
+        bool copy = scale == 1 || size.Width == part.Width && size.Height == part.Height;
+        int width = Math.Min(size.Width, copy ? part.Width : Math.Max(1, (int)MathF.Round(part.Width * scale)));
+        int height = Math.Min(size.Height, copy ? part.Height : Math.Max(1, (int)MathF.Round(part.Height * scale)));
+        if (width < size.Width || height < size.Height) target.AsSpan(0, size.Width * size.Height).Fill(0xFF000000);
+        int first = part.Y * stride + part.X;
+        if (copy)
         {
-            for (int y = 0; y < Math.Min(height, size.Height); y++) source.AsSpan(y * width, Math.Min(width, size.Width)).CopyTo(result.AsSpan(y * size.Width));
-            return result;
+            for (int y = 0; y < height; y++) source.AsSpan(first + y * stride, width).CopyTo(target.AsSpan(y * size.Width));
+            return;
         }
         // Average of the covered source pixels, which keeps small text readable.
-        Parallel.For(0, Math.Min(size.Height, Math.Max(1, (int)MathF.Round(height * scale))), y =>
+        Parallel.For(0, height, y =>
         {
-            int y0 = Math.Min(height - 1, (int)(y / scale)), y1 = Math.Clamp((int)MathF.Ceiling((y + 1) / scale), y0 + 1, height);
-            for (int x = 0; x < Math.Min(size.Width, Math.Max(1, (int)MathF.Round(width * scale))); x++)
+            int y0 = Math.Min(part.Height - 1, (int)(y / scale)), y1 = Math.Clamp((int)MathF.Ceiling((y + 1) / scale), y0 + 1, part.Height);
+            for (int x = 0; x < width; x++)
             {
-                int x0 = Math.Min(width - 1, (int)(x / scale)), x1 = Math.Clamp((int)MathF.Ceiling((x + 1) / scale), x0 + 1, width), n = (x1 - x0) * (y1 - y0);
+                int x0 = Math.Min(part.Width - 1, (int)(x / scale)), x1 = Math.Clamp((int)MathF.Ceiling((x + 1) / scale), x0 + 1, part.Width), n = (x1 - x0) * (y1 - y0);
                 uint r = 0, g = 0, b = 0;
-                for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) { uint p = source[j * width + i]; r += p >> 16 & 255; g += p >> 8 & 255; b += p & 255; }
-                result[y * size.Width + x] = 0xFF000000 | r / (uint)n << 16 | g / (uint)n << 8 | b / (uint)n;
+                for (int j = y0; j < y1; j++) foreach (uint p in source.AsSpan(first + j * stride + x0, x1 - x0)) { r += p >> 16 & 255; g += p >> 8 & 255; b += p & 255; }
+                target[y * size.Width + x] = 0xFF000000 | r / (uint)n << 16 | g / (uint)n << 8 | b / (uint)n;
             }
         });
-        return result;
     }
 
     /// <summary>BGRA to NV12 with BT.709 limited range. Width and height are even.</summary>
-    public static byte[] ToNv12(uint[] p, int width, int height)
+    public static void ToNv12(uint[] p, int width, int height, byte[] result)
     {
-        var result = new byte[width * height * 3 / 2];
         Parallel.For(0, height / 2, half =>
         {
             for (int k = 0; k < 2; k++)
@@ -139,7 +139,6 @@ public static class VideoFrames
                 result[uv + x + 1] = (byte)(128 + (28784 * R - 26145 * G - 2639 * B + 131072 >> 18));
             }
         });
-        return result;
     }
 
     public static Bitmap ToBitmap(uint[] pixels, int width, int height)

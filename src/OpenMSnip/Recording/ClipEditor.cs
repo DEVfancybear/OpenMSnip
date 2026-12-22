@@ -22,6 +22,12 @@ public sealed class ClipEditor : Component
     /// <summary>Tests listen here instead of the loudspeaker.</summary>
     internal static Func<AudioPlayback.Source, IDisposable> OpenSound = static source => new AudioPlayback(source);
 
+    /// <summary>What the pressed mouse does on the time line.</summary>
+    closed record BarDrag;
+    sealed record Scrub : BarDrag;
+    /// <summary>"Milliseconds" are those of one point.</summary>
+    sealed record Trim(ClipTimeline.End End, float From, ClipPart Before, double Milliseconds) : BarDrag;
+
     readonly Clip _clip;
     readonly ClipEdit _edit;
     readonly long _length;
@@ -40,7 +46,7 @@ public sealed class ClipEditor : Component
     /// <summary>Position on the time line: only kept parts count, and the speed does not.</summary>
     long _at;
     int _picture, _shown = -1, _playRun;
-    (int Part, ClipTimeline.Target Target, float From, ClipPart Before, double Milliseconds)? _drag;
+    BarDrag? _drag;
     bool _playing, _loading, _saved, _confirmed, _left;
     double _progress;
 
@@ -175,8 +181,7 @@ public sealed class ClipEditor : Component
         Pause();
         long time = State.SourceAt(_at);
         var plan = Plan with { Scale = 1 };
-        var f = _clip.Frames;
-        var image = await Task.Run(() => { var size = plan.Size(f.Width, f.Height, even: false); return VideoFrames.ToBitmap(plan.Picture(_clip.Read(f.IndexAt(time)), f.Width, f.Height, even: false), size.Width, size.Height); });
+        var image = await Task.Run(() => _clip.Picture(plan, time));
         if (pin) App.Controller.Pins.Pin(image, _clip.DisplayScale); else await ImageActions.CopyImageAsync(image, L.T("Copied {0} × {1}", image.Width, image.Height));
         if (App.Config.HistoryLimit > 0) await Shelf.Library.AddPictureAsync(Shelf.Library.History, image);
     });
@@ -185,16 +190,11 @@ public sealed class ClipEditor : Component
 
     async Task LoadThumbnails()
     {
-        var f = _clip.Frames;
+        var small = new ClipPlan(0, _length, 1, 1, Math.Min(1, 96f / _clip.Frames.Height));
         for (int i = 0; i < Thumbnails && !_closing.IsCancellationRequested; i++)
         {
-            int index = f.IndexAt(_length * i / Thumbnails);
-            _thumbs[i] = await Task.Run(() =>
-            {
-                float scale = Math.Min(1, 96f / f.Height);
-                var size = new PixelSize(Math.Max(1, (int)MathF.Round(f.Width * scale)), Math.Max(1, (int)MathF.Round(f.Height * scale)));
-                return VideoFrames.ToBitmap(VideoFrames.Scale(_clip.Read(index), f.Width, f.Height, size, scale), size.Width, size.Height);
-            });
+            long time = _length * i / Thumbnails;
+            _thumbs[i] = await Task.Run(() => _clip.Picture(small, time));
             (_bar.Current as DrawingSurfaceElement)?.InvalidatePaint();
         }
     }
@@ -323,6 +323,7 @@ public sealed class ClipEditor : Component
         .clip-bar { height: 58px; width: 100%; flex-shrink: 0; cursor: pointer; }
         .clip-box { width: 92px; }
         .clip-wide { width: 124px; }
+        .clip-clock { font-size: 13px; font-weight: 600; min-width: 112px; }
         """;
 
     static ComboBox Choice(IEnumerable<string> items, int selected, Action<int> set, string name, string css = "clip-box") =>
@@ -422,7 +423,7 @@ public sealed class ClipEditor : Component
             while (!_closed) { if (text() != _shown) Invalidate(); await Task.Delay(60); }
         });
         protected override void OnUnmount() => _closed = true;
-        protected override Node Build() => new Text(_shown = text()) { Style = "font-size:13px;font-weight:600;min-width:112px" };
+        protected override Node Build() => new Text(_shown = text()) { Class = "clip-clock" };
     }
 
     /// <summary>Where a part of the picture is shown, inside of the preview.</summary>
@@ -452,29 +453,38 @@ public sealed class ClipEditor : Component
         _bar.Current!.SetPointerCapture(e.PointerId);
         Pause();
         float x = Local(e.Position.X);
-        var (part, target) = _line.Hit(State, x);
-        _edit.Select(part);
-        double milliseconds = 0;
-        if (target != ClipTimeline.Target.Part) { _edit.Begin(); milliseconds = _line.BeginTrim(State); }
-        _drag = (part, target, x, State.Parts[part], milliseconds);
+        if (_line.EndAt(State, x) is { } end)
+        {
+            _edit.Select(end.Part);
+            _edit.Begin();
+            _drag = new Trim(end, x, State.Parts[end.Part], _line.BeginTrim(State));
+        }
+        else
+        {
+            _edit.Select(State.PartAt(_line.PositionAt(State, x)));
+            _drag = new Scrub();
+        }
         Invalidate();
         Drag(e);
     }
 
     void Drag(PointerEvent e)
     {
-        if (_drag is not { } d) return;
+        if (_drag is not { } drag) return;
         float x = Local(e.Position.X);
-        if (d.Target == ClipTimeline.Target.Part) _at = _line.PositionAt(State, x);
-        else
-        {
-            bool start = d.Target == ClipTimeline.Target.Start;
-            _edit.Trim(d.Part, start, (start ? d.Before.Start : d.Before.End) + (long)((x - d.From) * d.Milliseconds));
-            var now = State.Parts[d.Part];
-            if (start) _line.Shift(d.Part, (float)((now.Start - d.Before.Start) / d.Milliseconds));
-            _at = start ? State.Offset(d.Part) : State.Offset(d.Part) + now.Length - 1;
-        }
+        _at = drag switch { Scrub => _line.PositionAt(State, x), Trim trim => Move(trim, x) };
         Ui.Run("clip", ShowFrame);
+    }
+
+    /// <summary>Moves an end and gives the position of the frame there.</summary>
+    long Move(Trim trim, float x)
+    {
+        var (end, before) = (trim.End, trim.Before);
+        _edit.Trim(end.Part, end.IsStart, (end.IsStart ? before.Start : before.End) + (long)((x - trim.From) * trim.Milliseconds));
+        var now = State.Parts[end.Part];
+        if (!end.IsStart) return State.Offset(end.Part) + now.Length - 1;
+        _line.Shift(end.Part, (float)((now.Start - before.Start) / trim.Milliseconds));
+        return State.Offset(end.Part);
     }
 
     void Release(PointerEvent e)
@@ -490,6 +500,6 @@ public sealed class ClipEditor : Component
     void PaintBar(DrawingSurfacePaintContext c)
     {
         _line.Box = c.ContentBox;
-        _line.Paint(c.DrawingContext, State, _at, State.Speed, Thumbnail, _drag is { } d && d.Target != ClipTimeline.Target.Part ? (d.Part, d.Target) : null);
+        _line.Paint(c.DrawingContext, State, _at, State.Speed, Thumbnail, (_drag as Trim)?.End);
     }
 }

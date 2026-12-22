@@ -1,10 +1,12 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AwAUI;
+using AwAUI.Graphics;
 using OpenMSnip.Core;
 using Windows.Media.Core;
 using Windows.Media.MediaProperties;
 using Windows.Media.Transcoding;
+using Windows.Storage.Streams;
 using AudioTrack = OpenMSnip.Core.AudioTrack;
 
 namespace OpenMSnip.Recording;
@@ -32,12 +34,13 @@ public sealed class Clip : IDisposable
         return new Clip(frames, tracks);
     }
 
-    /// <summary>One frame in the original size.</summary>
-    public uint[] Read(int index)
+    /// <summary>The picture that a plan makes of the frame at a time of the recording.</summary>
+    public Bitmap Picture(ClipPlan plan, long time)
     {
         var pixels = new uint[Frames.Width * Frames.Height];
-        Frames.Read(index, pixels);
-        return pixels;
+        Frames.Read(Frames.IndexAt(time), pixels);
+        var size = plan.Size(Frames.Width, Frames.Height, even: false);
+        return VideoFrames.ToBitmap(plan.Picture(pixels, Frames.Width, Frames.Height, even: false), size.Width, size.Height);
     }
 
     /// <summary>Closes the files and leaves them for the next start, because the program ends.</summary>
@@ -82,7 +85,9 @@ public static class ClipExporter
         {
             cancel.ThrowIfCancellationRequested();
             f.Read(frames[i].Index, pixels);
-            gif.Add(plan.Picture(pixels, f.Width, f.Height, even: false), frames[i].Hundredths);
+            var canvas = gif.Canvas();
+            plan.Picture(pixels, f.Width, f.Height, even: false, canvas);
+            gif.Add(canvas, frames[i].Hundredths);
             progress?.Report((i + 1.0) / frames.Count);
         }
         gif.Finish();
@@ -101,8 +106,9 @@ public static class ClipExporter
         source.Starting += (_, e) => e.Request.SetActualStartPosition(TimeSpan.Zero);
 
         int frame = 0, step = 0, lastIndex = -1, steps = (int)Math.Ceiling(plan.Milliseconds / 20);
-        var pixels = new uint[f.Width * f.Height];
-        byte[] nv12 = [];
+        uint[] pixels = new uint[f.Width * f.Height], scaled = new uint[size.Width * size.Height];
+        var pictures = new List<VideoPicture>();
+        VideoPicture? picture = null;
         Exception? failure = null;
         source.SampleRequested += (_, e) =>
         {
@@ -122,13 +128,16 @@ public static class ClipExporter
                 {
                     if (frame >= plan.FrameCount) return;
                     int index = f.IndexAt(plan.SourceTime(frame));
-                    if (index != lastIndex)
+                    if (picture is null || index != lastIndex)
                     {
                         f.Read(index, pixels);
-                        nv12 = VideoFrames.ToNv12(plan.Picture(pixels, f.Width, f.Height, even: true), size.Width, size.Height);
+                        plan.Picture(pixels, f.Width, f.Height, even: true, scaled);
+                        picture = pictures.Find(p => p.IsFree);
+                        if (picture is null) pictures.Add(picture = new VideoPicture(VideoFrames.Nv12Bytes(size)));
+                        VideoFrames.ToNv12(scaled, size.Width, size.Height, picture.Data);
                         lastIndex = index;
                     }
-                    var sample = MediaStreamSample.CreateFromBuffer(nv12.AsBuffer(), TimeSpan.FromTicks(frame * TimeSpan.TicksPerSecond / plan.Fps));
+                    var sample = picture.Sample(TimeSpan.FromTicks(frame * TimeSpan.TicksPerSecond / plan.Fps));
                     sample.Duration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / plan.Fps);
                     e.Request.Sample = sample;
                     frame++;
@@ -152,6 +161,29 @@ public static class ClipExporter
         }
         cancel.ThrowIfCancellationRequested();
         if (failure is not null) throw failure;
+    }
+}
+
+/// <summary>
+/// A picture for the video encoder. Windows reads it some time after it asked for it, so the memory serves another
+/// picture only when all samples with it were processed.
+/// </summary>
+sealed class VideoPicture
+{
+    readonly IBuffer _buffer;
+    int _samples;
+
+    public byte[] Data { get; }
+    public bool IsFree => Volatile.Read(ref _samples) == 0;
+
+    public VideoPicture(int bytes) => _buffer = (Data = new byte[bytes]).AsBuffer();
+
+    public MediaStreamSample Sample(TimeSpan time)
+    {
+        var sample = MediaStreamSample.CreateFromBuffer(_buffer, time);
+        Interlocked.Increment(ref _samples);
+        sample.Processed += (_, _) => Interlocked.Decrement(ref _samples);
+        return sample;
     }
 }
 
