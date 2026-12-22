@@ -1,11 +1,12 @@
 using AwAUI;
 using AwAUI.Graphics;
 using OpenMSnip.Core;
+using OpenMSnip.Pictures;
 using static OpenMSnip.Tests.T;
 
 namespace OpenMSnip.Tests;
 
-/// <summary>The arithmetic of the crop frame.</summary>
+/// <summary>The arithmetic of the crop frame and of zoomed pictures, and how large pictures are drawn.</summary>
 public static class CropTests
 {
     static readonly Rect s_limit = new(0, 0, 400, 300);
@@ -65,6 +66,89 @@ public static class CropTests
         {
             Equal(new PixelRect(10, 21, 20, 9), CropGeometry.ToPixels(new Rect(10.4f, 20.6f, 20, 9.2f), new PixelSize(400, 300)));
             Equal(new PixelRect(399, 299, 1, 1), CropGeometry.ToPixels(new Rect(400, 300, 0, 0), new PixelSize(400, 300)));
+        });
+        Zooming();
+    }
+
+    static ZoomStage Stage(int width, int height, Size? view = null, float scale = 1)
+    {
+        var stage = new ZoomStage();
+        stage.Open(new PixelSize(width, height));
+        stage.Resize(view ?? new Size(832, 632), scale);
+        return stage;
+    }
+
+    static void Zooming()
+    {
+        Test("zoom: pictures open whole, long ones at a width that can be read", () =>
+        {
+            var small = Stage(400, 300); Equal((1f, ZoomFit.Window), (small.Zoom, small.Fit)); Same(new Rect(216, 166, 400, 300), small.Place, "small, in the middle"); True(!small.CanScroll);
+            var large = Stage(1600, 1200); Near(0.5, large.Zoom); Same(new Rect(16, 16, 800, 600), large.Place, "large");
+            var tall = Stage(1000, 9000); Equal(ZoomFit.Width, tall.Fit); Near(0.8, tall.Zoom); Same(new Rect(16, 16, 800, 7200), tall.Place, "long"); Near(7200 + 32 - 632, tall.Reach.Height);
+            var narrow = Stage(200, 9000); Equal((1f, 316f), (narrow.Zoom, narrow.Place.X), "a narrow one is not enlarged");
+            var wide = Stage(9000, 800); Equal(ZoomFit.Height, wide.Fit); Near(0.75, wide.Zoom); Near(16, wide.Place.X);
+            // On a display with 150 % a picture of the same display has two thirds of the points.
+            var fine = Stage(600, 300, scale: 1.5f); Equal(1f, fine.Zoom); Same(new Rect(216, 216, 400, 200), fine.Place, "150 %");
+        });
+        Test("zoom: the point under the pointer stays, and the limits hold", () =>
+        {
+            var stage = Stage(4000, 3000);
+            var at = new Point(300, 200);
+            var kept = stage.ToPicture(at);
+            foreach (float factor in new[] { 1.25f, 1.25f, 1.25f, 1.25f, 1.25f, 1.25f, 0.8f, 1.5f, 0.97f, 1.03f, 0.97f, 1.03f, 0.97f, 1.03f, 0.97f, 1.03f })
+            {
+                stage.ZoomBy(factor, at);
+                // Only the rounding to whole display pixels is left, and it does not add up.
+                var now = stage.ToView(kept);
+                True(MathF.Abs(now.X - at.X) < 1.1f && MathF.Abs(now.Y - at.Y) < 1.1f, $"{stage.Zoom}: {at} became {now}");
+            }
+            for (int i = 0; i < 20; i++) stage.ZoomBy(1.25f);
+            Equal(6f, stage.Zoom);
+            for (int i = 0; i < 40; i++) stage.ZoomBy(0.8f);
+            Near(0.08, stage.Zoom);
+            var huge = Stage(40000, 30000); Near(0.02, huge.Zoom, 1e-4); huge.ZoomBy(1.25f); huge.ZoomBy(0.8f); huge.ZoomBy(0.8f); Near(0.02, huge.Zoom, 1e-4);
+        });
+        Test("zoom: steps stop at the real size, and a double click goes there and back", () =>
+        {
+            var stage = Stage(1200, 900); Near(0.6667, stage.Zoom, 0.001);
+            stage.ZoomBy(1.25f); stage.ZoomBy(1.25f); Equal(1f, stage.Zoom); stage.ZoomBy(1.25f); Equal(1.25f, stage.Zoom); stage.ZoomBy(0.7f); Equal(1f, stage.Zoom);
+            stage.Toggle(); Equal(ZoomFit.Window, stage.Fit); stage.Toggle(new Point(100, 100)); Equal((1f, ZoomFit.None), (stage.Zoom, stage.Fit)); stage.Toggle(); Near(0.6667, stage.Zoom, 0.001);
+            var small = Stage(300, 200); small.Toggle(); Equal(2f, small.Zoom); small.Toggle(); Equal(1f, small.Zoom);
+        });
+        Test("zoom: scrolling ends at the edges, and a resized window keeps the picture in place", () =>
+        {
+            var stage = Stage(1000, 9000);
+            True(!stage.ScrollBy(0, -50)); True(stage.ScrollBy(0, 1000)); Near(16 - 1000, stage.Place.Y); True(stage.ScrollBy(0, 99999)); Near(632 - 16, stage.Place.Bottom, 0.5); True(!stage.ScrollBy(0, 1));
+            stage.UseFit(ZoomFit.Width); stage.ScrollBy(0, 1000);
+            var top = stage.ToPicture(new Point(16, 16)).Y;
+            stage.Resize(new Size(432, 632), 1); Near(0.4, stage.Zoom); Near(top, stage.ToPicture(new Point(16, 16)).Y, 4);
+            stage.ZoomTo(1); var middle = stage.ToPicture(new Point(216, 316));
+            stage.Resize(new Size(632, 432), 1); Equal(1f, stage.Zoom); var now = stage.ToPicture(new Point(316, 216)); Near(middle.X, now.X, 1.5); Near(middle.Y, now.Y, 1.5);
+        });
+        Test("zoom: a long picture is drawn in pieces without a gap", () =>
+        {
+            // Every row has its own color, so a missing, doubled or blurred row would show.
+            using var picture = new Bitmap(new PixelSize(60, 9000), PixelFormat.Bgra8888);
+            for (int y = 0; y < picture.Height; y++)
+                for (int x = 0; x < 60; x++) { var p = picture.GetRow(y).Slice(x * 4, 4); (p[0], p[1], p[2], p[3]) = ((byte)(y * 7), (byte)(y / 40), (byte)(x * 4), 255); }
+            var painter = new PicturePainter(picture);
+            foreach (int from in new[] { 0, 1900, 4000, 6100, 8500 })
+            {
+                using var shown = Pixels.Render(new PixelSize(60, 500), 1, dc => painter.Paint(dc, new Rect(0, -from, 60, 9000), new Rect(0, 0, 60, 500), 1), Color.Parse("#ff00ff"));
+                for (int y = 0; y < 500; y++) for (int x = 0; x < 60; x += 7) Equal(picture.Sample(x, from + y), shown.Sample(x, y), $"row {from + y}");
+            }
+            // Smoothed, the result is the same as that of the whole picture in one go.
+            using var smooth = new Bitmap(new PixelSize(60, 9000), PixelFormat.Bgra8888);
+            for (int y = 0; y < smooth.Height; y++) { var row = smooth.GetRow(y)[..240]; for (int i = 0; i < 240; i++) row[i] = (byte)(i % 4 == 3 ? 255 : 128 + 100 * MathF.Sin(y / 30f)); }
+            painter = new PicturePainter(smooth);
+            foreach (float zoom in new[] { 0.73f, 0.31f, 1.7f })
+            {
+                var size = new PixelSize((int)(60 * zoom), (int)(9000 * zoom));
+                var place = new Rect(0, 0, 60 * zoom, 9000 * zoom);
+                using var pieces = Pixels.Render(size, 1, dc => painter.Paint(dc, place, new Rect(0, 0, size.Width, size.Height), 1), Color.Parse("#ff00ff"));
+                using var whole = Pixels.Render(size, 1, dc => dc.DrawImage(smooth, place, ImageSampling.Linear), Color.Parse("#ff00ff"));
+                for (int y = 0; y < size.Height; y++) { var (a, b) = (pieces.Sample(9, y), whole.Sample(9, y)); True(Math.Abs(a.R - b.R) <= 3 && Math.Abs(a.G - b.G) <= 3, $"zoom {zoom}, row {y}: {a} and {b}"); }
+            }
         });
     }
 }

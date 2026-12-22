@@ -5,5 +5,18 @@
   "Shape {0}": "Tỉ lệ {0}",
   "Whole picture": "Toàn bộ ảnh",
   "Do not crop": "Không cắt",
-  "Crop": "Cắt"
+  "Crop": "Cắt",
+  "Zoom in": "Phóng to",
+  "Zoom out": "Thu nhỏ",
+  "Real size": "Cỡ thật",
+  "Real size or whole picture": "Cỡ thật hoặc toàn bộ ảnh",
+  "Edit picture": "Sửa ảnh",
+  "Back": "Quay lại",
+  "Back without the changes": "Quay lại, không giữ thay đổi",
+  "Take the last crop or turn back": "Hoàn tác lần cắt hoặc xoay vừa rồi",
+  "Crop the picture": "Cắt ảnh",
+  "Rotate left": "Xoay trái",
+  "Back to the original": "Về ảnh gốc",
+  "Discard the changes?": "Bỏ các thay đổi?",
+  "What you drew and cropped is lost.": "Những gì bạn vừa vẽ và cắt sẽ mất."
 }
