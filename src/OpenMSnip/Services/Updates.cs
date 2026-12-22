@@ -145,7 +145,9 @@ public static class Updater
 /// <summary>Entry in the current user's Run key.</summary>
 public static class Autostart
 {
-    const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "OpenMSnip";
+    const string Name = "OpenMSnip";
+    // Replaced by tests.
+    internal static string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static string Command => $"\"{Environment.ProcessPath}\"";
 
     public static bool IsEnabled

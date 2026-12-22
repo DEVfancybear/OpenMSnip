@@ -19,10 +19,15 @@ public sealed record Display(nint Handle, string Name, PixelRect Bounds, PixelRe
 
 public static unsafe class Displays
 {
+    /// <summary>Tests put another arrangement here. "Placed" then does what Windows does when a window arrives on a display.</summary>
+    internal static IReadOnlyList<Display>? Simulated;
+    internal static Action<nint>? Placed;
+
     [ThreadStatic] static List<Display>? t_found;
 
     public static IReadOnlyList<Display> All()
     {
+        if (Simulated is { } simulated) return simulated;
         var found = t_found = [];
         Win32.EnumDisplayMonitors(0, 0, &OnMonitor, 0);
         t_found = null;
@@ -45,6 +50,12 @@ public static unsafe class Displays
         return new Display(monitor, new string(info.szDevice), info.rcMonitor.ToPixelRect(), info.rcWork.ToPixelRect(), scale, (info.dwFlags & 1) != 0);
     }
 
-    public static Display At(int x, int y) => Describe(Win32.MonitorFromPoint(new POINT { X = x, Y = y }, 2)) ?? All()[0];
+    public static Display At(int x, int y) => Simulated is { } simulated ? Nearest(simulated, x, y) : Describe(Win32.MonitorFromPoint(new POINT { X = x, Y = y }, 2)) ?? All()[0];
     public static Display UnderCursor() { var p = Win32.CursorPosition; return At(p.X, p.Y); }
+
+    internal static Display Nearest(IReadOnlyList<Display> displays, int x, int y) => displays.MinBy(d =>
+    {
+        long dx = Math.Max(0, Math.Max(d.Bounds.X - x, x - (d.Bounds.X + d.Bounds.Width - 1))), dy = Math.Max(0, Math.Max(d.Bounds.Y - y, y - (d.Bounds.Y + d.Bounds.Height - 1)));
+        return dx * dx + dy * dy;
+    })!;
 }

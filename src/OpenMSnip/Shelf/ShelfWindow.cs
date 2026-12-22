@@ -134,6 +134,13 @@ sealed class ShelfView(ShelfWindow owner) : Component
 
     Node Card(StoredItem item)
     {
+        void BeginDrag(PointerEvent e)
+        {
+            if (_pressed is not { } p || p.Id != item.Id) return;
+            _pressed = null;
+            var source = e.CurrentTarget as Element;
+            Ui.Run("shelf", () => DragOut(source, item));
+        }
         var children = new NodeList();
         if (item.Kind == ItemKind.Text) children.Add(new Text(item.Text.Length > 220 ? item.Text[..220] : item.Text) { Class = "sh-text" });
         else if (Library.IsPicture(item)) children.Add(Thumb.Node(Library.Thumbnail(item, Invalidate), "sh-thumb"));
@@ -148,17 +155,17 @@ sealed class ShelfView(ShelfWindow owner) : Component
         return new Div
         {
             Key = item.Id, Class = _selected.Contains(item.Id) ? "sh-card on" : "sh-card", Children = children, AriaLabel = item.Name,
-            OnPointerEnter = _ => { _hover = item.Id; Invalidate(); }, OnPointerLeave = _ => { if (_hover == item.Id) { _hover = null; Invalidate(); } },
+            OnPointerEnter = _ => { _hover = item.Id; Invalidate(); },
+            OnPointerLeave = e =>
+            {
+                if (_hover == item.Id) { _hover = null; Invalidate(); }
+                // A quick movement leaves the card before a move is reported inside it.
+                BeginDrag(e);
+            },
             OnClick = _ => { if (!_selected.Remove(item.Id)) _selected.Add(item.Id); Invalidate(); },
             OnDoubleClick = _ => { _selected.Remove(item.Id); Library.Copy(item); owner.Close(); },
             OnPointerDown = e => _pressed = (item.Id, e.Position), OnPointerUp = _ => _pressed = null,
-            OnPointerMove = e =>
-            {
-                if (_pressed is not { } p || p.Id != item.Id || MathF.Abs(e.Position.X - p.At.X) + MathF.Abs(e.Position.Y - p.At.Y) < 7) return;
-                _pressed = null;
-                var source = e.CurrentTarget as Element;
-                Ui.Run("shelf", () => DragOut(source, item));
-            },
+            OnPointerMove = e => { if (_pressed is { } p && MathF.Abs(e.Position.X - p.At.X) + MathF.Abs(e.Position.Y - p.At.Y) >= 7) BeginDrag(e); },
         };
     }
 

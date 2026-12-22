@@ -25,7 +25,7 @@ public static partial class LiveTests
 {
     static string s_home = "";
 
-    public static Task RunAsync()
+    public static void Run()
     {
         s_home = Directory.CreateTempSubdirectory("openmsnip-live").FullName;
         AppConfig.Directory = Path.Combine(s_home, "config");
@@ -36,7 +36,6 @@ public static partial class LiveTests
         (platform as IDisposable)?.Dispose();
         if (Failed > 0 && File.Exists(Log.FilePath)) Console.WriteLine("--- log\n" + File.ReadAllText(Log.FilePath));
         try { Directory.Delete(s_home, true); } catch (IOException) { }
-        return Task.CompletedTask;
     }
 
     public sealed class LiveApp : Application
@@ -61,6 +60,7 @@ public static partial class LiveTests
                 Target.Open();
                 await Task.Delay(600);
                 await ScreenTests();
+                await DisplayTests();
                 await OtherTests();
             }
             catch (Exception e) { Failed++; Console.WriteLine("FAIL live: " + e); }
@@ -82,7 +82,7 @@ public static partial class LiveTests
         static readonly Ref<Element> s_surface = new();
         static Window s_window = null!;
         public static float Offset;
-        public static bool Covered;
+        public static bool Covered, Wide;
         public static PixelRect Bounds => s_window.PhysicalBounds();
         public static nint Hwnd => s_window.Hwnd();
 
@@ -104,7 +104,7 @@ public static partial class LiveTests
             return new PixelRect(Bounds.X + (int)(x * s), Bounds.Y + (int)(y * s), (int)(w * s), (int)(h * s));
         }
 
-        public static async Task Set(float offset = 0, bool covered = false) { (Offset, Covered) = (offset, covered); Paint(); await Task.Delay(120); }
+        public static async Task Set(float offset = 0, bool covered = false, bool wide = false) { (Offset, Covered, Wide) = (offset, covered, wide); Paint(); await Task.Delay(120); }
         public static void Paint() => (s_surface.Current as DrawingSurfaceElement)?.InvalidatePaint();
 
         public static string Line(int i) => i % 3 == 0 ? $"The quick brown fox number {i * 37 + 11}" : i % 3 == 1 ? $"jumps over the lazy dog on day {i * 53 + 7}" : $"while the river runs past house {i * 71 + 3}";
@@ -120,6 +120,8 @@ public static partial class LiveTests
                 if (y < -LineHeight || y > Height) continue;
                 dc.FillRect(new Rect(24, y + 4, 14, 18), new Color((byte)(i * 47 % 200), (byte)(i * 91 % 200), (byte)(i * 23 % 200), 255));
                 TextRendering.Layout(Line(i), 18, Color.Parse("#1b1f27")).Paint(dc, new Point(52, y));
+                // Something different in the other half, for the tests with two displays.
+                if (Wide) TextRendering.Layout(Line(i + 40), 15, Color.Parse("#8a2be2")).Paint(dc, new Point(440, y));
             }
         })
         {
@@ -210,14 +212,30 @@ public static partial class LiveTests
         PngCodec.Save(image, Path.Combine(Output, "live-" + name + ".png"));
     }
 
-    /// <summary>Real mouse movements would disturb a test, so each one begins in a quiet moment.</summary>
+    /// <summary>Real mouse movements would disturb a test, so each one begins in a quiet moment, and again after a disturbance.</summary>
     static Task Live(string name, Func<Task> body) => TestAsync(name, async () =>
     {
-        var info = new LASTINPUTINFO { cbSize = 8 };
-        await Until("a moment without mouse and keyboard input", () => GetLastInputInfo(ref info) && Environment.TickCount - (int)info.dwTime > 800, 45_000);
-        try { await body(); }
-        finally { CaptureSession.CancelCurrent(); LongShotSession.CancelCurrent(); OpenMSnip.Recording.RecordingSession.CancelCurrent(); App.Controller.Pins.CloseAll(); Toast.Close(); }
+        for (int attempt = 1; ; attempt++)
+        {
+            var info = new LASTINPUTINFO { cbSize = 8 };
+            await Until("a moment without mouse and keyboard input", () => GetLastInputInfo(ref info) && Environment.TickCount - (int)info.dwTime > 800, 300_000);
+            try { await body(); return; }
+            catch (DisturbedException) when (attempt < 4) { Console.WriteLine("     somebody moved the mouse, once more"); }
+            finally { CaptureSession.CancelCurrent(); LongShotSession.CancelCurrent(); OpenMSnip.Recording.RecordingSession.CancelCurrent(); App.Controller.Pins.CloseAll(); Toast.Close(); }
+        }
     });
+
+    sealed class DisturbedException() : Exception("somebody moved the mouse");
+
+    /// <summary>Moves the pointer and notices when it is not where it was put before.</summary>
+    static void MoveTo(int x, int y)
+    {
+        var p = Win32.CursorPosition;
+        if (s_placed is { } last && (Math.Abs(p.X - last.X) > 1 || Math.Abs(p.Y - last.Y) > 1)) { s_placed = null; throw new DisturbedException(); }
+        Win32.SetCursorPos(x, y);
+        s_placed = (x, y);
+    }
+    static (int X, int Y)? s_placed;
 
     // ---- screen ----
 
@@ -415,12 +433,15 @@ public static partial class LiveTests
     static Task RealDrag((int X, int Y) from, (int X, int Y) to, Func<nint, bool> over) => Task.Run(() =>
     {
         nint WindowAt((int X, int Y) p) => Win32.GetAncestor(Win32.WindowFromPoint(new POINT { X = p.X, Y = p.Y }), 2);
-        Win32.SetCursorPos(from.X, from.Y); Thread.Sleep(150);
+        s_placed = null;
+        MoveTo(from.X, from.Y); Thread.Sleep(150);
+        MoveTo(from.X, from.Y);
         Mouse(2); Thread.Sleep(120);
         try
         {
-            for (int i = 1; i <= 25; i++) { Win32.SetCursorPos(from.X + (to.X - from.X) * i / 25, from.Y + (to.Y - from.Y) * i / 25); Mouse(1); Thread.Sleep(16); }
+            for (int i = 1; i <= 25; i++) { MoveTo(from.X + (to.X - from.X) * i / 25, from.Y + (to.Y - from.Y) * i / 25); Mouse(1); Thread.Sleep(16); }
             Thread.Sleep(250);
+            MoveTo(to.X, to.Y);
             if (!over(WindowAt(to))) { Escape(); throw new AssertException("another window is at the end of the drag"); }
         }
         finally { Mouse(4); }

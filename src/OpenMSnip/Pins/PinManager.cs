@@ -14,6 +14,7 @@ public sealed class PinManager
     bool _hidden, _discarding;
 
     public int Count => _pins.Count;
+    internal IReadOnlyList<PinWindow> All => _pins;
     public bool Hidden => _hidden;
     public bool HasClickThrough => _pins.Any(p => p.ClickThrough);
     public bool CanReopen => _closed.Count > 0;

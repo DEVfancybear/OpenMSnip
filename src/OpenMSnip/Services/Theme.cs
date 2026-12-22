@@ -22,7 +22,7 @@ public static class Theme
     }
 
     public const string Css = """
-        .root { width: 100%; height: 100%; color: var(--aw-text); font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif; font-size: 13px; }
+        .root { width: 100%; height: 100%; scrollbar-color: #8080809e transparent; color: var(--aw-text); font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif; font-size: 13px; }
         .window { background-color: var(--aw-bg); }
         .row { display: flex; flex-direction: row; align-items: center; gap: 8px; }
         .col { display: flex; flex-direction: column; gap: 8px; }

@@ -15,7 +15,25 @@ public static unsafe class WindowExtensions
         if (hwnd == 0) return;
         // The first move may change the window's DPI and make the framework resize it, so set the size again afterwards.
         for (int i = 0; i < 2; i++)
+        {
             Win32.SetWindowPos(hwnd, topmost ? Win32.HWND_TOPMOST : 0, r.X, r.Y, r.Width, r.Height, Win32.SWP_NOACTIVATE | (topmost ? 0 : Win32.SWP_NOZORDER));
+            Displays.Placed?.Invoke(hwnd);
+        }
+    }
+
+    /// <summary>
+    /// Moves a window without choosing its size. Windows adapts the size to the scale of the display. Logical start
+    /// positions are ambiguous when displays have different scales, so windows are moved after they were opened.
+    /// </summary>
+    public static void MovePhysical(this Window w, int x, int y)
+    {
+        nint hwnd = w.Hwnd();
+        if (hwnd == 0) return;
+        for (int i = 0; i < 2; i++)
+        {
+            Win32.SetWindowPos(hwnd, 0, x, y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            Displays.Placed?.Invoke(hwnd);
+        }
     }
 
     public static PixelRect PhysicalBounds(this Window w) => Win32.GetWindowRect(w.Hwnd(), out var r) != 0 ? r.ToPixelRect() : default;
@@ -23,7 +41,6 @@ public static unsafe class WindowExtensions
     /// <summary>Hides the window from screen captures and recordings (Windows 10 2004 or later).</summary>
     public static bool ExcludeFromCapture(this Window w, bool exclude = true) =>
         Win32.SetWindowDisplayAffinity(w.Hwnd(), exclude ? Win32.WDA_EXCLUDEFROMCAPTURE : Win32.WDA_NONE) != 0;
-
 
     /// <summary>
     /// Lets the mouse reach the windows below, also those of other programs. The framework's InputRegion does nothing on
@@ -39,6 +56,7 @@ public static unsafe class WindowExtensions
         // A layered window stays invisible until it gets an opacity.
         if (on) Win32.SetLayeredWindowAttributes(hwnd, 0, 255, 2);
     }
+
     /// <summary>
     /// Takes the keyboard focus. Windows blocks a background process from doing so; a synthetic key press marks the
     /// process as the last one to receive input, which lifts the block.

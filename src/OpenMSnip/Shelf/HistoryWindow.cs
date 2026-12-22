@@ -132,13 +132,16 @@ sealed class QuickCardView(Bitmap image, float scale, string? path, Action close
         var picture = Thumb.Node(image, "qc-thumb", cover: false);
         picture.OnPointerDown = e => _pressed = e.Position;
         picture.OnPointerUp = _ => _pressed = null;
-        picture.OnPointerMove = e =>
+        void BeginDrag(PointerEvent e)
         {
-            if (_pressed is not { } p || MathF.Abs(e.Position.X - p.X) + MathF.Abs(e.Position.Y - p.Y) < 7) return;
+            if (_pressed is null) return;
             _pressed = null;
             var source = e.CurrentTarget as Element;
             Ui.Run("card", () => DragOut(source));
-        };
+        }
+        picture.OnPointerMove = e => { if (_pressed is { } p && MathF.Abs(e.Position.X - p.X) + MathF.Abs(e.Position.Y - p.Y) >= 7) BeginDrag(e); };
+        // A quick movement leaves the picture before a move is reported inside it.
+        picture.OnPointerLeave = BeginDrag;
         return new Div
         {
             Class = "root qc", OnPointerEnter = _ => _hover = true, OnPointerLeave = _ => _hover = false,

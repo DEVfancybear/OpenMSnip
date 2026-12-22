@@ -74,6 +74,8 @@ static class UpdateTests
 
     public static void Run()
     {
+        Test("app: starts on a single-threaded apartment, which drag and drop needs", () =>
+            True(typeof(OpenMSnip.Program).Assembly.EntryPoint!.IsDefined(typeof(STAThreadAttribute), false)));
         Test("update: versions", () =>
         {
             Equal(new Version(1, 2, 0), UpdateFeed.ParseVersion("v1.2")); Equal(new Version(1, 2, 0), UpdateFeed.ParseVersion(" 1.2.0 "));

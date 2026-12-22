@@ -1,6 +1,329 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using AwAUI;
+using AwAUI.Graphics;
+using AwAUI.UI;
+using OpenMSnip.Capture;
+using OpenMSnip.Core;
+using OpenMSnip.Native;
+using OpenMSnip.Recording;
+using OpenMSnip.Services;
+using OpenMSnip.Settings;
+using OpenMSnip.Shelf;
+using OpenMSnip.Translation;
+using static OpenMSnip.Tests.T;
+
 namespace OpenMSnip.Tests;
 
 public static partial class LiveTests
 {
-    static Task OtherTests() => Task.CompletedTask;
+    /// <summary>Another program: a Windows Forms window with a text box, a drop area and something to drag. It reports through its output.</summary>
+    sealed class OtherProgram : IDisposable
+    {
+        const string Script = """
+            param([int]$x, [int]$y, [string]$file, [int]$owner)
+            Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing, WindowsFormsIntegration, PresentationCore, PresentationFramework, WindowsBase, System.Xaml -TypeDefinition @'
+            using System; using System.Drawing; using System.Windows.Forms;
+            public class Partner : Form {
+                static void Say(string s) { Console.Out.WriteLine(s.Replace("\n", " ")); Console.Out.Flush(); }
+                protected override bool ShowWithoutActivation { get { return true; } }
+                public Partner(int x, int y, string file, int owner) {
+                    var watch = new Timer { Interval = 500, Enabled = true };
+                    watch.Tick += delegate { try { System.Diagnostics.Process.GetProcessById(owner).Dispose(); } catch (ArgumentException) { Close(); } };
+                    Text = "OpenMSnip test partner"; StartPosition = FormStartPosition.Manual; Location = new Point(x, y); ClientSize = new Size(420, 300); TopMost = true; ShowInTaskbar = false;
+                    // The text box of WPF offers its selection to other programs, as most current programs do.
+                    var text = new System.Windows.Controls.TextBox { FontSize = 20, Text = "Selected words in a program", IsInactiveSelectionHighlightEnabled = true };
+                    var host = new System.Windows.Forms.Integration.ElementHost { Location = new Point(10, 10), Size = new Size(400, 60), Child = text };
+                    var drop = new Label { Location = new Point(10, 90), Size = new Size(190, 190), BackColor = Color.LightBlue, Text = "drop here", AllowDrop = true };
+                    var drag = new Label { Location = new Point(220, 90), Size = new Size(190, 190), BackColor = Color.LightGreen, Text = "drag me" };
+                    Controls.AddRange(new Control[] { host, drop, drag });
+                    text.TextChanged += delegate { Say("text|" + text.Text); };
+                    drop.DragEnter += delegate(object s, DragEventArgs e) { e.Effect = DragDropEffects.Copy; };
+                    drop.DragDrop += delegate(object s, DragEventArgs e) { Say("drop|" + string.Join(",", (string[])e.Data.GetData(DataFormats.FileDrop))); };
+                    drag.MouseDown += delegate { drag.DoDragDrop(new DataObject(DataFormats.FileDrop, new[] { file }), DragDropEffects.Copy); };
+                    Shown += delegate { host.Focus(); text.Focus(); text.SelectAll(); Say("ready|" + Handle); };
+                }
+            }
+            '@
+            [Windows.Forms.Application]::Run((New-Object Partner $x, $y, $file, $owner))
+            """;
+
+        readonly Process _process;
+        readonly BlockingCollection<string> _lines = [];
+        public nint Window { get; private set; }
+        public PixelRect Client { get; private set; }
+
+        OtherProgram(string file, int x, int y)
+        {
+            var script = Path.Combine(s_home, "partner.ps1");
+            File.WriteAllText(script, Script);
+            var start = new ProcessStartInfo("powershell.exe") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in (string[])["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script, x.ToString(), y.ToString(), file, Environment.ProcessId.ToString()]) start.ArgumentList.Add(a);
+            _process = Process.Start(start)!;
+            _process.OutputDataReceived += (_, e) => { if (e.Data is { } line) _lines.Add(line); };
+            _process.BeginOutputReadLine();
+        }
+
+        public static async Task<OtherProgram> StartAsync(string file, int x, int y)
+        {
+            var p = new OtherProgram(file, x, y);
+            p.Window = nint.Parse(await p.Says("ready", 15_000));
+            var origin = new POINT();
+            ClientToScreen(p.Window, ref origin);
+            p.Client = new PixelRect(origin.X, origin.Y, 420, 300);
+            await Task.Delay(300);
+            return p;
+        }
+
+        /// <summary>The next line of this kind.</summary>
+        public Task<string> Says(string kind, int milliseconds = 5000) => Task.Run(() =>
+        {
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < milliseconds)
+                if (_lines.TryTake(out var line, 100) && line.StartsWith(kind + "|")) return line[(kind.Length + 1)..];
+            throw new AssertException("the other program did not report: " + kind);
+        });
+
+        public async Task Focus()
+        {
+            // Pressing an unassigned key lets this process hand over the keyboard focus.
+            PressUnassignedKey();
+            Win32.SetForegroundWindow(Window);
+            await Until("the focus of the other program", () => Win32.GetForegroundWindow() == Window);
+            await Task.Delay(100);
+        }
+
+        static unsafe void PressUnassignedKey()
+        {
+            var i = new Win32.INPUT { type = 1 };
+            i.u.ki.wVk = 0xE8;
+            Win32.SendInput(1, &i, sizeof(Win32.INPUT));
+            i.u.ki.dwFlags = 2;
+            Win32.SendInput(1, &i, sizeof(Win32.INPUT));
+        }
+
+        public (int, int) At(int x, int y) => (Client.X + x, Client.Y + y);
+        public void Dispose() { try { _process.Kill(); } catch (InvalidOperationException) { } _process.Dispose(); }
+    }
+
+    static async Task OtherTests()
+    {
+        var region = Target.Region(20, 12, 620, 400);
+
+        await Live("live: the microphone ends up in the video", async () =>
+        {
+            await Target.Set();
+            // Nothing of the recording is kept, and only its level is looked at.
+            using var recorder = new ScreenRecorder(Target.Region(20, 12, 320, 240), 15, cursor: false, systemAudio: false, microphone: true);
+            await Task.Delay(1800);
+            Equal(0, recorder.Warnings.Count, string.Join(" ", recorder.Warnings));
+            using var clip = recorder.Stop(1) ?? throw new AssertException("nothing was recorded");
+            Equal(1, clip.Audio.Count, "tracks");
+            var samples = new int[AudioTrack.Rate * 3];
+            clip.Audio[0].MixInto(samples, 0, 1);
+            int peak = samples.Max(Math.Abs), last = Array.FindLastIndex(samples, s => s != 0) / 2;
+            Console.WriteLine($"     microphone level {peak / 327.67:0.0} %, sound until {last * 1000 / AudioTrack.Rate} ms{(peak == 0 ? " (muted?)" : "")}");
+            if (peak > 0) True(last > AudioTrack.Rate * 1.2, "sound over the whole length");
+            var path = Path.Combine(s_home, "microphone.mp4");
+            await ClipExporter.ExportAsync(clip, new ClipPlan(0, clip.Frames.Duration, 1, 15), RecordingFormat.Mp4, true, path, null, default);
+            var profile = await global::Windows.Media.MediaProperties.MediaEncodingProfile.CreateFromFileAsync(await global::Windows.Storage.StorageFile.GetFileFromPathAsync(path));
+            True(profile.Audio is { SampleRate: AudioTrack.Rate, ChannelCount: 2 }, "the video has a sound track");
+            File.Delete(path);
+        });
+        await Live("live net: Google translates text and a picture in place", async () =>
+        {
+            await Target.Set();
+            (App.Config.TranslateFrom, App.Config.TranslateTo) = ("auto", "vi");
+            var google = App.Config.Translators.First(t => t.Kind == TranslatorKind.Google);
+            var text = await Translator.Shared.TranslateAsync(google, "", "Good morning, how are you?", "en", "vi");
+            Console.WriteLine("     " + text);
+            True(text.Any(c => c > 0x7F) && !text.Contains("morning"), text);
+            using var original = ScreenCapture.Capture(region);
+            await Select(GlobalAction.Translate, region);
+            await Until("the translated picture", () => App.Controller.Pins.Count == 1, 20_000);
+            await Task.Delay(300);
+            using var translated = ScreenCapture.Capture(region);
+            Keep(translated, "translated");
+            True(Difference(original, translated) > 0.02, "the translation is visible at the original place");
+        });
+        await Live("live: the tray icon starts a capture and opens its menu", async () =>
+        {
+            nint window = await Until("the window of the tray icon", TrayWindow);
+            uint id = Enumerable.Range(0, 8).Select(i => (uint)i).FirstOrDefault(i => { var n = new NOTIFYICONIDENTIFIER { cbSize = (uint)Marshal.SizeOf<NOTIFYICONIDENTIFIER>(), hWnd = window, uID = i }; return Shell_NotifyIconGetRect(ref n, out _) >= 0; }, 99u);
+            True(id != 99, "Windows shows the icon");
+            const uint tray = 0x8000 + 3;
+            PostMessageW(window, tray, (nint)id, 0x202);
+            nint overlay = await Until("the overlay", () => OwnWindow("OpenMSnip Capture"));
+            await PostKey(overlay, 27);
+            await Until("the end", () => !CaptureSession.IsActive);
+            // The menu blocks the UI thread until it closes.
+            var items = Task.Run(async () =>
+            {
+                try
+                {
+                    nint menu = await Until("the menu", () => PopupWindow());
+                    await Task.Delay(200);
+                    int count = GetMenuItemCount(SendMessageW(menu, 0x1E1, 0, 0));
+                    PostMessageW(menu, 0x100, 27, 0);
+                    return count;
+                }
+                finally { PostMessageW(window, 0x1F, 0, 0); }
+            });
+            PostMessageW(window, tray, (nint)id, 0x205);
+            True(await items >= 20, "entries: " + await items);
+        });
+        await Live("live: starting with Windows is written and removed", () =>
+        {
+            var real = Autostart.Key;
+            Autostart.Key = @"Software\OpenMSnip.Tests";
+            try { True(!Autostart.IsEnabled); Autostart.Set(true); True(Autostart.IsEnabled); Autostart.Set(false); True(!Autostart.IsEnabled); Autostart.Set(false); }
+            finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Autostart.Key, false); Autostart.Key = real; }
+            return Task.CompletedTask;
+        });
+        await Live("live: every window draws its content", async () =>
+        {
+            await Target.Set();
+            using var picture = ScreenCapture.Capture(region);
+            await Library.AddPictureAsync(Library.History, picture);
+            async Task Check(string title, string name)
+            {
+                nint window = await Until(title, () => OwnWindow(title));
+                await Task.Delay(500);
+                Win32.SetWindowPos(window, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE | Win32.SWP_NOACTIVATE);
+                await Task.Delay(150);
+                var bounds = Win32.ExtendedFrame(window)!.Value;
+                using var image = ScreenCapture.Capture(bounds);
+                Keep(image, "window-" + name);
+                var colors = new HashSet<Rgb>();
+                for (int y = 40; y < image.Height; y += 2) for (int x = 0; x < image.Width; x += 2) colors.Add(image.Sample(x, y));
+                True(colors.Count > 30, $"{title}: {colors.Count} colors");
+                PostMessageW(window, 0x10, 0, 0);
+                await Until("closing " + title, () => OwnWindow(title) == 0);
+            }
+            SettingsView.Show(SettingsPage.Capture); await Check("OpenMSnip Settings", "settings");
+            HistoryView.Show(); await Check("Screenshot history", "history");
+            CollageView.Show([picture, picture]); await Check("Join pictures", "collage");
+            Ocr.OcrView.Show(picture); await Check("Recognized text", "ocr");
+            Ocr.LatexView.Show(picture); await Check("Formula to LaTeX", "latex");
+            TranslateView.Show(""); await Check("Translate", "translate");
+        });
+        if (Wants("live mouse: with another program")) await WithOtherProgram();
+    }
+
+    static async Task WithOtherProgram()
+    {
+        var file = Path.Combine(s_home, "from the other program.txt");
+        File.WriteAllText(file, "x");
+        var area = Displays.At(Target.Bounds.X, Target.Bounds.Y).WorkArea;
+        OtherProgram? other = null;
+        try
+        {
+            await Live("live mouse: with another program, its selected text is read and replaced", async () =>
+            {
+                other = await OtherProgram.StartAsync(file, area.X + area.Width - 640, area.Y + area.Height - 420);
+                await other.Focus();
+                var selection = await SelectionReader.ReadAsync(allowClipboard: true);
+                Equal("Selected words in a program", selection?.Text.Trim()); 
+                await other.Focus();
+                await Application.Current!.Platform.Clipboard.SetTextAsync("kept");
+                await SelectionReader.ReplaceAsync("Replaced words");
+                for (int i = 0; i < 3 && await other.Says("text") != "Replaced words"; i++) if (i == 2) throw new AssertException("the text was not replaced");
+                Equal("kept", await Application.Current!.Platform.Clipboard.GetTextAsync(), "the clipboard is put back");
+            });
+            if (other is null) return;
+            await Live("live mouse: with another program, the bar appears above text selected by mouse", async () =>
+            {
+                s_movedMouse = true;
+                using var bar = new SelectionBar();
+                await other.Focus();
+                await RealDrag(other.At(13, 28), other.At(300, 28), w => w == other.Window);
+                nint window = await Until("the bar", () => OwnWindow("OpenMSnip Selection"));
+                await Task.Delay(300);
+                Win32.GetWindowRect(window, out var r);
+                float s = Displays.At(r.Left, r.Top).Scale;
+                uint before = Win32.GetClipboardSequenceNumber();
+                // Translate, search, copy …
+                Win32.SetCursorPos(r.Left + (int)((11 + 31 * 2 + 15) * s), (r.Top + r.Bottom) / 2); await Task.Delay(150);
+                Mouse(2); await Task.Delay(40); Mouse(4);
+                await Until("a copy", () => Win32.GetClipboardSequenceNumber() != before);
+                await Task.Delay(100);
+                Equal("Replaced words", (await Application.Current!.Platform.Clipboard.GetTextAsync())?.Trim());
+            });
+            await Live("live mouse: with another program, files are dragged from the shelf and onto it", async () =>
+            {
+                s_movedMouse = true;
+                foreach (var i in Library.Shelf.Items.ToList()) Library.Shelf.Remove([i.Id]);
+                using var picture = Pixels.Render(new PixelSize(200, 100), 1, _ => { }, Color.Parse("#00aa00"));
+                await Library.AddPictureAsync(Library.Shelf, picture);
+                App.Controller.Run(GlobalAction.ToggleShelf);
+                try
+                {
+                    nint shelf = await Until("the shelf", () => OwnWindow("OpenMSnip Shelf"));
+                    await Task.Delay(500);
+                    Win32.GetWindowRect(shelf, out var r);
+                    float s = Displays.At(r.Left, r.Top).Scale;
+                    await RealDrag((r.Left + (int)(80 * s), r.Top + (int)(110 * s)), other.At(100, 200), w => w == other.Window);
+                    var dropped = await other.Says("drop");
+                    Equal(Library.Shelf.Items[0].Path, dropped); True(File.Exists(dropped));
+                    await Task.Delay(300);
+                    await RealDrag(other.At(300, 200), (r.Left + (int)(500 * s), r.Top + (int)(110 * s)), w => w == shelf);
+                    await Until("the file on the shelf", () => Library.Shelf.Items.Any(i => i.Path == file));
+                    Equal(2, Library.Shelf.Items.Count);
+                }
+                finally { App.Controller.Run(GlobalAction.ToggleShelf); }
+                // The small preview after a capture can be dragged as well.
+                using var fresh = Pixels.Render(new PixelSize(300, 200), 1, _ => { }, Color.Parse("#aa0000"));
+                QuickCard.Show(fresh, 1, null);
+                try
+                {
+                    nint card = await Until("the preview", () => OwnWindow("OpenMSnip Preview"));
+                    await Task.Delay(500);
+                    Win32.GetWindowRect(card, out var r);
+                    await RealDrag(((r.Left + r.Right) / 2, r.Top + (r.Bottom - r.Top) / 3), other.At(100, 200), w => w == other.Window);
+                    var dropped = await other.Says("drop");
+                    using (var image = AwAUI.Imaging.ImageDecoder.Decode(File.ReadAllBytes(dropped))) Equal((300, 200), (image.Width, image.Height));
+                    File.Delete(dropped);
+                }
+                finally { QuickCard.Close(); }
+            });
+        }
+        finally { other?.Dispose(); }
+        await Live("live mouse: the shelf opens at the top edge and closes again", async () =>
+        {
+            s_movedMouse = true;
+            App.Config.ShelfTrigger = ShelfTrigger.TopEdgeHover;
+            try
+            {
+                var d = Displays.At(Target.Bounds.X, Target.Bounds.Y).Bounds;
+                Win32.SetCursorPos(d.X + d.Width / 2, d.Y);
+                await Until("the shelf", () => OwnWindow("OpenMSnip Shelf"), 3000);
+                Win32.SetCursorPos(d.X + d.Width / 2, d.Y + d.Height / 2);
+                await Until("the shelf to close", () => OwnWindow("OpenMSnip Shelf") == 0, 3000);
+            }
+            finally { App.Config.ShelfTrigger = ShelfTrigger.ManualOnly; }
+        });
+    }
+
+    static nint TrayWindow()
+    {
+        nint found = 0;
+        while ((found = FindWindowExW(0, found, "AwAUIMessageWindow", null)) != 0)
+            if (Win32.GetWindowThreadProcessId(found, out uint pid) != 0 && pid == Environment.ProcessId) return found;
+        return 0;
+    }
+
+    static nint PopupWindow()
+    {
+        nint found = 0;
+        while ((found = FindWindowExW(0, found, "#32768", null)) != 0)
+            if (Win32.GetWindowThreadProcessId(found, out uint pid) != 0 && pid == Environment.ProcessId && Win32.IsWindowVisible(found) != 0) return found;
+        return 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct NOTIFYICONIDENTIFIER { public uint cbSize; public nint hWnd; public uint uID; public Guid guidItem; }
+    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
+    [DllImport("user32.dll")] static extern nint SendMessageW(nint window, uint message, nint w, nint l);
+    [DllImport("user32.dll")] static extern int GetMenuItemCount(nint menu);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(nint window, ref POINT p);
 }

@@ -12,7 +12,11 @@ if (args is ["--icon", var iconPath]) { IconFile.Write(iconPath); return 0; }
 var clock = Stopwatch.StartNew();
 if (live)
 {
-    await LiveTests.RunAsync();
+    // Like the program itself: drag and drop needs a single-threaded apartment.
+    var ui = new Thread(LiveTests.Run);
+    ui.SetApartmentState(ApartmentState.STA);
+    ui.Start();
+    ui.Join();
     Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
     return T.Failed == 0 ? 0 : 1;
 }
@@ -22,6 +26,7 @@ TextTests.Run();
 RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();
+DisplayTests.Run();
 await UiTests.RunAsync();
 Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
 return T.Failed == 0 ? 0 : 1;
