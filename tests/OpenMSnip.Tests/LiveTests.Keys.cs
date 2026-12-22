@@ -14,11 +14,18 @@ public static partial class LiveTests
 {
     const ushort Ctrl = 0x11, Alt = 0x12, Shift = 0x10;
 
-    /// <summary>Presses the keys one after the other, holds them together and releases them.</summary>
+    /// <summary>
+    /// Presses the keys one after the other, holds them together and releases them. This happens on another thread: a
+    /// dialog that opens meanwhile keeps the thread of the windows, and the keys would stay down until it closes.
+    /// </summary>
     static async Task Press(params ushort[] keys)
     {
-        foreach (var key in keys) { Send(key, up: false); await Task.Delay(15); }
-        foreach (var key in keys.Reverse()) { Send(key, up: true); await Task.Delay(15); }
+        await Task.Run(() =>
+        {
+            int down = 0;
+            try { for (; down < keys.Length; down++) { Send(keys[down], up: false); Thread.Sleep(15); } }
+            finally { while (--down >= 0) { Send(keys[down], up: true); Thread.Sleep(15); } }
+        });
         await Task.Delay(120);
 
         static unsafe void Send(ushort key, bool up)
@@ -100,9 +107,15 @@ public static partial class LiveTests
                 var person = Task.Run(async () =>
                 {
                     nint dialog = await Until("the dialog of Ctrl+Shift+S", () => OwnWindow(title));
-                    await Until("the keyboard for the dialog", () => Win32.GetForegroundWindow() == dialog);
-                    await PressIn(dialog, 27);
-                    await Until("the end of the dialog", () => OwnWindow(title) == 0);
+                    try
+                    {
+                        await Until("the keyboard for the dialog", () => Win32.GetForegroundWindow() == dialog);
+                        // The dialog is on the screen before it listens to keys, so Esc is pressed until it is gone.
+                        for (int i = 0; i < 15 && OwnWindow(title) != 0; i++) { await Task.Delay(400); if (Win32.GetForegroundWindow() == dialog) await Press(27); }
+                        await Until("the end of the dialog", () => OwnWindow(title) == 0);
+                    }
+                    // Never leave it on the screen, whatever happened: WM_COMMAND with "Cancel".
+                    finally { if (OwnWindow(title) != 0) PostMessageW(dialog, 0x111, 2, 0); }
                 });
                 await PressIn(window, Ctrl, Shift, (ushort)'S');
                 await person;
