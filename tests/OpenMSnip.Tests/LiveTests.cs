@@ -35,7 +35,7 @@ public static partial class LiveTests
         AwAppBuilder.Create().UsePlatform(platform).UseGpuRenderer().UseShutdownMode(ShutdownMode.OnExplicitShutdown).Run<LiveApp>([]);
         (platform as IDisposable)?.Dispose();
         if (Failed > 0 && File.Exists(Log.FilePath)) Console.WriteLine("--- log\n" + File.ReadAllText(Log.FilePath));
-        try { Directory.Delete(s_home, true); } catch (IOException) { }
+        try { Directory.Delete(s_home, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public sealed class LiveApp : Application
@@ -243,6 +243,21 @@ public static partial class LiveTests
     {
         var region = Target.Region(20, 12, 620, 400);
 
+        await Live("live: preparing the first capture is invisible and takes no focus", async () =>
+        {
+            nint focus = Win32.GetForegroundWindow();
+            var prepare = CaptureSession.WarmUpAsync();
+            while (!prepare.IsCompleted)
+            {
+                Equal(focus, Win32.GetForegroundWindow(), "the focus stays");
+                True(!CaptureSession.IsActive, "a capture can start meanwhile");
+                nint window = OwnWindow("OpenMSnip");
+                if (window != 0 && Win32.GetWindowRect(window, out var r) != 0) True(!Displays.All().Any(d => d.Contains(r.Left, r.Top) || d.Contains(r.Right, r.Bottom)), $"the window is out of sight: {r.Left},{r.Top}");
+                await Task.Delay(10);
+            }
+            await prepare;
+            await Until("the end", () => OwnWindow("OpenMSnip") == 0);
+        });
         await Live("live: capture, draw a rectangle and copy", async () =>
         {
             await Target.Set();

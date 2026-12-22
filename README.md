@@ -5,8 +5,9 @@ A screenshot tool for Windows: capture, annotate, pin, scroll, read text and tra
 OpenMSnip is an **unofficial port** of the macOS app [MSnip](https://github.com/xy-tuoren/MSnip) by xy-tuoren, rewritten in C# on
 [AwAUI](https://github.com/AwAUI/AwAUI). It is not affiliated with or endorsed by the MSnip author.
 
-> **Work in progress.** The list below says what exists today. Most of it is covered by automated tests on a simulated
-> desktop. On a real desktop, only starting the app, capturing and recording have been tried, on one Windows 10 computer.
+## Install
+
+Download `OpenMSnip-<version>-win-x64.zip` from the [releases](https://github.com/DEVfancybear/OpenMSnip/releases), unpack it into a folder of your own and start `OpenMSnip.exe`. It needs Windows 10 (19041) or later, 64-bit; .NET is included. The program is not signed, so Windows may warn before the first start. OpenMSnip then waits in the notification area next to the clock.
 
 ## What works
 
@@ -38,9 +39,9 @@ All of them can be changed in the settings.
 
 ## Limits
 
-- Several displays, and displays with different scaling, have not been tested.
-- The translation and formula services have been tested against simulated answers only, not with real accounts.
-- Recording the microphone, and dragging pictures from the shelf into other programs, have not been tested on a real desktop.
+- Tested on one Windows 10 computer with one display. Several displays, and displays with different scaling, have only been tested with a simulated arrangement.
+- Google translation has been tested with the real service. All other translation and formula services need an account and have been tested against simulated answers only.
+- The bar next to selected text appears only in programs that tell Windows which text is selected. Older programs do not; use the shortcuts there.
 - The preview in the recording window plays without sound; the saved video has it.
 - The Chinese interface of the original is not included.
 - Text recognition only knows the languages whose OCR pack is installed in Windows.
@@ -63,7 +64,10 @@ Tests:
 ```powershell
 dotnet run --project tests/OpenMSnip.Tests
 dotnet run --project tests/OpenMSnip.Tests -- "ui settings" --out screens
+dotnet run --project tests/OpenMSnip.Tests -- --live
 ```
+
+The first line runs everything that works without a screen. `--live` uses the real desktop for about a minute and a half: it opens a window of its own, captures, records, scrolls, pins and translates in it, and drags files to and from a small helper window. It waits until nobody uses mouse and keyboard, moves the mouse in some tests, sends a few English sentences to Google, listens to the microphone for two seconds without keeping the sound, and puts the clipboard back at the end. A name filter works with both.
 
 `src/OpenMSnip.Core` holds the logic without windows, `src/OpenMSnip` the app, `tests/OpenMSnip.Tests` a console test runner.
 

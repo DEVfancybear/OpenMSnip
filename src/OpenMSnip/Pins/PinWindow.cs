@@ -236,7 +236,8 @@ public sealed class PinView : Component
             ink.Paint(dc, Renderer, ink.Limit);
             dc.Restore();
         }
-        dc.StrokeRect(r.Inflate(0.5f), _hover || Editing ? Theme.Accent : Color.White.WithAlpha(0.35f * alpha), new Stroke(_hover ? 1.5f : 1));
+        // The border lies outside of the picture, whose pixels stay as they are.
+        dc.StrokeRect(r.Inflate(_hover ? 0.75f : 0.5f), _hover || Editing ? Theme.Accent : Color.White.WithAlpha(0.35f * alpha), new Stroke(_hover ? 1.5f : 1));
     }
 
     void Down(PointerEvent e)

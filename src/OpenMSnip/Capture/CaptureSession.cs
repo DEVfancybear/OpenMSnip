@@ -52,9 +52,41 @@ public sealed class CaptureSession
 
     public static void CancelCurrent() => s_current?.Cancel();
 
+    /// <summary>
+    /// The first window needs about a second, because the graphics device and the code have to load. This opens an overlay
+    /// out of sight shortly after the start, so that the first capture is as quick as the later ones.
+    /// </summary>
+    public static async Task WarmUpAsync()
+    {
+        if (s_current is not null) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        const int far = -30000;
+        var bounds = new PixelRect(far, far, 640, 400);
+        var display = new Display(0, "", bounds, bounds, 1, false);
+        var session = new CaptureSession(null, _ => { }) { _drawn = true };
+        await Task.Run(() => { ScreenCapture.Capture(new PixelRect(0, 0, 1, 1)).Dispose(); WindowFinder.Snapshot(false); });
+        using var shot = Pixels.Render(new PixelSize(bounds.Width, bounds.Height), 1, _ => { }, Color.Black);
+        using var view = new CaptureView(session, display, shot);
+        var window = new Window(new WindowOptions
+        {
+            Title = "OpenMSnip", Decorations = WindowDecorations.None, ShowInTaskbar = false, ShowActivated = false, CanActivate = false, Resizable = false,
+            Position = new Point(far, far), Size = display.LogicalSize,
+        }) { Content = view };
+        window.Show();
+        await Task.Delay(150);
+        view.Preview(new Rect(100, 60, 300, 200));
+        await Task.Delay(150);
+        window.Close();
+        Log.Info("capture", $"Prepared in {clock.ElapsedMilliseconds} ms");
+    }
+
+    readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    bool _drawn;
+    internal void Drawn() { if (!_drawn) Log.Info("capture", $"First picture after {_clock.ElapsedMilliseconds} ms"); _drawn = true; }
+
     void Open(IReadOnlyList<(Display Display, Bitmap Shot)>? prepared, IReadOnlyList<WindowInfo>? windows)
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var clock = _clock;
         var displays = prepared?.Select(p => p.Display).ToList() ?? Displays.All();
         if (displays.Count == 0) throw new InvalidOperationException("No display was found.");
         var shots = new Bitmap[displays.Count];

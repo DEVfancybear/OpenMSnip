@@ -33,6 +33,7 @@ public sealed partial class CaptureView : Component, IDisposable
     string _cursor = "crosshair";
     ColorCopyFormat _format = App.Config.ColorFormat;
     bool _tips = App.Config.ShowShortcutTips, _magnifier = App.Config.ShowMagnifier, _magnifierForced, _caliper, _eyedropper, _relative;
+    bool _drawn;
     bool _autoSnap = App.Config.AutoSnap != AutoSnapMode.Off;
     float _radiusRatio = App.Config.CornerRadiusRatio;
     BackdropStyle _backdrop;
@@ -66,6 +67,8 @@ public sealed partial class CaptureView : Component, IDisposable
     }
 
     public void FocusCanvas() => Ui.Post(() => _root.Current?.Focus());
+    /// <summary>Shows a selection with its toolbar, as after dragging.</summary>
+    internal void Preview(Rect selection) { SetSelection(selection); Refresh(); }
     void Repaint() => (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint();
     void Refresh() { Invalidate(); Repaint(); }
 

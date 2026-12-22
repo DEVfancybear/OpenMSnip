@@ -38,6 +38,12 @@ public static unsafe class WindowExtensions
 
     public static PixelRect PhysicalBounds(this Window w) => Win32.GetWindowRect(w.Hwnd(), out var r) != 0 ? r.ToPixelRect() : default;
 
+    /// <summary>Above all other windows that stay on top, without taking the focus.</summary>
+    public static void BringToTop(this Window w)
+    {
+        if (w.Hwnd() is var hwnd and not 0) Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+    }
+
     /// <summary>Hides the window from screen captures and recordings (Windows 10 2004 or later).</summary>
     public static bool ExcludeFromCapture(this Window w, bool exclude = true) =>
         Win32.SetWindowDisplayAffinity(w.Hwnd(), exclude ? Win32.WDA_EXCLUDEFROMCAPTURE : Win32.WDA_NONE) != 0;

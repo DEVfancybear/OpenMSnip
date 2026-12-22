@@ -43,6 +43,7 @@ public sealed class AppHost : Application
         App.Controller = new AppController(() => Lifetime!.Shutdown());
         App.Controller.Start();
         Services.Updater.ReportResult();
+        Ui.After(600, () => Ui.Run("capture", Capture.CaptureSession.WarmUpAsync));
         if (OpenSettings) Ui.Post(AppController.ShowSettings);
         if (Wake is { } wake) new Thread(() => { while (wake.WaitOne()) Ui.Post(AppController.ShowSettings); }) { IsBackground = true, Name = "Wake" }.Start();
     }

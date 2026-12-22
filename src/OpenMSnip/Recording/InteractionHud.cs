@@ -82,11 +82,13 @@ public sealed class InteractionHud : IDisposable
     {
         if (_animating) return;
         _animating = true;
-        while (!_closed)
+        for (int step = 0; !_closed; step++)
         {
             long now = Environment.TickCount64;
             _clicks.RemoveAll(c => now - c.Time > 450);
             if (now - _keysAt > 1600) _keys = "";
+            // A click may bring a window to the front that also stays on top.
+            if (step % 5 == 1) _window.BringToTop();
             Repaint();
             if (_clicks.Count == 0 && _keys.Length == 0) break;
             await Task.Delay(16);

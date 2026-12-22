@@ -131,6 +131,51 @@ public static partial class LiveTests
             True(profile.Audio is { SampleRate: AudioTrack.Rate, ChannelCount: 2 }, "the video has a sound track");
             File.Delete(path);
         });
+        await Live("live mouse: a recording shows exactly the region, and marks a click", async () =>
+        {
+            await Target.Set();
+            var display = Displays.At(region.X, region.Y);
+            using var before = ScreenCapture.Capture(region);
+            App.Config.Recording = App.Config.Recording with { Countdown = false, ShowCursor = false };
+            (App.Config.RecordingFormat, App.Config.RecordInteractionHud) = (RecordingFormat.Gif, true);
+            Clip? result = null;
+            var session = new RecordingSession(display, region, c => result = c);
+            session.Start();
+            await Until("the recording", () => session.State == RecordingState.Recording);
+            await Task.Delay(500);
+            await Target.Set(offset: 90);
+            using var after = ScreenCapture.Capture(region);
+            await Task.Delay(400);
+            // The click brings the recorded window, which also stays on top, to the front.
+            Win32.SetForegroundWindow(GetShellWindow());
+            s_movedMouse = true; s_placed = null;
+            var (x, y) = (region.X + 480, region.Y + 200);
+            MoveTo(x, y); await Task.Delay(100); MoveTo(x, y);
+            Mouse(2); await Task.Delay(120); Mouse(4);
+            await Task.Delay(1200);
+            session.Finish();
+            using var clip = await Until("the clip", () => result);
+            Equal((region.Width, region.Height), (clip.Frames.Width, clip.Frames.Height));
+            var pixels = new uint[region.Width * region.Height];
+            double Share(int frame, Bitmap picture, Func<int, int, bool> where)
+            {
+                clip.Frames.Read(frame, pixels);
+                int different = 0, all = 0;
+                for (int py = 0; py < region.Height; py++) for (int px = 0; px < region.Width; px++)
+                {
+                    if (!where(px, py)) continue;
+                    all++;
+                    var c = picture.Sample(px, py); uint p = pixels[py * region.Width + px];
+                    if (Math.Abs((int)(p >> 16 & 255) - c.R) + Math.Abs((int)(p >> 8 & 255) - c.G) + Math.Abs((int)(p & 255) - c.B) > 6) different++;
+                }
+                return (double)different / all;
+            }
+            bool AtClick(int px, int py) => Math.Abs(px - 480) < 30 && Math.Abs(py - 200) < 30;
+            Equal(0.0, Share(0, before, (_, _) => true), "the first picture is what was on the screen");
+            Equal(0.0, Share(clip.Frames.Count - 1, after, (px, py) => !AtClick(px, py)), "the last picture is what was on the screen");
+            True(Enumerable.Range(0, clip.Frames.Count).Any(i => clip.Frames.TimeOf(i) > 700 && Share(i, after, AtClick) > 0.05), "the click is marked");
+            True(clip.Frames.Duration is > 1800 and < 6000, $"{clip.Frames.Duration} ms");
+        });
         await Live("live net: Google translates text and a picture in place", async () =>
         {
             await Target.Set();
@@ -325,5 +370,6 @@ public static partial class LiveTests
     [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
     [DllImport("user32.dll")] static extern nint SendMessageW(nint window, uint message, nint w, nint l);
     [DllImport("user32.dll")] static extern int GetMenuItemCount(nint menu);
+    [DllImport("user32.dll")] static extern nint GetShellWindow();
     [DllImport("user32.dll")] static extern bool ClientToScreen(nint window, ref POINT p);
 }
