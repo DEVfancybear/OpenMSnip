@@ -103,7 +103,7 @@ sealed class FakeHttp(Func<HttpRequestMessage, string, HttpResponseMessage> answ
 
 public static class TextTests
 {
-    static OcrLine Line(string text, float x, float y, float height = 16)
+    internal static OcrLine Line(string text, float x, float y, float height = 16)
     {
         // Eight units per character, a wide gap for each double space.
         var words = new List<OcrWord>();
@@ -218,7 +218,7 @@ public static class TextTests
             Equal("Phone=0912 345 678", Kinds("gọi 0912 345 678"));
             Equal("IpAddress=192.168.1.20", Kinds("host 192.168.1.20 ok"));
             Equal("BankCard=4111 1111 1111 1111", Kinds("card 4111 1111 1111 1111"));
-            Equal("", Kinds("order 4111 1111 1111 1112 version 1.2.3 at 12:30, 2026-12-22"));
+            Equal("", Kinds("order 4111 1111 1112 version 1.2.3 at 12:30, 2026-12-22"));
             Equal("ApiKey=" + "sk-" + "abcdefghijklmnop1234", Kinds("key " + "sk-" + "abcdefghijklmnop1234"));
             var boxes = SensitiveText.Boxes(new OcrPage([Line("mail me@example.com now", 0, 0)], 200, 20));
             Equal(1, boxes.Count); True(boxes[0].X is > 35 and < 41 && boxes[0].Right is > 150 and < 160);

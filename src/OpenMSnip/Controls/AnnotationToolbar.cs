@@ -68,16 +68,14 @@ public static class AnnotationToolbar
     /// <summary>Variants of the active group, size and colors. Null when nothing is being drawn or edited.</summary>
     public static Node? StyleRow(AnnotationInteractor ink, Action<string?> hover, Extras? extras = null)
     {
-        if (ink.Tool is null && ink.Selected is null) return null;
+        if (ink.StyledTool is not { } kind) return null;
         var row = new NodeList();
         void Separate() { if (row.Count > 0) row.Add(Separator()); }
         if (ink.Tool is { } tool && s_groups.First(g => g.Contains(tool)) is { Length: > 1 } group)
             foreach (var t in group) row.Add(Ui.IconButton(Icon(t), Name(t), _ => { if (ink.Tool != t) ink.ToggleTool(t); }, ink.Tool == t, hover: hover));
-        var item = ink.Selected is { } s && s < ink.Items.Count ? ink.Items[s] : null;
-        var kind = ink.Tool ?? item?.Tool ?? ToolKind.Rect;
-        var style = item?.Style ?? ink.Style;
+        var style = ink.ShownStyle;
         if (kind == ToolKind.Text)
-            row.Add(Ui.IconButton("capsule", L.T("Text background") + $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.TextCapsule))})", _ => ink.SetStyle(x => x with { TextCapsule = !x.TextCapsule }), style.TextCapsule, hover: hover));
+            row.Add(Ui.IconButton("capsule", L.T("Text background") + $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.TextCapsule))})", _ => ink.ToggleTextBackground(), style.TextCapsule, hover: hover));
 
         if (kind != ToolKind.Spotlight)
         {
@@ -118,7 +116,8 @@ public static class AnnotationToolbar
             if (!AnnotationStyle.Presets.Contains(style.Color)) row.Add(Swatch(style.Color, true, () => { }));
             if (extras?.PickColor is { } pick) row.Add(Ui.IconButton("eyedropper", L.T("Take a color from the screen") + $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.Eyedropper))})", _ => pick(), extras.Picking, hover: hover));
         }
-        return new Div { Class = "tb row2", Children = row };
+        // While a text is typed, the row changes it and leaves the keyboard focus with it.
+        return new Div { Class = "tb row2", Children = row, OnPointerDownCapture = e => { if (ink.Editing is not null) e.PreventDefault(); } };
     }
 
     static Div Swatch(Color color, bool on, Action click) => new()

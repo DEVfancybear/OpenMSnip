@@ -82,6 +82,21 @@ public static class AnnotationEditing
         return null;
     }
 
+    /// <summary>What is being changed while a handle is dragged: size in pixels, text size, or length and angle.</summary>
+    public static string Readout(this Annotation a, AnnotationHandle handle, float scale)
+    {
+        int Px(float v) => (int)MathF.Round(v * scale);
+        switch (a.Tool)
+        {
+            case ToolKind.Text: return $"{(int)MathF.Round(a.Style.FontSize)} pt";
+            case ToolKind.Step: return $"{Px(handle == AnnotationHandle.StepTail ? Geometry.Distance(a.Start, a.End) : a.Style.StepRadius * 2)} px";
+            case ToolKind.Arrow or ToolKind.Line:
+                int angle = (int)MathF.Round(MathF.Atan2(a.Start.Y - a.End.Y, a.End.X - a.Start.X) * 180 / MathF.PI);
+                return $"{Px(Geometry.Distance(a.Start, a.End))} px · {(angle + 360) % 360}°";
+            default: var box = a.HandleBox ?? a.Bounds; return $"{Px(box.Width)} × {Px(box.Height)}";
+        }
+    }
+
     /// <summary>Limits a move so that part of the mark always stays inside the selection.</summary>
     public static Point ClampMove(this Annotation a, float dx, float dy, Rect limit)
     {

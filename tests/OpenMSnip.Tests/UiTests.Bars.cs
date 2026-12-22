@@ -63,12 +63,13 @@ public static partial class UiTests
             App.Config.LineWidth = 3;
             var r = await After(async w =>
             {
-                await Push(w, "Rectangle");
+                // The button brings the variant used last, the row chooses the plain rectangle.
+                await Push(w, "Rectangle"); await Push(w, "Rectangle");
                 await Push(w, "Width: 10");
                 await Click(w, Named(w, "#34c759").GetBoundingClientRect().Center);
-                await Drag(w, new Point(230, 180), new Point(300, 220));
+                await Drag(w, new Point(230, 180), new Point(300, 220)); await Click(w, new Point(470, 330));
                 await Push(w, "Width: 2");
-                await Drag(w, new Point(330, 180), new Point(400, 220));
+                await Drag(w, new Point(330, 180), new Point(400, 220)); await Click(w, new Point(470, 330));
                 var slider = Named(w, "Width").Parent!.Children.First(e => e.AriaLabel == "Width").GetBoundingClientRect();
                 await Click(w, new Point(slider.X + slider.Width / 2, slider.Center.Y));
                 await Drag(w, new Point(330, 240), new Point(400, 300));
@@ -78,8 +79,8 @@ public static partial class UiTests
             True(r is null);
             r = await After(async w =>
             {
-                await Push(w, "Rectangle"); await Push(w, "Width: 10"); await Push(w, "#34c759"); await Drag(w, new Point(230, 180), new Point(300, 220));
-                await Push(w, "Width: 2"); await Drag(w, new Point(330, 180), new Point(400, 220));
+                await Push(w, "Rectangle"); await Push(w, "Rectangle"); await Push(w, "Width: 10"); await Push(w, "#34c759"); await Drag(w, new Point(230, 180), new Point(300, 220)); await Click(w, new Point(470, 330));
+                await Push(w, "Width: 2"); await Drag(w, new Point(330, 180), new Point(400, 220)); await Click(w, new Point(470, 330));
                 var slider = Tree(w).First(e => e.AriaLabel == "Width").GetBoundingClientRect();
                 await Click(w, new Point(slider.X + slider.Width / 2, slider.Center.Y)); await Drag(w, new Point(330, 240), new Point(400, 300));
                 await Push(w, "Undo"); await Push(w, "Undo"); await Push(w, "Redo"); await Push(w, "Redo");

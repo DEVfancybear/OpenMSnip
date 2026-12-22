@@ -198,8 +198,7 @@ public sealed partial class AppController(Action shutdown)
             case CaptureAction.QuickSave: path = await ImageActions.QuickSaveAsync(image, r.Folder); break;
             case CaptureAction.SaveAs: path = await ImageActions.SaveAsAsync(image); break;
             case CaptureAction.Pin:
-                bool plain = r.Options.Backdrop == BackdropStyle.None;
-                Pins.Pin(image, scale, plain ? r.Region : null);
+                Pins.Pin(image, scale, r.Place);
                 break;
             case CaptureAction.Shelf: AddToShelf(image); break;
         }

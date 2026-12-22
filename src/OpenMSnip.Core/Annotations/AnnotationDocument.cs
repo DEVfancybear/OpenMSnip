@@ -73,6 +73,20 @@ public sealed class AnnotationDocument
         Items = [];
     }
 
+    /// <summary>Moves every mark with the region below it. The history moves too, so that undo puts marks back where they belong now.</summary>
+    public void MoveAll(float dx, float dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        // Snapshots share marks, so each one is moved once.
+        var moved = new Dictionary<Annotation, Annotation>(ReferenceEqualityComparer.Instance);
+        Annotation One(Annotation a) => moved.TryGetValue(a, out var m) ? m : moved[a] = a.Translate(dx, dy);
+        ImmutableList<Annotation> Move(ImmutableList<Annotation> marks) => marks.IsEmpty ? marks : [.. marks.Select(One)];
+        Items = Move(Items);
+        _pending = _pending is { } before ? Move(before) : null;
+        for (int i = 0; i < _undo.Count; i++) _undo[i] = Move(_undo[i]);
+        for (int i = 0; i < _redo.Count; i++) _redo[i] = Move(_redo[i]);
+    }
+
     /// <summary>Adds an offset copy kept inside the bounds. A copied step gets the next number.</summary>
     public int? PasteCopy(Annotation source, Rect? within = null, float dx = 16, float dy = 16)
     {

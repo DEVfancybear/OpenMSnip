@@ -12,7 +12,7 @@ namespace OpenMSnip.Capture;
 public sealed partial class CaptureView : Component, IDisposable
 {
     enum Drag { None, Pending, Create, Move, Resize }
-    enum Panel { None, Radius, Backdrop, Watermark }
+    enum Panel { None, Radius, Backdrop, Watermark, Window }
 
     readonly CaptureSession _session;
     readonly Display _display;
@@ -32,7 +32,7 @@ public sealed partial class CaptureView : Component, IDisposable
     string? _hint;
     string _cursor = "crosshair";
     ColorCopyFormat _format = App.Config.ColorFormat;
-    bool _tips = App.Config.ShowShortcutTips, _magnifier = App.Config.ShowMagnifier, _magnifierForced, _caliper, _eyedropper, _relative;
+    bool _alt, _tips = App.Config.ShowShortcutTips, _magnifier = App.Config.ShowMagnifier, _magnifierForced, _caliper, _eyedropper, _relative;
     bool _drawn;
     bool _autoSnap = App.Config.AutoSnap != AutoSnapMode.Off;
     float _radiusRatio = App.Config.CornerRadiusRatio;
@@ -52,7 +52,7 @@ public sealed partial class CaptureView : Component, IDisposable
         {
             int preset = Array.IndexOf(AnnotationStyle.Presets, style.Color);
             if (preset >= 0) Config.ColorIndex = preset;
-            (Config.LineWidth, Config.TextCapsule) = (style.LineWidth, style.TextCapsule);
+            (Config.LineWidth, Config.FontSize, Config.BlockSize, Config.TextCapsule) = (style.LineWidth, style.FontSize, style.BlockSize, style.TextCapsule);
             App.SaveConfig();
         };
         var cursor = Win32.CursorPosition;
@@ -82,7 +82,8 @@ public sealed partial class CaptureView : Component, IDisposable
     public void ClearSelection()
     {
         if (_selection is null && !_hasMouse) return;
-        (_selection, _drag, _panel, _hasMouse) = (null, Drag.None, Panel.None, false);
+        SetSelection(null);
+        (_drag, _panel, _hasMouse) = (Drag.None, Panel.None, false);
         _ink.Reset();
         Refresh();
     }
@@ -91,6 +92,15 @@ public sealed partial class CaptureView : Component, IDisposable
     {
         _selection = r is { } v ? Snap(Geometry.Clamp(v, Bounds)) : null;
         _ink.Limit = _selection ?? default;
+        ScanCodes();
+    }
+
+    /// <summary>Puts the region somewhere else in the same size and takes its marks along.</summary>
+    void MoveSelection(Rect r)
+    {
+        if (_selection is not { } old) return;
+        SetSelection(r);
+        _ink.MoveAll(_selection!.Value.X - old.X, _selection.Value.Y - old.Y);
     }
 
     /// <summary>Aligns a rectangle to whole physical pixels.</summary>
@@ -113,8 +123,18 @@ public sealed partial class CaptureView : Component, IDisposable
         _ink.CommitText();
         if (_selection is null && HoverRect is { } hover) SetSelection(hover);
         if (_selection is not { } selection) { SetSelection(Bounds); selection = _selection!.Value; }
+        if (LeastSize(action) is { } least && (selection.Width < least.Width || selection.Height < least.Height))
+        {
+            Toast.Show(L.T("The region must be at least {0} × {1} for this", least.Width, least.Height), ToastKind.Info);
+            if (_session.Immediate is not null) SetSelection(null);
+            Refresh();
+            return;
+        }
         _session.Complete(new CaptureResult(action, _display, _shot, selection, [.. _ink.Items], Options, alternate, folder));
     }
+
+    /// <summary>Scrolling needs a part of the page to recognize it again, and videos have a smallest size.</summary>
+    static Size? LeastSize(CaptureAction action) => action switch { CaptureAction.LongShot => new Size(48, 64), CaptureAction.Record => new Size(48, 48), _ => null };
 
     // ---- layout ----
 
@@ -130,14 +150,22 @@ public sealed partial class CaptureView : Component, IDisposable
         .chip { padding: 3px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; color: var(--tb-ink); white-space: nowrap; }
         .chip:hover { background-color: var(--tb-hover); }
         .chip.on { background-color: var(--tb-on); color: var(--tb-accent); font-weight: 600; }
+        .window-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+        .field.percent { width: 44px; min-width: 0; }
         .field { width: 130px; height: 24px; font-size: 12px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--tb-edge); color: var(--tb-ink); background-color: var(--tb-hover); }
         .modes { position: absolute; left: 0; right: 0; top: 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
         .tb.mode-bar { height: 46px; gap: 4px; padding: 0 6px; border-radius: 11px; }
         .tb .ib.mode { height: 34px; padding: 0 11px; gap: 7px; }
         .tb .ib.mode.on { background-color: #0c6ef3; color: #ffffff; }
         .mode-hint { padding: 4px 11px; font-size: 12px; }
-        .tips { position: absolute; left: 18px; bottom: 18px; padding: 10px 14px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
-        .tip-key { min-width: 74px; color: #8fbcff; font-weight: 600; }
+        .tips { position: absolute; padding: 0 14px; display: flex; flex-direction: column; font-size: 12px; border-radius: 12px; pointer-events: none; }
+        .tips-head { height: 34px; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; }
+        .tips-title { font-weight: 700; color: #8fbcff; }
+        .tips-soft { font-size: 11px; color: #a9b1c2; }
+        .tip-row { height: 26px; display: flex; flex-direction: row; align-items: center; gap: 10px; }
+        .tip-keys { display: flex; flex-direction: row; justify-content: flex-end; }
+        .tip-key { padding: 2px 7px; min-width: 10px; text-align: center; border-radius: 5.5px; font-size: 11.5px; font-weight: 600; color: #ffffff; background-color: #ffffff26; white-space: nowrap; }
+        .tip-text { white-space: nowrap; color: #e5e9f2; }
         """;
 
     protected override Node Build()
@@ -147,9 +175,19 @@ public sealed partial class CaptureView : Component, IDisposable
             new DrawingSurface(Paint) { Class = "cap-surface", Ref = _surface, Style = $"cursor:{_cursor}" },
         };
         if (_ink.BuildEditor(Point.Zero) is { } editor) children.Add(editor);
-        if (_selection is { } selection && _drag is Drag.None && !_ink.IsDragging && _session.Immediate is null) { children.Add(BuildPills(selection)); children.Add(BuildBars(selection)); }
-        if (Config.ShowModeBar && _selection is null && _drag == Drag.None && _hasMouse) children.Add(BuildModes());
-        if (_tips && _selection is null && _session.Immediate is null && _drag == Drag.None && _hasMouse) children.Add(BuildTips());
+        (_barsBox, _pillsBox, _codePlaces) = (default, default, []);
+        if (_selection is { } selection && _drag is Drag.None && !_ink.IsDragging && _session.Immediate is null)
+        {
+            var (pills, bars) = (BuildPills(selection), BuildBars(selection));
+            foreach (var code in BuildCodes(selection)) children.Add(code);
+            children.Add(pills);
+            children.Add(bars);
+        }
+        bool modes = Config.ShowModeBar && _selection is null && _drag == Drag.None && _hasMouse;
+        _modesBox = modes ? new Rect(Bounds.Width / 2 - 330, 16, 660, 80) : default;
+        if (modes) children.Add(BuildModes());
+        _tipsBox = default;
+        if (_tips && _drag == Drag.None && !_ink.IsDragging && _ink.Editing is null && _hasMouse && BuildTips() is { } tips) children.Add(tips);
         return new Div
         {
             Class = "root cap " + AnnotationToolbar.Tone, Ref = _root, TabIndex = 0, Children = children,
@@ -163,6 +201,9 @@ public sealed partial class CaptureView : Component, IDisposable
     readonly Ref<Element> _bars = new();
     /// <summary>Where the user dragged the bars to, and where the grip is held.</summary>
     Point? _barsAt, _barsGrip;
+    /// <summary>Where the bars and the buttons beside the region are, so that labels and tips keep away from them. Empty while they are hidden.</summary>
+    Rect _barsBox, _pillsBox, _modesBox;
+    IReadOnlyList<Rect> _codePlaces = [];
     bool _saveMenu, _stackedUp;
 
     Node BuildBars(Rect selection)
@@ -175,9 +216,11 @@ public sealed partial class CaptureView : Component, IDisposable
 
         const float height = 122, margin = 8;
         var inv = System.Globalization.CultureInfo.InvariantCulture;
+        float tall = bars.Count * 41 - 5;
         if (_barsAt is { } at)
         {
             bool up = _stackedUp = at.Y > Bounds.Height - height;
+            _barsBox = new Rect(at.X, up ? at.Y + 36 - tall : at.Y, BarWidth, tall);
             string place = up ? string.Create(inv, $"bottom:{Bounds.Height - at.Y - 36}px;flex-direction:column-reverse") : string.Create(inv, $"top:{at.Y}px");
             return new Div { Class = "bars start", Ref = _bars, Style = string.Create(inv, $"left:{at.X}px;{place}"), Children = bars, OnPointerDown = e => e.StopPropagation() };
         }
@@ -187,6 +230,7 @@ public sealed partial class CaptureView : Component, IDisposable
         bool start = selection.Right < BarWidth + margin;
         string x = start ? string.Create(inv, $"left:{Math.Clamp(selection.X, margin, MathF.Max(margin, Bounds.Width - BarWidth))}px") : string.Create(inv, $"right:{MathF.Max(margin, Bounds.Width - selection.Right)}px");
         _stackedUp = !below && above;
+        _barsBox = new Rect(start ? Math.Clamp(selection.X, margin, MathF.Max(margin, Bounds.Width - BarWidth)) : selection.Right - BarWidth, _stackedUp ? selection.Y - margin - tall : top, BarWidth, tall);
         string y = _stackedUp ? string.Create(inv, $"bottom:{Bounds.Height - selection.Y + margin}px;flex-direction:column-reverse") : string.Create(inv, $"top:{top}px");
         return new Div { Class = "bars" + (start ? " start" : ""), Ref = _bars, Style = $"{x};{y}", Children = bars, OnPointerDown = e => e.StopPropagation() };
     }
@@ -201,16 +245,24 @@ public sealed partial class CaptureView : Component, IDisposable
         float x = selection.Right + margin + width <= Bounds.Width ? selection.Right + margin : selection.X - margin - width >= 0 ? selection.X - margin - width : selection.Right - margin - width;
         // Beside a low region the lower end is aligned, because the bars may continue below.
         float y = Math.Clamp(selection.Height < height && selection.Bottom - height >= 0 ? selection.Bottom - height : selection.Y, 4, MathF.Max(4, Bounds.Height - height - 4));
-        Node Pill(string icon, string tip, Action click, bool on) => Ui.IconButton(icon, tip, _ => click(), on, hover: SetHint);
+        _pillsBox = new Rect(x, y, width, height);
+        // Alt turns a setting off again, the wheel changes it without its panel.
+        Node Pill(string icon, string tip, Action click, Action off, bool on, Action<int, bool>? wheel = null)
+        {
+            var button = Ui.IconButton(icon, tip, e => { if (e.Modifiers.Has(AwAUI.Platform.KeyModifiers.Alt)) off(); else click(); Refresh(); }, on, hover: SetHint);
+            if (wheel is not null) button.OnWheel = e => { e.StopPropagation(); wheel(e.DeltaY < 0 ? 1 : -1, e.Modifiers.Has(AwAUI.Platform.KeyModifiers.Alt)); };
+            return button;
+        }
         return new Div
         {
             Class = "pills", Style = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"left:{x}px;top:{y}px"), OnPointerDown = e => e.StopPropagation(),
             Children =
             [
-                Pill("radius", Tip("Rounded corners", CanvasAction.CornerRadius), () => TogglePanel(Panel.Radius), _panel == Panel.Radius || _radiusRatio > 0),
-                Pill("backdrop", L.T("Gradient background"), () => TogglePanel(Panel.Backdrop), _panel == Panel.Backdrop || _backdrop != BackdropStyle.None),
-                Pill("sign", Tip("Watermark", CanvasAction.Watermark), () => TogglePanel(Panel.Watermark), _panel == Panel.Watermark || _watermark != WatermarkStyle.None),
-                Pill("window", Tip("Fit to the window below", CanvasAction.SnapWindow), () => Run(CanvasAction.SnapWindow, false, false), false),
+                Pill("radius", Tip("Rounded corners", CanvasAction.CornerRadius, ", " + L.T("Alt+click: off, wheel: size")), () => TogglePanel(Panel.Radius), () => SetCorners(0), _panel == Panel.Radius || _radiusRatio > 0, (d, _) => StepCorners(d * 5)),
+                Pill("backdrop", $"{L.T("Gradient background")} ({L.T("Alt+click: off")})", () => TogglePanel(Panel.Backdrop), () => _backdrop = BackdropStyle.None, _panel == Panel.Backdrop || _backdrop != BackdropStyle.None),
+                Pill("sign", Tip("Watermark", CanvasAction.Watermark, ", " + L.T("Alt+click: off, wheel: size, Alt+wheel: opacity")), () => TogglePanel(Panel.Watermark), () => _watermark = WatermarkStyle.None, _panel == Panel.Watermark || _watermark != WatermarkStyle.None,
+                    (d, alt) => { if (alt) FadeWatermark(d * 0.05f); else ScaleWatermark(d * 4); }),
+                Pill("window", Tip("Fit to the window below", CanvasAction.SnapWindow, ", " + L.T("Alt+click: copy the window alone")), () => { if (_panel != Panel.Window) FitToWindow(); TogglePanel(Panel.Window); }, () => TakeWindow(CaptureAction.Copy), _panel == Panel.Window),
             ],
         };
     }
@@ -233,20 +285,6 @@ public sealed partial class CaptureView : Component, IDisposable
         _barsAt = new Point(Math.Clamp(p.X - grip.X, 6, MathF.Max(6, Bounds.Width - width - 6)), Math.Clamp(p.Y - grip.Y, 6, MathF.Max(6, Bounds.Height - 42)));
         Refresh();
         return true;
-    }
-
-    Node BuildSaveMenu()
-    {
-        Node Item(string icon, string text, string? key, Action click) => new Div
-        {
-            Class = "menu-item", Role = Role.Button, AriaLabel = text, OnClick = _ => click(),
-            Children = [Icons.Get(icon, 15), new Text(text) { Class = "menu-text" }, key is null ? new Div() : new Text(key) { Class = "menu-key" }],
-        };
-        var items = new NodeList { Item("folder", ImageActions.SaveFolder, "Ctrl+S", () => Finish(CaptureAction.QuickSave)) };
-        foreach (var folder in Config.RecentFolders) items.Add(Item("history", folder, null, () => Finish(CaptureAction.QuickSave, folder: folder)));
-        items.Add(new Div { Class = "menu-line" });
-        items.Add(Item("save", L.T("Save as…"), "Ctrl+Shift+S", () => Finish(CaptureAction.SaveAs)));
-        return new Div { Class = "menu", Children = items };
     }
 
     Node BuildToolbar()
@@ -283,78 +321,14 @@ public sealed partial class CaptureView : Component, IDisposable
         try
         {
             var region = AnnotationRenderer.ToPixels(selection, _display.Scale);
-            var output = await Ocr.OcrService.RecognizeAsync(_shot.Crop(region), codes: false);
-            if (_closing.IsCancellationRequested) return;
+            using var picture = _shot.Crop(region);
             float scale = _display.Scale;
-            var marks = SensitiveText.Boxes(output.Page).Select(b => new Annotation
-            {
-                Tool = ToolKind.Mosaic, Style = _ink.Style with { BlockSize = MathF.Max(14, _ink.Style.BlockSize) }, Box = new Rect((region.X + b.X) / scale, (region.Y + b.Y) / scale, b.Width / scale, b.Height / scale),
-            }).ToList();
-            _ink.Doc.AddRange(marks);
-            Toast.Show(marks.Count == 0 ? L.T("No private data was found. Please check the picture yourself") : L.T("Covered {0} places. Please check the picture yourself", marks.Count), marks.Count == 0 ? ToastKind.Info : ToastKind.Success, seconds: 3);
+            var marks = await AnnotationRedaction.CoverAsync(picture, new Point(region.X / scale, region.Y / scale), scale, _ink.Style, _ink.Tool);
+            // The region may have been moved while the text was read; the covers belong to the place on the screen.
+            if (!_closing.IsCancellationRequested) _ink.Doc.AddRange(marks);
         }
         finally { _redacting = false; Refresh(); }
     });
-
-    void TogglePanel(Panel panel)
-    {
-        _saveMenu = false;
-        _panel = _panel == panel ? Panel.None : panel;
-        if (_panel == Panel.Backdrop && _backdrop == BackdropStyle.None) _backdrop = BackdropStyle.OceanAurora;
-        if (_panel == Panel.Watermark && _watermark == WatermarkStyle.None) _watermark = WatermarkStyle.Corner;
-        Refresh();
-    }
-
-    static Node Chip(string label, bool on, Action click) => new Div { Class = on ? "chip on" : "chip", Children = [new Text(label)], OnPointerDown = e => e.StopPropagation(), OnClick = _ => click() };
-
-    static Node Range(string label, double min, double max, double value, Func<double, string> format, Action<double> changed) => new Div
-    {
-        Class = "slider-row", Children =
-        [
-            new Text(label) { Class = "size-label" },
-            new Div { Style = "width:120px", Children = [new AwAUI.Controls.Slider { Minimum = min, Maximum = max, SmallChange = (max - min) / 50, Value = value, ValueChanged = changed }] },
-            new Text(format(value)) { Class = "size-value", Style = "min-width:38px" },
-        ],
-    };
-
-    Node BuildPanel()
-    {
-        var row = new NodeList();
-        switch (_panel)
-        {
-            case Panel.Radius:
-                row.Add(Range(L.T("Corner radius"), 0, 1, _radiusRatio, _ => $"{CornerRadius:0} pt", v => { _radiusRatio = Config.CornerRadiusRatio = (float)v; App.SaveConfig(); Refresh(); }));
-                row.Add(Chip(L.T("Reset"), false, () => { _radiusRatio = Config.CornerRadiusRatio = 0; App.SaveConfig(); Refresh(); }));
-                break;
-            case Panel.Backdrop:
-                row.Add(Chip(L.T("None"), _backdrop == BackdropStyle.None, () => { _backdrop = BackdropStyle.None; Refresh(); }));
-                foreach (var style in Enum.GetValues<BackdropStyle>().Skip(1))
-                    row.Add(new Div
-                    {
-                        Class = "grad" + (_backdrop == style ? " on" : ""), Style = $"background-image:linear-gradient(135deg,{string.Join(",", style.Stops().Select(AnnotationInteractor.Hex))})",
-                        OnClick = _ => { _backdrop = style; Refresh(); },
-                    });
-                row.Add(new Div { Class = "sep" });
-                foreach (var (aspect, name) in new[] { (BackdropAspect.Auto, L.T("Auto")), (BackdropAspect.Ratio16x9, "16:9"), (BackdropAspect.Ratio4x3, "4:3"), (BackdropAspect.Ratio1x1, "1:1") })
-                    row.Add(Chip(name, Config.BackdropAspect == aspect, () => { Config.BackdropAspect = aspect; App.SaveConfig(); Refresh(); }));
-                break;
-            case Panel.Watermark:
-                foreach (var (style, name) in new[] { (WatermarkStyle.None, L.T("None")), (WatermarkStyle.Corner, L.T("Corner")), (WatermarkStyle.Tiled, L.T("Tiled")) })
-                    row.Add(Chip(name, _watermark == style, () => { _watermark = style; Refresh(); }));
-                row.Add(new Input
-                {
-                    Value = Config.Watermark.Text, Placeholder = L.T("Watermark text"), Class = "field",
-                    OnInput = e => SetWatermark(w => w with { Text = e.Value }), OnKeyDown = e => e.StopPropagation(),
-                });
-                row.Add(Chip(L.T("Date"), Config.Watermark.IncludeDate, () => SetWatermark(w => w with { IncludeDate = !w.IncludeDate })));
-                row.Add(Range(L.T("Opacity"), 0.15, 1, Config.Watermark.Opacity, v => $"{v * 100:0}%", v => SetWatermark(w => w with { Opacity = (float)v })));
-                row.Add(Range(L.T("Size"), 0.32, 5.8, Config.Watermark.SizeScale, v => $"{v:0.0}×", v => SetWatermark(w => w with { SizeScale = (float)v })));
-                break;
-        }
-        return new Div { Class = "tb row2", Children = row };
-    }
-
-    void SetWatermark(Func<WatermarkConfig, WatermarkConfig> change) { Config.Watermark = change(Config.Watermark); App.SaveConfig(); Refresh(); }
 
     /// <summary>The purposes of a capture as buttons, for people who do not know the shortcuts.</summary>
     Node BuildModes()
@@ -390,18 +364,5 @@ public sealed partial class CaptureView : Component, IDisposable
         _session.Claim(this);
         SetSelection(Bounds);
         Refresh();
-    }
-
-    Node BuildTips()
-    {
-        char K(CanvasAction a) => char.ToUpperInvariant(CanvasKeys.Key(Config.CanvasKeyOverrides, a));
-        (string, string)[] rows =
-        [
-            (L.T("Drag / click"), L.T("Select a region or the highlighted window")), (L.T("Wheel"), L.T("Larger or smaller element")),
-            ($"{K(CanvasAction.Copy)}", L.T("Copy the color under the cursor")), ("Shift", L.T("Switch color format")),
-            ($"{K(CanvasAction.Caliper)}", L.T("Pixel ruler")), ($"{K(CanvasAction.Eraser)}", L.T("Use the last region")),
-            ($"{K(CanvasAction.ToggleMagnifier)}", L.T("Magnifier")), ("Enter", L.T("Copy the whole screen or element")), ("Esc", L.T("Quit capture")), ($"{K(CanvasAction.ToggleTips)}", L.T("Hide these tips")),
-        ];
-        return new Div { Class = "panel tips", Children = [.. rows.Select(r => new Div { Class = "row", Children = [new Text(r.Item1) { Class = "tip-key" }, new Text(r.Item2)] })], OnPointerDown = e => e.StopPropagation() };
     }
 }
