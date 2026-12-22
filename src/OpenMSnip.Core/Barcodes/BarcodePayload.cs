@@ -25,7 +25,7 @@ public closed record BarcodePayload(string Raw)
     }
 
     /// <summary>What "copy" puts on the clipboard: the useful part, not the wrapping of the code.</summary>
-    public string Value => this switch { Wifi w => w.Password ?? w.Name, Mail m => m.Address, Phone p => p.Number, _ => Raw };
+    public string Value => this switch { Wifi w => w.Password ?? w.Name, Mail m => m.Address, Phone p => p.Number, Link or Plain => Raw };
 
     /// <summary>One short line for a label.</summary>
     public string Title => this switch

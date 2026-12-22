@@ -17,11 +17,9 @@ public static class AnnotationRedaction
         List<Rect> places;
         try { places = SensitiveText.Boxes((await Ocr.OcrService.RecognizeAsync(picture, codes: false)).Page); }
         catch { Toast.Close(); throw; }
-        List<Annotation> marks = [.. places.Select(b => new Annotation
-        {
-            Tool = tool == ToolKind.Blur ? ToolKind.Blur : ToolKind.Mosaic, Style = style with { BlockSize = MathF.Max(14, style.BlockSize) },
-            Box = new Rect(origin.X + b.X / scale, origin.Y + b.Y / scale, b.Width / scale, b.Height / scale),
-        })];
+        style = style with { BlockSize = MathF.Max(14, style.BlockSize) };
+        var kind = tool == ToolKind.Blur ? ToolKind.Blur : ToolKind.Mosaic;
+        List<Annotation> marks = [with(capacity: places.Count), .. places.Select(b => new Annotation.Shape(kind, new Rect(origin.X + b.X / scale, origin.Y + b.Y / scale, b.Width / scale, b.Height / scale)) { Style = style })];
         if (marks.Count == 0) Toast.Show(L.T("No private data was found. Please check the picture yourself"), ToastKind.Info, seconds: 3);
         else Toast.Show(L.T("Covered {0} places. Please check the picture yourself", marks.Count), seconds: 3);
         return marks;

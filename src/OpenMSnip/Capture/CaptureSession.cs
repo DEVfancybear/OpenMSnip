@@ -10,9 +10,24 @@ namespace OpenMSnip.Capture;
 
 public enum CaptureAction { Copy, CopyPath, QuickSave, SaveAs, Pin, Ocr, Translate, Latex, LongShot, Record, Shelf }
 
-/// <summary>What the user confirmed: the frozen display, the region on it and the marks drawn over it.</summary>
-public sealed record CaptureResult(CaptureAction Action, Display Display, Bitmap Shot, Rect Selection, IReadOnlyList<Annotation> Items, ExportOptions Options, bool Alternate = false, string? Folder = null)
+/// <summary>An action with the choice that belongs to it. Most actions have none.</summary>
+public closed record CaptureCommand(CaptureAction Action)
 {
+    public sealed record Simple(CaptureAction Action) : CaptureCommand(Action);
+    /// <summary>Saves at once, in this folder instead of the usual one.</summary>
+    public sealed record SaveIn(string Folder) : CaptureCommand(CaptureAction.QuickSave);
+    /// <summary>Recognizes or translates text and shows it in the view that is not the usual one.</summary>
+    public sealed record OtherView(CaptureAction Action) : CaptureCommand(Action);
+
+    public static implicit operator CaptureCommand(CaptureAction action) => new Simple(action);
+}
+
+/// <summary>What the user confirmed: the frozen display, the region on it and the marks drawn over it.</summary>
+public sealed record CaptureResult(CaptureCommand Command, Display Display, Bitmap Shot, Rect Selection, IReadOnlyList<Annotation> Items, ExportOptions Options)
+{
+    public CaptureAction Action => Command.Action;
+    public bool Alternate => Command is CaptureCommand.OtherView;
+    public string? Folder => (Command as CaptureCommand.SaveIn)?.Folder;
     public PixelRect Region => Display.ToPhysical(Selection);
     /// <summary>The finished picture of a single window. The region is then the place of that window.</summary>
     public Bitmap? Window { get; init; }

@@ -19,7 +19,7 @@ public static partial class SensitiveText
     [GeneratedRegex(@"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")] private static partial Regex Ip();
     [GeneratedRegex(@"(?<!\d)\d(?:[ \-]?\d){12,18}(?!\d)")] private static partial Regex Card();
 
-    static bool IsCard(string s)
+    static bool IsCard(ReadOnlySpan<char> s)
     {
         int sum = 0, n = 0;
         for (int i = s.Length - 1; i >= 0; i--)
@@ -35,24 +35,29 @@ public static partial class SensitiveText
 
     public static List<(SensitiveKind Kind, Range Range)> Find(string text)
     {
-        var found = new List<(SensitiveKind Kind, Range Range)>();
-        void Add(SensitiveKind kind, Regex regex, Func<string, bool>? accept = null)
-        {
-            foreach (Match m in regex.Matches(text))
-            {
-                if (accept is not null && !accept(m.Value)) continue;
-                if (found.Any(f => f.Range.Start.Value < m.Index + m.Length && f.Range.End.Value > m.Index)) continue;
-                found.Add((kind, m.Index..(m.Index + m.Length)));
-            }
-        }
-        Add(SensitiveKind.ApiKey, ApiKey());
-        Add(SensitiveKind.Email, Email());
-        Add(SensitiveKind.Email, MisreadEmail());
-        Add(SensitiveKind.IdCard, IdCard());
-        Add(SensitiveKind.BankCard, Card(), IsCard);
-        Add(SensitiveKind.IpAddress, Ip(), s => s is not "127.0.0.1" and not "0.0.0.0");
-        Add(SensitiveKind.Phone, Phone());
+        List<(SensitiveKind Kind, Range Range)> found = [];
+        // The order decides who gets a place that fits several kinds.
+        foreach (var (kind, regex) in s_kinds)
+            foreach (var m in regex.EnumerateMatches(text))
+                if (Accepts(kind, text.AsSpan(m.Index, m.Length)) && IsFree(found, m.Index, m.Index + m.Length)) found.Add((kind, m.Index..(m.Index + m.Length)));
         return found;
+    }
+
+    static readonly (SensitiveKind, Regex)[] s_kinds =
+    [
+        (SensitiveKind.ApiKey, ApiKey()), (SensitiveKind.Email, Email()), (SensitiveKind.Email, MisreadEmail()), (SensitiveKind.IdCard, IdCard()),
+        (SensitiveKind.BankCard, Card()), (SensitiveKind.IpAddress, Ip()), (SensitiveKind.Phone, Phone()),
+    ];
+
+    static bool Accepts(SensitiveKind kind, ReadOnlySpan<char> s) => kind switch
+    {
+        SensitiveKind.BankCard => IsCard(s), SensitiveKind.IpAddress => s is not "127.0.0.1" and not "0.0.0.0", _ => true,
+    };
+
+    static bool IsFree(List<(SensitiveKind Kind, Range Range)> found, int start, int end)
+    {
+        foreach (var (_, range) in found) if (range.Start.Value < end && range.End.Value > start) return false;
+        return true;
     }
 
     /// <summary>The part before the @, when it is unusual enough to be searched for on its own.</summary>
@@ -72,13 +77,13 @@ public static partial class SensitiveText
         var lines = page.Lines.Select(line =>
         {
             var text = new StringBuilder();
-            var spans = new List<(int Start, int End, Rect Bounds)>();
+            List<(int Start, int End, Rect Bounds)> spans = [with(capacity: line.Words.Count)];
             foreach (var w in line.Words) { if (text.Length > 0) text.Append(' '); spans.Add((text.Length, text.Length + w.Text.Length, w.Bounds)); text.Append(w.Text); }
             var joined = text.ToString();
             return (Text: joined, Spans: spans, Found: Find(joined));
         }).ToList();
-        var names = lines.SelectMany(l => l.Found.Where(f => f.Kind == SensitiveKind.Email).Select(f => UserName(l.Text[f.Range]))).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var boxes = new List<Rect>();
+        HashSet<string> names = [with(StringComparer.OrdinalIgnoreCase), .. lines.SelectMany(l => l.Found.Where(f => f.Kind == SensitiveKind.Email).Select(f => UserName(l.Text[f.Range]))).OfType<string>()];
+        List<Rect> boxes = [];
         foreach (var (text, spans, found) in lines)
         {
             foreach (var (_, range) in found) Cover(range.Start.Value, range.End.Value);

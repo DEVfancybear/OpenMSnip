@@ -31,7 +31,7 @@ public sealed partial class CaptureView
     void PaintSelection(DrawingContext dc, Rect s)
     {
         float radius = CornerRadius;
-        if (_backdrop != BackdropStyle.None && _drag == Drag.None) PaintBackdropPreview(dc, s, ref radius);
+        if (_backdrop != BackdropStyle.None && _drag is null) PaintBackdropPreview(dc, s, ref radius);
         else Dim(dc, Bounds, s, radius, 0.46f);
         _ink.Paint(dc, _renderer, s);
         if (_watermark != WatermarkStyle.None)
@@ -131,7 +131,7 @@ public sealed partial class CaptureView
             Pill(dc, new Point(MathF.Max(4, hover.X + 4), hover.Y >= 28 ? hover.Y - 25 : hover.Y + 6), TextRendering.Layout($"{(_session.Immediate is { } mode ? ModeName(mode) + " · " : "")}{px.Width} × {px.Height} · {LevelText(hover)}", 12, Color.White, bold: true));
         }
         else dc.FillRect(Bounds, Color.Black.WithAlpha(0.3f));
-        if (_drag != Drag.None || HoverRect is not null) return;
+        if (_drag is not null || HoverRect is not null) return;
         var line = Color.White.WithAlpha(0.65f);
         dc.FillRect(new Rect(_mouse.X, 0, 1 / _display.Scale, Bounds.Height), line);
         dc.FillRect(new Rect(0, _mouse.Y, Bounds.Width, 1 / _display.Scale), line);

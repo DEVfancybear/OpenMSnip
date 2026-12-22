@@ -29,7 +29,7 @@ public sealed partial class CaptureView
         Ui.After(180, () => Ui.Run("codes", async () =>
         {
             if (scan != _codeScan || _closing.IsCancellationRequested || _selection is not { } region) return;
-            if (_drag != Drag.None) { ScanCodes(); return; }
+            if (_drag is not null) { ScanCodes(); return; }
             var px = AnnotationRenderer.ToPixels(region, _display.Scale);
             using var picture = _shot.Crop(px);
             var found = await Task.Run(() => ReadCodes(picture));
@@ -44,7 +44,7 @@ public sealed partial class CaptureView
 
     void PaintCodes(DrawingContext dc)
     {
-        if (_drag != Drag.None) return;
+        if (_drag is not null) return;
         foreach (var code in ShownCodes)
         {
             bool hot = code.Payload.Raw == _hotCode;

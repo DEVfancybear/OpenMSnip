@@ -11,6 +11,7 @@ public sealed partial class CaptureView
 {
     const float TipRow = 26;
     Rect _tipsBox;
+    Rect NearPointer => new(_mouse.X - 40, _mouse.Y - 40, 80, 80);
 
     char KeyOf(CanvasAction action) => char.ToUpperInvariant(CanvasKeys.Key(Config.CanvasKeyOverrides, action));
 
@@ -48,7 +49,7 @@ public sealed partial class CaptureView
         var taken = new List<Rect>();
         void Take(Rect r) { if (!r.IsEmpty) taken.Add(r.Inflate(8)); }
         foreach (var box in (ReadOnlySpan<Rect>)[_barsBox, _pillsBox, _modesBox]) Take(box);
-        if (_hasMouse) taken.Add(new Rect(_mouse.X - 40, _mouse.Y - 40, 80, 80));
+        if (_hasMouse) taken.Add(NearPointer);
         if (selection is { } s) { Take(SizeLabel(s)); foreach (var code in _codePlaces) Take(code); }
         bool Free(float x, float y, bool outside, out Rect place)
         {

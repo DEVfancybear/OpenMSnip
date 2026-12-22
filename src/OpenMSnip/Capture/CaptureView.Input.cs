@@ -60,7 +60,7 @@ public sealed partial class CaptureView
         if (window is not null && (!_paths.TryGetValue(window.Handle, out var asked) || !WindowFinder.Contains(asked.Zone, x, y))) return;
         if (found.Any(r => (long)r.Width * r.Height < 0.92 * area.Width * area.Height)) return;
         if (_seen is { } seen && WindowFinder.Contains(seen.Zone, x, y)) { found.AddRange(seen.Found.Where(r => WindowFinder.Contains(r, x, y))); return; }
-        if (_looking || _drag != Drag.None) return;
+        if (_looking || _drag is not null) return;
         _looking = true;
         var (cancel, origin) = (_closing.Token, _display.Bounds);
         Task.Run(() =>
@@ -117,27 +117,27 @@ public sealed partial class CaptureView
         if (e.Button != PointerButtons.Left) return;
         // A click beside the open menu only closes it.
         if (_saveMenu) { _saveMenu = false; Refresh(); return; }
-        if (_caliper && _ink.Doc.IsEmpty && _drag == Drag.None && Measured is { Width: >= 8, Height: >= 8 } measured) { _caliper = false; TakeRegion(measured); return; }
+        if (_caliper && _ink.Doc.IsEmpty && _drag is null && Measured is { Width: >= 8, Height: >= 8 } measured) { _caliper = false; TakeRegion(measured); return; }
         _root.Current?.SetPointerCapture(e.PointerId);
         if (_eyedropper || _selection is not null && e.Modifiers.Has(KeyModifiers.Alt)) { PickColor(); return; }
         if (_selection is { } selection)
         {
-            void Start(Drag drag, ResizeHandle handle = default) { (_drag, _handle, _initial, _anchor) = (drag, handle, selection, p); Refresh(); }
+            void Start(Drag drag) { _drag = drag; Refresh(); }
             // The selected mark comes first, then the corners of the region, then the other marks.
             if (_ink.HandleAt(p) is null)
             {
-                if (Geometry.HitHandle(p, selection) is { } corner) { Start(Drag.Resize, corner); return; }
-                if (_space && selection.Contains(p)) { Start(Drag.Move); return; }
+                if (Geometry.HitHandle(p, selection) is { } corner) { Start(new Drag.Resize(p, selection, corner)); return; }
+                if (_space && selection.Contains(p)) { Start(new Drag.Move(p, selection)); return; }
             }
             if (_ink.PointerDown(p, e.Modifiers, _clicks.Press(e))) { Refresh(); return; }
-            if (Geometry.HitHandleOrEdge(p, selection) is { } handle) { Start(Drag.Resize, handle); return; }
-            if (selection.Contains(p)) { Start(Drag.Move); return; }
+            if (Geometry.HitHandleOrEdge(p, selection) is { } handle) { Start(new Drag.Resize(p, selection, handle)); return; }
+            if (selection.Contains(p)) { Start(new Drag.Move(p, selection)); return; }
             // Marks belong to the region, so a stray click outside must not discard them.
             if (!_ink.Doc.IsEmpty || _ink.Tool is not null) return;
         }
         _session.Claim(this);
         _hasMouse = true;
-        (_drag, _anchor) = (Drag.Pending, p);
+        _drag = new Drag.Press(p);
         Refresh();
     }
 
@@ -149,25 +149,22 @@ public sealed partial class CaptureView
         var previous = _mouse;
         _mouse = p;
         _alt = e.Modifiers.Has(KeyModifiers.Alt);
-        if (_tipsBox.Inflate(36).Contains(p)) Invalidate();
+        if (_tipsBox.Intersects(NearPointer)) Invalidate();
         if (!_hasMouse) { _hasMouse = true; Invalidate(); }
         if (_ink.IsDragging) { _ink.PointerMove(p, e.Modifiers); return; }
+        if (_drag is Drag.Press { Anchor: var pressed } && Geometry.Distance(pressed, p) > 4) _drag = new Drag.Create(pressed);
         switch (_drag)
         {
-            case Drag.Pending when Geometry.Distance(_anchor, p) > 4:
-                _drag = Drag.Create;
-                goto case Drag.Create;
-            case Drag.Create:
-                if (_space) _anchor = new Point(_anchor.X + p.X - previous.X, _anchor.Y + p.Y - previous.Y);
-                SetSelection(Geometry.Normalized(_anchor, Geometry.Clamp(shift ? Geometry.SquareEnd(_anchor, p) : p, Bounds)));
+            case Drag.Create { Anchor: var anchor }:
+                // Space takes the whole region along while it is drawn.
+                if (_space) _drag = new Drag.Create(anchor = new Point(anchor.X + p.X - previous.X, anchor.Y + p.Y - previous.Y));
+                SetSelection(Geometry.Normalized(anchor, Geometry.Clamp(shift ? Geometry.SquareEnd(anchor, p) : p, Bounds)));
                 break;
-            case Drag.Move:
-                MoveSelection(_initial.Offset(p.X - _anchor.X, p.Y - _anchor.Y));
+            case Drag.Move m: MoveSelection(m.Initial.Offset(p.X - m.Anchor.X, p.Y - m.Anchor.Y)); break;
+            case Drag.Resize r:
+                SetSelection(Geometry.Resize(r.Handle, r.Initial, new Point(p.X - r.Anchor.X, p.Y - r.Anchor.Y), keepAspect: shift).Intersect(Bounds));
                 break;
-            case Drag.Resize:
-                SetSelection(Geometry.Resize(_handle, _initial, new Point(p.X - _anchor.X, p.Y - _anchor.Y), keepAspect: shift).Intersect(Bounds));
-                break;
-            default:
+            case Drag.Press or null:
                 if (OverBars(p)) _ink.ClearHover(); else _ink.PointerMove(p, e.Modifiers);
                 if (_selection is null) UpdateSnap();
                 break;
@@ -179,9 +176,9 @@ public sealed partial class CaptureView
     void PointerUp(PointerEvent e)
     {
         // The framework may leave out or predict moves, so the place of the release decides.
-        if (_drag != Drag.None || _ink.IsDragging || _barsGrip is not null) PointerMove(e);
+        if (_drag is not null || _ink.IsDragging || _barsGrip is not null) PointerMove(e);
         _root.Current?.ReleasePointerCapture(e.PointerId);
-        if (_barsGrip is not null) { _barsGrip = null; return; }
+        if (ReleaseBars()) return;
         if (_ink.IsDragging)
         {
             // Two clicks on an empty place copy with a tool in the hand as well.
@@ -190,13 +187,16 @@ public sealed partial class CaptureView
             return;
         }
         var drag = _drag;
-        _drag = Drag.None;
-        if (drag == Drag.Move && _selection == _initial && ClickedTwice(e.Position, _initial)) { Finish(CaptureAction.Copy); return; }
-        // Alt and a click take the window alone; the overlay stays until its picture is there.
-        if (drag == Drag.Pending && e.Modifiers.Has(KeyModifiers.Alt) && _session.Immediate is null) { TakeWindow(CaptureAction.Copy); Refresh(); return; }
-        if (drag == Drag.Pending) SetSelection(HoverRect);
-        if (drag == Drag.Create && _selection is { Width: < 3 } or { Height: < 3 }) SetSelection(null);
-        if (drag is Drag.Pending or Drag.Create && _selection is not null && _session.Immediate is { } action) { Finish(action); return; }
+        _drag = null;
+        switch (drag)
+        {
+            case Drag.Move { Initial: var before } when _selection == before && ClickedTwice(e.Position, before): Finish(CaptureAction.Copy); return;
+            // Alt and a click take the window alone; the overlay stays until its picture is there.
+            case Drag.Press when e.Modifiers.Has(KeyModifiers.Alt) && _session.Immediate is null: TakeWindow(CaptureAction.Copy); Refresh(); return;
+            case Drag.Press: SetSelection(HoverRect); break;
+            case Drag.Create when _selection is { Width: < 3 } or { Height: < 3 }: SetSelection(null); break;
+        }
+        if (drag is Drag.Press or Drag.Create && _selection is not null && _session.Immediate is { } action) { Finish(action); return; }
         UpdateCursor();
         Refresh();
     }
@@ -240,7 +240,7 @@ public sealed partial class CaptureView
     void Wheel(WheelEvent e)
     {
         int direction = e.DeltaY < 0 ? 1 : -1;
-        if (_selection is null && _drag == Drag.None) { StepLevel(direction); return; }
+        if (_selection is null && _drag is null) { StepLevel(direction); return; }
         if (_ink.StyledTool is not null) _ink.AdjustSize(direction);
     }
 
@@ -258,9 +258,16 @@ public sealed partial class CaptureView
         else if (_eyedropper) _eyedropper = false;
         else if (_panel != Panel.None) _panel = Panel.None;
         else if (_ink.StepBack()) { }
-        else if (_drag is Drag.Pending or Drag.Create) { _drag = Drag.None; SetSelection(null); }
-        else if (_drag == Drag.Move) { _drag = Drag.None; MoveSelection(_initial); }
-        else if (_drag != Drag.None) { _drag = Drag.None; SetSelection(_initial); }
+        else if (_drag is { } drag)
+        {
+            _drag = null;
+            switch (drag)
+            {
+                case Drag.Press or Drag.Create: SetSelection(null); break;
+                case Drag.Move m: MoveSelection(m.Initial); break;
+                case Drag.Resize r: SetSelection(r.Initial); break;
+            }
+        }
         else if (_selection is not null && _session.Immediate is null)
         {
             SetSelection(null);
@@ -289,7 +296,7 @@ public sealed partial class CaptureView
     void KeyDown(KeyEvent e)
     {
         bool isShift = e.PhysicalKey is PhysicalKey.ShiftLeft or PhysicalKey.ShiftRight;
-        _shiftAlone = isShift && (_shiftAlone || !e.IsRepeat) && _ink.Editing is null && _drag == Drag.None;
+        _shiftAlone = isShift && (_shiftAlone || !e.IsRepeat) && _ink.Editing is null && _drag is null;
         if (_ink.Editing is not null) return;
         bool ctrl = e.Modifiers.Has(KeyModifiers.Control), shift = e.Modifiers.Has(KeyModifiers.Shift), alt = e.Modifiers.Has(KeyModifiers.Alt);
         if (isShift) return;
@@ -355,8 +362,8 @@ public sealed partial class CaptureView
             case CanvasAction.Copy: Finish(CaptureAction.Copy); break;
             case CanvasAction.QuickSave: Finish(shift ? CaptureAction.SaveAs : CaptureAction.QuickSave); break;
             case CanvasAction.Pin: Finish(CaptureAction.Pin); break;
-            case CanvasAction.Ocr: Finish(shift ? CaptureAction.Latex : CaptureAction.Ocr, alt); break;
-            case CanvasAction.Translate: Finish(CaptureAction.Translate, alt); break;
+            case CanvasAction.Ocr: Finish(shift ? CaptureAction.Latex : Command(CaptureAction.Ocr, alt)); break;
+            case CanvasAction.Translate: Finish(Command(CaptureAction.Translate, alt)); break;
             case CanvasAction.LongShot: Finish(CaptureAction.LongShot); break;
             case CanvasAction.Record: Finish(CaptureAction.Record); break;
             case CanvasAction.Cancel: _session.Cancel(); break;

@@ -159,22 +159,22 @@ public sealed partial class CaptureView
             ("window", L.T("Desktop"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)), ("save", L.T("Downloads"), KnownFolders.Downloads),
             ("image", L.T("Pictures"), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)), ("folder", L.T("Documents"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
         ];
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ImageActions.SaveFolder };
+        HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase), ImageActions.SaveFolder];
         foreach (var (icon, name, folder) in usual) if (folder is { Length: > 0 } && Directory.Exists(folder) && seen.Add(folder)) yield return (icon, name, folder);
         foreach (var folder in Config.RecentFolders.Take(3)) if (seen.Add(folder)) yield return ("history", folder, folder);
     }
 
     Node BuildSaveMenu()
     {
-        Node Item(string icon, string text, string? key, Action click) => new Div
+        Node MenuItem(string icon, string text, string? key, Action click) => new Div
         {
             Class = "menu-item", Role = Role.Button, AriaLabel = text, OnClick = _ => click(),
             Children = [Icons.Get(icon, 15), new Text(text) { Class = "menu-text" }, key is null ? new Div() : new Text(key) { Class = "menu-key" }],
         };
-        var items = new NodeList { Item("folder", ImageActions.SaveFolder, "Ctrl+S", () => Finish(CaptureAction.QuickSave)), new Div { Class = "menu-line" } };
-        foreach (var (icon, name, folder) in SaveFolders()) items.Add(Item(icon, name, null, () => Finish(CaptureAction.QuickSave, folder: folder)));
+        var items = new NodeList { MenuItem("folder", ImageActions.SaveFolder, "Ctrl+S", () => Finish(CaptureAction.QuickSave)), new Div { Class = "menu-line" } };
+        foreach (var (icon, name, folder) in SaveFolders()) items.Add(MenuItem(icon, name, null, () => Finish(new CaptureCommand.SaveIn(folder))));
         items.Add(new Div { Class = "menu-line" });
-        items.Add(Item("save", L.T("Save as…"), "Ctrl+Shift+S", () => Finish(CaptureAction.SaveAs)));
+        items.Add(MenuItem("save", L.T("Save as…"), "Ctrl+Shift+S", () => Finish(CaptureAction.SaveAs)));
         return new Div { Class = "menu", Children = items };
     }
 }

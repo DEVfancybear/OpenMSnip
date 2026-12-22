@@ -12,17 +12,23 @@ namespace OpenMSnip.Controls;
 /// </summary>
 public sealed class AnnotationInteractor
 {
-    enum Drag { None, Draw, Move, Handle, Erase }
+    /// <summary>What the pressed pointer is doing, with what it needs for that. Null while nothing is pressed.</summary>
+    closed record Drag
+    {
+        public sealed record Draw(Annotation Mark) : Drag;
+        public sealed record Move(Annotation Original) : Drag;
+        public sealed record Handle(AnnotationHandle Which, Annotation Original) : Drag;
+        public sealed record Erase : Drag;
+    }
 
     public sealed record TextEdit(Point Origin, string Text, int? Index);
 
     readonly Action _changed, _repaint;
     readonly Ref<Element> _editor = new();
-    Drag _drag;
+    Drag? _drag;
     Point _anchor, _last;
-    Annotation? _original, _clipboard;
-    AnnotationHandle _handle;
-    Annotation? _copied;
+    /// <summary>What Ctrl+C took, and the copy inserted last: each further one is moved a little from that.</summary>
+    Annotation? _clipboard, _copied;
     /// <summary>A press with a slightly unsteady hand selects a mark and does not shift it.</summary>
     bool _moved;
     const float MoveStart = 2.5f;
@@ -35,11 +41,11 @@ public sealed class AnnotationInteractor
     public ToolKind? Tool { get; private set; }
     public AnnotationStyle Style { get; private set; }
     public int? Selected { get; private set; }
-    public Annotation? Draft { get; private set; }
+    public Annotation? Draft => (_drag as Drag.Draw)?.Mark;
     public TextEdit? Editing { get; private set; }
     public Rect Limit { get; set; }
     public Point Pointer { get; private set; }
-    public bool IsDragging => _drag != Drag.None;
+    public bool IsDragging => _drag is not null;
     public event Action<AnnotationStyle>? StyleChanged;
     /// <summary>The text box is gone; the host should take the keyboard focus back.</summary>
     public event Action? EditingEnded;
@@ -55,7 +61,7 @@ public sealed class AnnotationInteractor
     public void Reset()
     {
         if (_outer is { } outer) (Style, _outer) = (outer, null);
-        (Doc, Selected, Draft, Editing, _drag, Tool) = (new(), null, null, null, Drag.None, null);
+        (Doc, Selected, Editing, _drag, Tool) = (new(), null, null, null, null);
         Changed();
     }
 
@@ -95,14 +101,15 @@ public sealed class AnnotationInteractor
         StyleChanged?.Invoke(_outer ?? Style);
         if (Editing is null && SelectedItem is { } item && Selected is { } i)
         {
-            var changed = item with { Style = change(item.Style) };
-            if (changed.Tool == ToolKind.Text) changed = changed with { Box = new Rect(changed.Box.TopLeft, TextRendering.MeasureAnnotation(changed.Text, changed.Style)) };
             Doc.Begin();
-            Doc.Replace(i, changed);
+            Doc.Replace(i, Fitted(item with { Style = change(item.Style) }));
             Doc.Commit();
         }
         Changed();
     }
+
+    /// <summary>The frame of a text follows its size and style.</summary>
+    static Annotation Fitted(Annotation a) => a is Annotation.Label text ? text with { Box = new Rect(text.Box.TopLeft, TextRendering.MeasureAnnotation(text.Text, text.Style)) } : a;
 
     /// <summary>One size control for every tool: font size for text, block size for mosaic and blur, stroke width otherwise.</summary>
     public (string Label, float Value, float Min, float Max) SizeControl
@@ -144,33 +151,28 @@ public sealed class AnnotationInteractor
         bool ctrl = modifiers.Has(KeyModifiers.Control);
         if (SelectedItem is { } current && current.HitHandle(p) is { } handle)
         {
-            (_drag, _handle, _original) = (Drag.Handle, handle, current);
+            _drag = new Drag.Handle(handle, current);
             Doc.Begin();
             return true;
         }
         if (Tool != ToolKind.Eraser && Doc.HitMoveIndex(p, Selected, Tool, ctrl) is { } hit)
         {
-            if (clicks >= 2 && Doc.Items[hit] is { Tool: ToolKind.Text } text) { BeginText(text.Box.TopLeft, text.Text, hit); return true; }
-            (Selected, _drag, _original) = (hit, Drag.Move, Doc.Items[hit]);
+            if (clicks >= 2 && Doc.Items[hit] is Annotation.Label text) { BeginText(text.Box.TopLeft, text.Text, hit); return true; }
+            (Selected, _drag) = (hit, new Drag.Move(Doc.Items[hit]));
             Doc.Begin();
             Changed();
             return true;
         }
         if (Selected is not null) { Selected = null; Changed(); if (Tool is null) return false; }
         if (Tool is not { } tool || !Limit.Contains(p)) return false;
-        switch (tool)
+        if (tool == ToolKind.Text) { BeginText(p, "", null); return true; }
+        if (Annotation.Begin(tool, Style, p, Doc.NextStepNumber()) is { } mark) _drag = new Drag.Draw(mark);
+        else
         {
-            case ToolKind.Eraser:
-                _drag = Drag.Erase;
-                Doc.Begin();
-                if (Doc.Erase(p, p, Style.EraserRadius)) _repaint();
-                return true;
-            case ToolKind.Text: BeginText(p, "", null); return true;
-            case ToolKind.Step: Draft = new Annotation { Tool = tool, Style = Style, Start = p, End = p, Number = Doc.NextStepNumber() }; break;
-            case ToolKind.Pen or ToolKind.Highlighter: Draft = new Annotation { Tool = tool, Style = Style, Points = [p] }; break;
-            default: Draft = new Annotation { Tool = tool, Style = Style, Start = p, End = p, Box = new Rect(p.X, p.Y, 0, 0) }; break;
+            _drag = new Drag.Erase();
+            Doc.Begin();
+            Doc.Erase(p, p, Style.EraserRadius);
         }
-        _drag = Drag.Draw;
         _repaint();
         return true;
     }
@@ -181,20 +183,21 @@ public sealed class AnnotationInteractor
         Pointer = p;
         switch (_drag)
         {
-            case Drag.Draw when Draft is { } d:
+            case Drag.Draw { Mark: var mark }:
                 p = Geometry.Clamp(p, Limit);
-                Draft = d.Tool switch
+                _drag = new Drag.Draw(mark switch
                 {
-                    ToolKind.Pen or ToolKind.Highlighter => shift ? d with { Points = [d.Points[0], Geometry.AngleSnappedEnd(d.Points[0], p)] }
-                        : Geometry.Distance(d.Points[^1], p) >= 1.5f ? d with { Points = d.Points.Add(p) } : d,
-                    ToolKind.Arrow or ToolKind.Line => d with { End = shift ? Geometry.AngleSnappedEnd(d.Start, p) : p },
-                    ToolKind.Step => d with { End = p, HasTail = Geometry.Distance(d.Start, p) > d.Style.StepRadius + 6 },
-                    _ => d with { Box = Geometry.Normalized(d.Start, shift ? Geometry.SquareEnd(d.Start, p) : p) },
-                };
+                    Annotation.Freehand f when shift => f with { Points = [f.Points[0], Geometry.AngleSnappedEnd(f.Points[0], p)] },
+                    Annotation.Freehand f => Geometry.Distance(f.Points[^1], p) >= 1.5f ? f with { Points = f.Points.Add(p) } : f,
+                    Annotation.Line l => l with { End = shift ? Geometry.AngleSnappedEnd(l.Start, p) : p },
+                    Annotation.Step s => s with { Tail = Geometry.Distance(s.Center, p) > s.Style.StepRadius + 6 ? p : null },
+                    Annotation.Shape s => s with { Box = Geometry.Normalized(_anchor, shift ? Geometry.SquareEnd(_anchor, p) : p) },
+                    Annotation.Label => mark,
+                });
                 _repaint();
                 break;
             case Drag.Move or Drag.Handle when !_moved && Geometry.Distance(_anchor, p) < MoveStart: break;
-            case Drag.Move when _original is { } o && Selected is { } i:
+            case Drag.Move { Original: var o } when Selected is { } i:
                 _moved = true;
                 float dx = p.X - _anchor.X, dy = p.Y - _anchor.Y;
                 // Shift keeps the mark on its row or in its column.
@@ -203,11 +206,9 @@ public sealed class AnnotationInteractor
                 Doc.Replace(i, o.Translate(delta.X, delta.Y));
                 _repaint();
                 break;
-            case Drag.Handle when _original is { } o && Selected is { } i:
+            case Drag.Handle { Which: var handle, Original: var o } when Selected is { } i:
                 _moved = true;
-                var resized = o.Resize(_handle, Geometry.Clamp(p, Limit), shift);
-                if (resized.Tool == ToolKind.Text) resized = resized with { Box = new Rect(resized.Box.TopLeft, TextRendering.MeasureAnnotation(resized.Text, resized.Style)) };
-                Doc.Replace(i, resized);
+                Doc.Replace(i, Fitted(o.Resize(handle, Geometry.Clamp(p, Limit), shift)));
                 _repaint();
                 break;
             case Drag.Erase:
@@ -242,26 +243,24 @@ public sealed class AnnotationInteractor
     public bool PointerUp()
     {
         var drag = _drag;
-        _drag = Drag.None;
+        _drag = null;
         bool used = true;
         switch (drag)
         {
-            case Drag.Draw when Draft is { } d:
-                Draft = null;
-                if (!d.IsTrivial)
+            case Drag.Draw { Mark: var mark }:
+                if (!mark.IsTrivial)
                 {
-                    Doc.Add(d);
+                    Doc.Add(mark);
                     // The next click on a color or size is meant for the mark just drawn. Pen strokes usually follow each other.
-                    if (!d.IsStroke) Selected = Doc.Items.Count - 1;
+                    if (mark is not Annotation.Freehand) Selected = Doc.Items.Count - 1;
                 }
                 else if (Geometry.Distance(_anchor, _last) >= 3.5f) used = false;
                 else if (Doc.HitMoveIndex(_last, null, null, true) is { } hit) Selected = hit;
                 else used = false;
                 break;
             case Drag.Move or Drag.Handle or Drag.Erase: Doc.Commit(); break;
-            default: return true;
+            case null: return true;
         }
-        _original = null;
         Changed();
         return used;
     }
@@ -270,10 +269,10 @@ public sealed class AnnotationInteractor
     public bool StepBack()
     {
         if (Editing is not null) { CancelText(); return true; }
-        if (_drag != Drag.None)
+        if (_drag is { } drag)
         {
-            if (_drag != Drag.Draw) Doc.Rollback();
-            (_drag, Draft, _original) = (Drag.None, null, null);
+            if (drag is not Drag.Draw) Doc.Rollback();
+            _drag = null;
             Changed();
             return true;
         }
@@ -286,6 +285,9 @@ public sealed class AnnotationInteractor
 
     public bool Undo() { Selected = null; bool r = Doc.Undo(); Changed(); return r; }
     public bool Redo() { Selected = null; bool r = Doc.Redo(); Changed(); return r; }
+
+    public void DuplicateSelected() { if (SelectedItem is { } item) { Selected = Doc.PasteCopy(item, Limit); Changed(); } }
+    public void RemoveSelected() { if (Selected is { } i) { Doc.RemoveAt(i); Selected = null; Changed(); } }
 
     public bool KeyDown(KeyEvent e)
     {
@@ -303,13 +305,13 @@ public sealed class AnnotationInteractor
                     if (Doc.PasteCopy(_copied ?? c, Limit) is { } pasted) { Selected = pasted; _copied = Doc.Items[pasted]; }
                     Changed();
                     return true;
-                case PhysicalKey.KeyD when SelectedItem is { } item: Selected = Doc.PasteCopy(item, Limit); Changed(); return true;
-                case PhysicalKey.Delete or PhysicalKey.Backspace when shift: Doc.Clear(); Selected = null; Changed(); return true;
+                case PhysicalKey.KeyD when SelectedItem is not null: DuplicateSelected(); return true;
+                case PhysicalKey.Delete or PhysicalKey.Backspace when shift: Clear(); return true;
                 default: return false;
             }
         switch (e.PhysicalKey)
         {
-            case PhysicalKey.Delete or PhysicalKey.Backspace when Selected is { } i: Doc.RemoveAt(i); Selected = null; Changed(); return true;
+            case PhysicalKey.Delete or PhysicalKey.Backspace when Selected is not null: RemoveSelected(); return true;
             case PhysicalKey.BracketLeft or PhysicalKey.Minus: AdjustSize(shift ? -3 : -1); return true;
             case PhysicalKey.BracketRight or PhysicalKey.Equal: AdjustSize(shift ? 3 : 1); return true;
             case PhysicalKey.ArrowLeft or PhysicalKey.ArrowRight or PhysicalKey.ArrowUp or PhysicalKey.ArrowDown when SelectedItem is { } item && Selected is { } i:
@@ -355,12 +357,12 @@ public sealed class AnnotationInteractor
         if (edit.Index is { } i && i < Doc.Items.Count)
         {
             if (empty) Doc.RemoveAt(i);
-            else if (Doc.Items[i] is var old && (text != old.Text || style != old.Style)) Doc.Replace(i, old with { Text = text, Style = style, Box = box });
+            else if (Doc.Items[i] is Annotation.Label old && (text != old.Text || style != old.Style)) Doc.Replace(i, old with { Text = text, Style = style, Box = box });
             Selected = empty ? null : i;
         }
         else if (!empty)
         {
-            Doc.Add(new Annotation { Tool = ToolKind.Text, Style = style, Text = text, Box = box });
+            Doc.Add(new Annotation.Label(text, box) { Style = style });
             Selected = Doc.Items.Count - 1;
         }
         CancelText();
@@ -415,11 +417,11 @@ public sealed class AnnotationInteractor
 
     public void Paint(DrawingContext dc, AnnotationRenderer renderer, Rect area)
     {
-        IEnumerable<Annotation> items = Doc.Items;
-        if (Editing?.Index is { } hidden) items = Doc.Items.Where((_, i) => i != hidden);
-        if (Draft is { } draft) items = items.Append(draft);
+        IReadOnlyCollection<Annotation> items = Doc.Items;
+        if (Editing?.Index is { } hidden && hidden < Doc.Items.Count) items = Doc.Items.RemoveAt(hidden);
+        else if (Draft is { } draft) items = Doc.Items.Add(draft);
         renderer.Draw(dc, items, area);
-        if (Editing is null && _drag == Drag.None && _hover is { } h && h != Selected && h < Doc.Items.Count) PaintHover(dc, Doc.Items[h]);
+        if (Editing is null && _drag is null && _hover is { } h && h != Selected && h < Doc.Items.Count) PaintHover(dc, Doc.Items[h]);
         if (Editing is null && SelectedItem is { } s) PaintSelected(dc, s, renderer.Scale, area);
         if (Tool == ToolKind.Eraser && Limit.Contains(Pointer))
         {
@@ -436,7 +438,7 @@ public sealed class AnnotationInteractor
     static void PaintOutline(DrawingContext dc, Annotation a, Color line, Color under)
     {
         VectorPath? path = a.HandleBox is { } box ? new PathBuilder().AddRect(box.Inflate(2)).ToPath()
-            : a.Tool == ToolKind.Step && a.Style.StepRadius + 3 is var r ? VectorPath.FromEllipse(new Rect(a.Start.X - r, a.Start.Y - r, r * 2, r * 2)) : null;
+            : a is Annotation.Step { Center: var c } && a.Style.StepRadius + 3 is var r ? VectorPath.FromEllipse(new Rect(c.X - r, c.Y - r, r * 2, r * 2)) : null;
         if (path is null) return;
         dc.StrokePath(path, under, new Stroke(2.2f));
         dc.StrokePath(path, line, new Stroke(1.25f, dashes: s_dash));
@@ -446,7 +448,7 @@ public sealed class AnnotationInteractor
     {
         PaintOutline(dc, a, s_accent, Color.White.WithAlpha(0.65f));
         // Lines have no frame, so their ends are shown.
-        if (a.IsLine) foreach (var (_, p) in a.Handles()) Dot(dc, p, 3.2f, Color.White, s_accent);
+        if (a is Annotation.Line) foreach (var (_, p) in a.Handles()) Dot(dc, p, 3.2f, Color.White, s_accent);
     }
 
     static void Dot(DrawingContext dc, Point p, float radius, Color fill, Color edge)
@@ -458,11 +460,12 @@ public sealed class AnnotationInteractor
     void PaintSelected(DrawingContext dc, Annotation a, float scale, Rect area)
     {
         PaintOutline(dc, a, Color.White, s_accent.WithAlpha(0.85f));
-        AnnotationHandle? hot = _drag == Drag.Handle ? _handle : _hoverHandle;
+        var held = (_drag as Drag.Handle)?.Which;
+        var hot = held ?? _hoverHandle;
         foreach (var (handle, p) in a.Handles())
             if (handle == hot) Dot(dc, p, 6, s_accent, Color.White); else Dot(dc, p, 4.8f, Color.White, s_accent);
-        if (_drag != Drag.Handle || !_moved) return;
-        var text = TextRendering.Layout(a.Readout(_handle, scale), 11.5f, Color.White, bold: true);
+        if (held is not { } changing || !_moved) return;
+        var text = TextRendering.Layout(a.Readout(changing, scale), 11.5f, Color.White, bold: true);
         var box = a.Bounds;
         float w = text.Width + 14, y = box.Y - 29 >= area.Y + 4 ? box.Y - 29 : MathF.Min(area.Bottom - 25, box.Bottom + 8);
         float x = Math.Clamp(box.Center.X - w / 2, area.X + 4, MathF.Max(area.X + 4, area.Right - w - 4));

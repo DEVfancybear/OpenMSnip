@@ -1,5 +1,6 @@
 using AwAUI;
 using AwAUI.Graphics;
+using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
@@ -11,7 +12,16 @@ namespace OpenMSnip.Capture;
 /// <summary>Overlay for one display: choose a region, draw on it and pick what to do with it.</summary>
 public sealed partial class CaptureView : Component, IDisposable
 {
-    enum Drag { None, Pending, Create, Move, Resize }
+    /// <summary>What the pressed pointer is doing with the region, and what that needs. Null while nothing is pressed.</summary>
+    closed record Drag(Point Anchor)
+    {
+        /// <summary>Still a click, as long as the pointer rests.</summary>
+        public sealed record Press(Point Anchor) : Drag(Anchor);
+        public sealed record Create(Point Anchor) : Drag(Anchor);
+        public sealed record Move(Point Anchor, Rect Initial) : Drag(Anchor);
+        public sealed record Resize(Point Anchor, Rect Initial, ResizeHandle Handle) : Drag(Anchor);
+    }
+
     enum Panel { None, Radius, Backdrop, Watermark, Window }
 
     readonly CaptureSession _session;
@@ -23,10 +33,8 @@ public sealed partial class CaptureView : Component, IDisposable
     readonly CancellationTokenSource _closing = new();
 
     Rect? _selection;
-    Drag _drag;
-    ResizeHandle _handle;
-    Point _anchor, _mouse;
-    Rect _initial;
+    Drag? _drag;
+    Point _mouse;
     bool _hasMouse, _space;
     Panel _panel;
     string? _hint;
@@ -83,7 +91,7 @@ public sealed partial class CaptureView : Component, IDisposable
     {
         if (_selection is null && !_hasMouse) return;
         SetSelection(null);
-        (_drag, _panel, _hasMouse) = (Drag.None, Panel.None, false);
+        (_drag, _panel, _hasMouse) = (null, Panel.None, false);
         _ink.Reset();
         Refresh();
     }
@@ -118,19 +126,22 @@ public sealed partial class CaptureView : Component, IDisposable
         Watermark = Config.Watermark with { Style = _watermark },
     };
 
-    void Finish(CaptureAction action, bool alternate = false, string? folder = null)
+    /// <summary>Recognition and translation have a second view, which Alt asks for.</summary>
+    static CaptureCommand Command(CaptureAction action, bool otherView) => otherView ? new CaptureCommand.OtherView(action) : action;
+
+    void Finish(CaptureCommand command)
     {
         _ink.CommitText();
         if (_selection is null && HoverRect is { } hover) SetSelection(hover);
         if (_selection is not { } selection) { SetSelection(Bounds); selection = _selection!.Value; }
-        if (LeastSize(action) is { } least && (selection.Width < least.Width || selection.Height < least.Height))
+        if (LeastSize(command.Action) is { } least && (selection.Width < least.Width || selection.Height < least.Height))
         {
             Toast.Show(L.T("The region must be at least {0} × {1} for this", least.Width, least.Height), ToastKind.Info);
             if (_session.Immediate is not null) SetSelection(null);
             Refresh();
             return;
         }
-        _session.Complete(new CaptureResult(action, _display, _shot, selection, [.. _ink.Items], Options, alternate, folder));
+        _session.Complete(new CaptureResult(command, _display, _shot, selection, [.. _ink.Items], Options));
     }
 
     /// <summary>Scrolling needs a part of the page to recognize it again, and videos have a smallest size.</summary>
@@ -141,6 +152,8 @@ public sealed partial class CaptureView : Component, IDisposable
     protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
         .cap { position: relative; width: 100%; height: 100%; overflow: hidden; outline: none; }
         .cap-surface { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+        .at-crosshair { cursor: crosshair; } .at-move { cursor: move; } .at-pointer { cursor: pointer; } .at-text { cursor: text; } .at-none { cursor: none; }
+        .at-ew-resize { cursor: ew-resize; } .at-ns-resize { cursor: ns-resize; } .at-nwse-resize { cursor: nwse-resize; } .at-nesw-resize { cursor: nesw-resize; }
         .bars { position: absolute; display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
         .bars.start { align-items: flex-start; }
         .hint { padding: 5px 9px; font-size: 12px; white-space: nowrap; border-radius: 7px; }
@@ -172,26 +185,26 @@ public sealed partial class CaptureView : Component, IDisposable
     {
         var children = new NodeList
         {
-            new DrawingSurface(Paint) { Class = "cap-surface", Ref = _surface, Style = $"cursor:{_cursor}" },
+            new DrawingSurface(Paint) { Class = "cap-surface at-" + _cursor, Ref = _surface },
         };
         if (_ink.BuildEditor(Point.Zero) is { } editor) children.Add(editor);
         (_barsBox, _pillsBox, _codePlaces) = (default, default, []);
-        if (_selection is { } selection && _drag is Drag.None && !_ink.IsDragging && _session.Immediate is null)
+        if (_selection is { } selection && _drag is null && !_ink.IsDragging && _session.Immediate is null)
         {
             var (pills, bars) = (BuildPills(selection), BuildBars(selection));
             foreach (var code in BuildCodes(selection)) children.Add(code);
             children.Add(pills);
             children.Add(bars);
         }
-        bool modes = Config.ShowModeBar && _selection is null && _drag == Drag.None && _hasMouse;
+        bool modes = Config.ShowModeBar && _selection is null && _drag is null && _hasMouse;
         _modesBox = modes ? new Rect(Bounds.Width / 2 - 330, 16, 660, 80) : default;
         if (modes) children.Add(BuildModes());
         _tipsBox = default;
-        if (_tips && _drag == Drag.None && !_ink.IsDragging && _ink.Editing is null && _hasMouse && BuildTips() is { } tips) children.Add(tips);
+        if (_tips && _drag is null && !_ink.IsDragging && _ink.Editing is null && _hasMouse && BuildTips() is { } tips) children.Add(tips);
         return new Div
         {
             Class = "root cap " + AnnotationToolbar.Tone, Ref = _root, TabIndex = 0, Children = children,
-            OnPointerDown = PointerDown, OnPointerMove = PointerMove, OnPointerUp = PointerUp, OnPointerLeave = _ => { if (_drag == Drag.None && _selection is null) { _hasMouse = false; Refresh(); } },
+            OnPointerDown = PointerDown, OnPointerMove = PointerMove, OnPointerUp = PointerUp, OnPointerLeave = _ => { if (_drag is null && _selection is null) { _hasMouse = false; Refresh(); } },
             OnWheel = Wheel, OnKeyDown = KeyDown, OnKeyUp = KeyUp,
         };
     }
@@ -201,6 +214,9 @@ public sealed partial class CaptureView : Component, IDisposable
     readonly Ref<Element> _bars = new();
     /// <summary>Where the user dragged the bars to, and where the grip is held.</summary>
     Point? _barsAt, _barsGrip;
+    /// <summary>How far they were dragged since then, and how wide they are.</summary>
+    Point _barsShift;
+    float _barsWidth;
     /// <summary>Where the bars and the buttons beside the region are, so that labels and tips keep away from them. Empty while they are hidden.</summary>
     Rect _barsBox, _pillsBox, _modesBox;
     IReadOnlyList<Rect> _codePlaces = [];
@@ -249,8 +265,8 @@ public sealed partial class CaptureView : Component, IDisposable
         // Alt turns a setting off again, the wheel changes it without its panel.
         Node Pill(string icon, string tip, Action click, Action off, bool on, Action<int, bool>? wheel = null)
         {
-            var button = Ui.IconButton(icon, tip, e => { if (e.Modifiers.Has(AwAUI.Platform.KeyModifiers.Alt)) off(); else click(); Refresh(); }, on, hover: SetHint);
-            if (wheel is not null) button.OnWheel = e => { e.StopPropagation(); wheel(e.DeltaY < 0 ? 1 : -1, e.Modifiers.Has(AwAUI.Platform.KeyModifiers.Alt)); };
+            var button = Ui.IconButton(icon, tip, e => { if (e.Modifiers.Has(KeyModifiers.Alt)) off(); else click(); Refresh(); }, on, hover: SetHint);
+            if (wheel is not null) button.OnWheel = e => { e.StopPropagation(); wheel(e.DeltaY < 0 ? 1 : -1, e.Modifiers.Has(KeyModifiers.Alt)); };
             return button;
         }
         return new Div
@@ -273,16 +289,25 @@ public sealed partial class CaptureView : Component, IDisposable
         if (_bars.Current?.GetBoundingClientRect() is not { } r) return;
         // The bar itself is the first row, or the last one when the rows are stacked upwards.
         float top = _stackedUp ? r.Bottom - 36 : r.Y;
-        (_barsGrip, _barsAt) = (new Point(e.Position.X - r.X, e.Position.Y - top), new Point(r.X, top));
+        (_barsGrip, _barsAt, _barsShift, _barsWidth) = (new Point(e.Position.X - r.X, e.Position.Y - top), new Point(r.X, top), default, r.Width);
         _root.Current?.SetPointerCapture(e.PointerId);
         Refresh();
     }
 
+    /// <summary>The bars follow the pointer as they are; they are laid out again when they are released.</summary>
     bool DragBars(Point p)
     {
-        if (_barsGrip is not { } grip) return false;
-        float width = _bars.Current?.GetBoundingClientRect().Width ?? BarWidth;
-        _barsAt = new Point(Math.Clamp(p.X - grip.X, 6, MathF.Max(6, Bounds.Width - width - 6)), Math.Clamp(p.Y - grip.Y, 6, MathF.Max(6, Bounds.Height - 42)));
+        if (_barsGrip is not { } grip || _barsAt is not { } start || _bars.Current is not { } bars) return false;
+        _barsShift = new Point(Math.Clamp(p.X - grip.X, 6, MathF.Max(6, Bounds.Width - _barsWidth - 6)) - start.X, Math.Clamp(p.Y - grip.Y, 6, MathF.Max(6, Bounds.Height - 42)) - start.Y);
+        bars.SetVisualOverride(new VisualProps { TranslateX = _barsShift.X, TranslateY = _barsShift.Y });
+        return true;
+    }
+
+    bool ReleaseBars()
+    {
+        if (_barsGrip is null || _barsAt is not { } start) return false;
+        (_barsGrip, _barsAt, _barsShift) = (null, new Point(start.X + _barsShift.X, start.Y + _barsShift.Y), default);
+        _bars.Current?.ClearVisualOverride();
         Refresh();
         return true;
     }
@@ -296,14 +321,14 @@ public sealed partial class CaptureView : Component, IDisposable
         Sep();
         Add("longshot", Tip("Scrolling screenshot", CanvasAction.LongShot), () => Finish(CaptureAction.LongShot));
         Add("video", Tip("Record GIF or MP4", CanvasAction.Record), () => Finish(CaptureAction.Record));
-        bar.Add(Ui.IconButton("ocr", Tip("Recognize text", CanvasAction.Ocr, ", " + L.T("Alt+click: other view")), e => Finish(CaptureAction.Ocr, e.Modifiers.Has(AwAUI.Platform.KeyModifiers.Alt)), hover: SetHint));
+        bar.Add(Ui.IconButton("ocr", Tip("Recognize text", CanvasAction.Ocr, ", " + L.T("Alt+click: other view")), e => Finish(Command(CaptureAction.Ocr, e.Modifiers.Has(KeyModifiers.Alt))), hover: SetHint));
         Add("formula", $"{L.T("Formula to LaTeX")} (Shift+{char.ToUpperInvariant(CanvasKeys.Key(Config.CanvasKeyOverrides, CanvasAction.Ocr))})", () => Finish(CaptureAction.Latex));
-        bar.Add(Ui.IconButton("translate", Tip("Translate", CanvasAction.Translate), e => Finish(CaptureAction.Translate, e.Modifiers.Has(AwAUI.Platform.KeyModifiers.Alt)), hover: SetHint));
+        bar.Add(Ui.IconButton("translate", Tip("Translate", CanvasAction.Translate), e => Finish(Command(CaptureAction.Translate, e.Modifiers.Has(KeyModifiers.Alt))), hover: SetHint));
         Sep();
         Add("pin", Tip("Pin to desktop", CanvasAction.Pin), () => Finish(CaptureAction.Pin));
         // Every capture is on the shelf anyway unless that is turned off.
         if (!Config.AutoAddToShelf) Add("shelf", L.T("Add to shelf"), () => Finish(CaptureAction.Shelf));
-        bar.Add(Ui.IconButton("save", Tip("Save", CanvasAction.QuickSave, ", Shift: " + L.T("save as")), e => Finish(e.Modifiers.Has(AwAUI.Platform.KeyModifiers.Shift) ? CaptureAction.SaveAs : CaptureAction.QuickSave), hover: SetHint));
+        bar.Add(Ui.IconButton("save", Tip("Save", CanvasAction.QuickSave, ", Shift: " + L.T("save as")), e => Finish(e.Modifiers.Has(KeyModifiers.Shift) ? CaptureAction.SaveAs : CaptureAction.QuickSave), hover: SetHint));
         bar.Add(Ui.IconButton("chevron-down", L.T("Save in another folder"), _ => { _saveMenu = !_saveMenu; Refresh(); }, _saveMenu, hover: SetHint, css: "slim"));
         Add("close", Tip("Quit capture", CanvasAction.Cancel), _session.Cancel, css: "danger");
         Add("check", Tip("Copy to clipboard", CanvasAction.Copy, " / Enter"), () => Finish(CaptureAction.Copy), css: "primary", label: L.T("Copy"));

@@ -20,7 +20,7 @@ public sealed partial class CaptureView
     const float LensCell = 9, LegendLine = 17;
 
     /// <summary>While something is dragged, the keys below the magnifier have no use.</summary>
-    bool ShowsLegend => _drag == Drag.None && !_ink.IsDragging;
+    bool ShowsLegend => _drag is null && !_ink.IsDragging;
 
     /// <summary>Below and to the right of the pointer, or on another side where the screen ends or the shortcuts lie.</summary>
     Rect LensBox

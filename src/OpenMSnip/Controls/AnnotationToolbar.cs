@@ -84,11 +84,11 @@ public static class AnnotationToolbar
             var sizes = Sizes(kind);
             for (int i = 0; i < sizes.Length; i++)
             {
-                float size = sizes[i], dot = 5 + i * 3;
+                float size = sizes[i];
                 row.Add(new Div
                 {
                     Class = MathF.Abs(value - size) < 0.6f ? "dot on" : "dot", Role = Role.Button, AriaLabel = $"{label}: {size:0}",
-                    Children = [new Div { Class = "dot-fill", Style = Css($"width:{dot}px;height:{dot}px;border-radius:{dot / 2}px") }],
+                    Children = [new Div { Class = i switch { 0 => "dot-fill small", 1 => "dot-fill", _ => "dot-fill large" } }],
                     OnPointerDown = e => e.StopPropagation(), OnClick = _ => ink.SetSize(size), OnPointerEnter = _ => hover($"{label}: {size:0}"), OnPointerLeave = _ => hover(null),
                 });
             }
@@ -126,7 +126,6 @@ public static class AnnotationToolbar
         OnPointerDown = e => e.StopPropagation(), OnClick = _ => click(),
     };
 
-    static string Css(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Class of a root element whose tool bars follow the setting.</summary>
     public static string Tone => App.Config.DarkTools ? "tone dark" : "tone";

@@ -56,7 +56,7 @@ public static class VisualDetector
         List<int> Ray(bool vertical, int from, int along, int step)
         {
             int end = vertical ? step < 0 ? left : right : step < 0 ? top : bottom;
-            var edges = new List<int>(MaxEdges + 1);
+            List<int> edges = [with(capacity: MaxEdges + 1)];
             for (int at = from; at != end && edges.Count < MaxEdges; at += step)
             {
                 if (Strength(vertical, at, along) < Edge || edges.Count > 0 && Math.Abs(edges[^1] - at) < _gap) continue;
@@ -158,18 +158,16 @@ public static class VisualDetector
         List<PixelRect> Distinct(List<PixelRect> found)
         {
             float near = 5 * scale;
-            var kept = new List<PixelRect>();
-            foreach (var r in found.OrderBy(r => (long)r.Width * r.Height))
+            List<PixelRect> kept = [];
+            candidates: foreach (var r in found.OrderBy(r => (long)r.Width * r.Height))
             {
-                bool repeated = false;
                 foreach (var k in kept)
                 {
                     long both = (long)Math.Max(0, Math.Min(k.X + k.Width, r.X + r.Width) - Math.Max(k.X, r.X)) * Math.Max(0, Math.Min(k.Y + k.Height, r.Y + r.Height) - Math.Max(k.Y, r.Y));
-                    repeated = both > 0.86 * ((long)k.Width * k.Height + (long)r.Width * r.Height - both)
-                        || Math.Abs(k.X - r.X) < near && Math.Abs(k.Y - r.Y) < near && Math.Abs(k.X + k.Width - r.X - r.Width) < near && Math.Abs(k.Y + k.Height - r.Y - r.Height) < near;
-                    if (repeated) break;
+                    if (both > 0.86 * ((long)k.Width * k.Height + (long)r.Width * r.Height - both)
+                        || Math.Abs(k.X - r.X) < near && Math.Abs(k.Y - r.Y) < near && Math.Abs(k.X + k.Width - r.X - r.Width) < near && Math.Abs(k.Y + k.Height - r.Y - r.Height) < near) continue candidates;
                 }
-                if (!repeated) kept.Add(r);
+                kept.Add(r);
             }
             return kept;
         }

@@ -147,9 +147,9 @@ public static partial class UiTests
                 Pointer(w, RawPointerEventType.Down, new Point(300, 220), PointerButtons.Left, PointerButtons.Left); Pointer(w, RawPointerEventType.Move, new Point(320, 240), PointerButtons.None, PointerButtons.Left); Pointer(w, RawPointerEventType.Move, new Point(330, 260), PointerButtons.None, PointerButtons.Left); await Frames(); Save(w, "mark-resizing");
                 Pointer(w, RawPointerEventType.Up, new Point(330, 260), PointerButtons.Left); await Frames();
             });
-            var box = new Annotation { Tool = ToolKind.Rect, Box = new Rect(0, 0, 60, 40) };
-            Equal("120 × 80", box.Readout(AnnotationHandle.Right, 2)); Equal("18 pt", (box with { Tool = ToolKind.Text }).Readout(AnnotationHandle.TopLeft, 1));
-            Equal("100 px · 90°", new Annotation { Tool = ToolKind.Arrow, Start = new Point(10, 110), End = new Point(10, 10) }.Readout(AnnotationHandle.End, 1));
+            var box = new Rect(0, 0, 60, 40);
+            Equal("120 × 80", new Annotation.Shape(ToolKind.Rect, box).Readout(AnnotationHandle.Right, 2)); Equal("18 pt", new Annotation.Label("text", box).Readout(AnnotationHandle.TopLeft, 1));
+            Equal("100 px · 90°", new Annotation.Line(ToolKind.Arrow, new Point(10, 110), new Point(10, 10)).Readout(AnnotationHandle.End, 1));
         });
 
         await TestAsync("ui capture: a text keeps its style and gets a background while it is typed", async () =>
@@ -203,17 +203,17 @@ public static partial class UiTests
             True(await WithCodes(w => Push(w, "Open link · ")) is null); Equal(link, Launched.LaunchUriCalls.Single().AbsoluteUri);
         });
 
-        Test("capture: what the text of a code stands for", () =>
+        Test("ui capture: what the text of a code stands for", () =>
         {
             Equal(new BarcodePayload.Wifi("WIFI:S:Home;T:nopass;;", "Home", null, null), BarcodePayload.Parse("WIFI:S:Home;T:nopass;;"));
             Equal(("a;b", "x\\y", "WPA"), BarcodePayload.Parse("wifi:T:wpa;P:x\\\\y;S:a\\;b;") is BarcodePayload.Wifi w ? (w.Name, w.Password, w.Security) : default);
             Equal("me@x.org", BarcodePayload.Parse("mailto:me@x.org?subject=Hi").Value); Equal("+84 12", BarcodePayload.Parse("tel:+84 12").Value);
-            Equal("example.com", BarcodePayload.Parse("https://example.com/").Title); Equal("example.com/a-very-long-path-of-a-…", BarcodePayload.Parse("https://example.com/a-very-long-path-of-a-page").Title);
+            Equal("example.com", BarcodePayload.Parse("https://example.com/").Title); Equal("example.com/a-very-long-path-of-a…", BarcodePayload.Parse("https://example.com/a-very-long-path-of-a-page").Title);
             // Anything that could start a program stays text.
             foreach (var text in new[] { "file:///c:/x.exe", "javascript:alert(1)", "WIFI:T:WPA;;", "mailto:nobody", "http://", "hello" }) True(BarcodePayload.Parse(text) is BarcodePayload.Plain, text);
         });
 
-        Test("capture: labels of codes stay on the screen and apart", () =>
+        Test("ui capture: labels of codes stay on the screen and apart", () =>
         {
             var screen = new Rect(0, 0, 800, 600);
             Rect[] bars = [new Rect(100, 260, 400, 77)];
@@ -298,7 +298,7 @@ public static partial class UiTests
             (App.Config.CornerRadiusRatio, App.Config.Watermark) = (corner, mark);
         });
 
-        Test("capture: the watermark fits every size and keeps clear of round corners", () =>
+        Test("ui capture: the watermark fits every size and keeps clear of round corners", () =>
         {
             Equal(1f, WatermarkSize.ToScale(40)); foreach (int level in new[] { 1, 17, 40, 73, 100 }) Equal(level, WatermarkSize.ToLevel(WatermarkSize.ToScale(level)));
             foreach (var (w, h, radius, scale) in new[] { (60, 40, 0f, 1f), (300, 200, 100f, 1f), (300, 200, 100f, 5.8f), (1600, 900, 0f, 1f), (1600, 90, 45f, 3f) })
@@ -324,7 +324,7 @@ public static partial class UiTests
             Equal((CaptureAction.QuickSave, Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)), (r.Action, r.Folder));
         });
 
-        Test("private data: misread, repeated and uncertain finds", () =>
+        Test("ui capture: private data, misread, repeated and uncertain finds", () =>
         {
             string Kinds(string s) => string.Join(',', SensitiveText.Find(s).Select(f => f.Kind + "=" + s[f.Range]));
             foreach (var mail in new[] { "nam.tran0gmail.com", "nam.tranQ outlook.com", "nam.tran©yahoo.com.vn", "nam＠example.org" }) Equal("Email=" + mail, Kinds("to " + mail + " today"));
@@ -388,7 +388,7 @@ public static partial class UiTests
             Equal(new PixelRect(100, 80, 700, 36), (await After(async w => { Pointer(w, RawPointerEventType.Move, new Point(300, 95)); await Turn(w, new Point(300, 95), 1); await Click(w, new Point(340, 98)); await Stroke(w, PhysicalKey.Enter); }, select: false))!.Region);
         });
 
-        Test("capture: the frame glides to its goal without overshoot", () =>
+        Test("ui capture: the frame glides to its goal without overshoot", () =>
         {
             var glide = new SnapGlide();
             glide.To(new Rect(0, 0, 100, 100), jump: false); True(glide.Resting && glide.Shown == new Rect(0, 0, 100, 100), "the first frame jumps");

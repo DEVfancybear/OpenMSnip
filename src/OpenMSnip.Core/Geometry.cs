@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using AwAUI;
 
 namespace OpenMSnip.Core;
@@ -115,13 +117,19 @@ public static class Geometry
         return Hypot(p.X - (a.X + t * vx), p.Y - (a.Y + t * vy));
     }
 
-    public static float DistanceToPolyline(Point p, IReadOnlyList<Point> points)
+    public static float DistanceToPolyline(Point p, ReadOnlySpan<Point> points)
     {
-        if (points.Count == 0) return float.PositiveInfinity;
-        if (points.Count == 1) return Distance(p, points[0]);
+        if (points.Length == 1) return Distance(p, points[0]);
         float best = float.PositiveInfinity;
-        for (int i = 0; i + 1 < points.Count; i++) best = MathF.Min(best, DistanceToSegment(p, points[i], points[i + 1]));
+        for (int i = 0; i + 1 < points.Length; i++) best = MathF.Min(best, DistanceToSegment(p, points[i], points[i + 1]));
         return best;
+    }
+
+    public static ImmutableArray<Point> Map(ImmutableArray<Point> points, Func<Point, Point> change)
+    {
+        var moved = new Point[points.Length];
+        for (int i = 0; i < moved.Length; i++) moved[i] = change(points[i]);
+        return ImmutableCollectionsMarshal.AsImmutableArray(moved);
     }
 
     /// <summary>True when the point is on the ellipse's outline, within the tolerance.</summary>
@@ -151,9 +159,9 @@ public static class Geometry
         return true;
     }
 
-    public static Rect Bounds(IReadOnlyList<Point> points, float pad = 0)
+    public static Rect Bounds(ReadOnlySpan<Point> points, float pad = 0)
     {
-        if (points.Count == 0) return default;
+        if (points.IsEmpty) return default;
         float x0 = points[0].X, x1 = x0, y0 = points[0].Y, y1 = y0;
         foreach (var p in points)
         {
