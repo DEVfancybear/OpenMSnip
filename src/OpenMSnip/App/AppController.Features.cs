@@ -29,6 +29,7 @@ public sealed partial class AppController
     {
         _selectionBar?.Dispose();
         LongShot.LongShotSession.CancelCurrent();
+        Recording.RecordingSession.CancelCurrent();
     }
 
     partial void AddToolItems(NativeMenu menu) { }
@@ -36,8 +37,8 @@ public sealed partial class AppController
 
     // ---- recording ----
 
-    bool StopRecording() => false;
-    void StartRecording(Display display, PixelRect region) { }
+    static bool StopRecording() => Recording.RecordingSession.Toggle();
+    static void StartRecording(Display display, PixelRect region) => _ = new Recording.RecordingSession(display, region, clip => Recording.ClipEditor.Show(clip));
 
     // ---- scrolling screenshot ----
 

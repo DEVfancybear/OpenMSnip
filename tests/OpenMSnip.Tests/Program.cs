@@ -10,6 +10,7 @@ var clock = Stopwatch.StartNew();
 CoreTests.Run();
 ScrollTests.Run();
 TextTests.Run();
+RecordingTests.Run();
 await UiTests.RunAsync();
 Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
 return T.Failed == 0 ? 0 : 1;

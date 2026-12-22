@@ -9,6 +9,7 @@ using OpenMSnip.Capture;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Ocr;
+using OpenMSnip.Recording;
 using OpenMSnip.Services;
 using OpenMSnip.Translation;
 using static OpenMSnip.Tests.T;
@@ -118,6 +119,41 @@ public static partial class UiTests
             await WaitFor(() => model.Requests.Contains("image"), "the request");
             await Frames(300);
             Save(w, "latex-window");
+            CloseAll();
+        });
+        await TestAsync("ui record: controls and clip editor", async () =>
+        {
+            App.Config.RecordingFormat = RecordingFormat.Mp4;
+            var display = new OpenMSnip.Native.Display(1, "test", new PixelRect(0, 0, 1280, 720), new PixelRect(0, 0, 1280, 680), 1, true);
+            _ = new RecordingSession(display, new PixelRect(100, 100, 640, 360), _ => { });
+            await Frames(150);
+            Save(Newest, "record-bar");
+            RecordingSession.CancelCurrent();
+
+            using var picture = Desktop(640, 360);
+            var scene = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(ImageActions.OpaqueBgra(picture)).ToArray();
+            var spool = new FrameSpool(640, 360);
+            for (int i = 0; i < 60; i++)
+            {
+                uint[] p = [.. scene];
+                for (int y = 150; y < 200; y++) p.AsSpan(y * 640 + i * 9, 50).Fill(0xFFE02020);
+                spool.Add(p, i * 50);
+            }
+            spool.Finish(3000);
+            ClipEditor.Show(new Clip(spool, [], 1));
+            var w = Newest;
+            await Frames(500);
+            Save(w, "record-editor");
+            await Press(w, PhysicalKey.Space);
+            float bar = w.Framebuffer!.Height - 112;
+            await Drag(w, new Point(22, bar), new Point(200, bar)); await Drag(w, new Point(w.Framebuffer!.Width - 22, bar), new Point(w.Framebuffer!.Width - 150, bar));
+            await Frames(200);
+            Save(w, "record-trimmed");
+            long pressed = Environment.TickCount64;
+            await Press(w, PhysicalKey.KeyS, KeyModifiers.Control);
+            True(Environment.TickCount64 - pressed < 700, $"saving blocked the window for {Environment.TickCount64 - pressed} ms");
+            await WaitFor(() => Directory.Exists(App.Config.SaveDirectory) && Directory.GetFiles(App.Config.SaveDirectory!, "*.mp4").Length == 1, "the saved video", 20);
+            await Frames(300);
             CloseAll();
         });
         await TestAsync("ui selection: links and paths are recognized", () =>
