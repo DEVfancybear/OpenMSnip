@@ -10,7 +10,7 @@ sealed class GrayPicture : IDisposable
     public const byte Middle = 0, Dark = 1, Light = 2;
 
     readonly byte[] _gray;
-    byte[]? _tones;
+    byte[]? _tones, _plain;
 
     public int Width { get; }
     public int Height { get; }
@@ -28,11 +28,27 @@ sealed class GrayPicture : IDisposable
         });
     }
 
+    GrayPicture(int width, int height) => (Width, Height, _gray) = (width, height, ArrayPool<byte>.Shared.Rent(width * height));
+
+    /// <summary>The picture in half of its size.</summary>
+    public GrayPicture Half()
+    {
+        var half = new GrayPicture(Width / 2, Height / 2);
+        for (int y = 0; y < half.Height; y++)
+        {
+            ReadOnlySpan<byte> above = Row(2 * y), below = Row(2 * y + 1);
+            var to = half._gray.AsSpan(y * half.Width, half.Width);
+            for (int x = 0; x < to.Length; x++) to[x] = (byte)((above[2 * x] + above[2 * x + 1] + below[2 * x] + below[2 * x + 1] + 2) / 4);
+        }
+        return half;
+    }
+
     public void Dispose()
     {
         ArrayPool<byte>.Shared.Return(_gray);
         if (_tones is not null) ArrayPool<byte>.Shared.Return(_tones);
-        _tones = null;
+        if (_plain is not null) ArrayPool<byte>.Shared.Return(_plain);
+        (_tones, _plain) = (null, null);
     }
 
     /// <summary>The brightness between the pixels. Outside of the picture its border goes on.</summary>
@@ -51,34 +67,69 @@ sealed class GrayPicture : IDisposable
 
     byte[] Compare()
     {
-        int w = Width, h = Height, stride = w + 1, radius = Math.Clamp(Math.Min(w, h) / 10, 12, 60);
-        var tones = ArrayPool<byte>.Shared.Rent(w * h);
-        // Sums over all pixels above and to the left. They may overflow: the difference of two is right all the same.
-        var sums = ArrayPool<uint>.Shared.Rent(stride * (h + 1));
-        sums.AsSpan(0, stride).Clear();
-        for (int y = 0; y < h; y++)
+        var tones = ArrayPool<byte>.Shared.Rent(Width * Height);
+        // Every part of the picture has its own sums, so the parts can be read at the same time.
+        int parts = Math.Clamp(Height / 64, 1, Environment.ProcessorCount);
+        Parallel.For(0, parts, part => Compare(tones, Height * part / parts, Height * (part + 1) / parts));
+        return tones;
+    }
+
+    /// <summary>The sums of the columns move down with the rows, and the sum of the square moves along the row.</summary>
+    void Compare(byte[] tones, int from, int to)
+    {
+        int radius = Math.Clamp(Math.Min(Width, Height) / 10, 12, 60);
+        var memory = ArrayPool<int>.Shared.Rent(Width);
+        var columns = memory.AsSpan(0, Width);
+        columns.Clear();
+        for (int y = Math.Max(0, from - radius); y < Math.Min(Height, from + radius); y++) Add(columns, Row(y), 1);
+        for (int y = from; y < to; y++)
         {
+            if (y + radius < Height) Add(columns, Row(y + radius), 1);
+            if (y - radius > 0 && y > from) Add(columns, Row(y - radius - 1), -1);
+            int rows = Math.Min(Height, y + radius + 1) - Math.Max(0, y - radius), sum = 0;
             var row = Row(y);
-            var above = sums.AsSpan(y * stride, stride);
-            var here = sums.AsSpan((y + 1) * stride, stride);
-            uint sum = here[0] = 0;
-            for (int x = 0; x < row.Length; x++) { sum += row[x]; here[x + 1] = above[x + 1] + sum; }
-        }
-        Parallel.For(0, h, y =>
-        {
-            int y0 = Math.Max(0, y - radius), y1 = Math.Min(h, y + radius + 1);
-            var top = sums.AsSpan(y0 * stride, stride);
-            var bottom = sums.AsSpan(y1 * stride, stride);
-            var row = Row(y);
-            var to = tones.AsSpan(y * w, w);
+            var tone = tones.AsSpan(y * Width, Width);
+            foreach (int c in columns[..Math.Min(Width, radius)]) sum += c;
             for (int x = 0; x < row.Length; x++)
             {
-                int x0 = Math.Max(0, x - radius), x1 = Math.Min(w, x + radius + 1);
-                int mean = (int)((bottom[x1] - top[x1] - bottom[x0] + top[x0]) / (uint)((x1 - x0) * (y1 - y0)));
-                to[x] = row[x] < mean - 8 ? Dark : row[x] > mean + 8 ? Light : Middle;
+                if (x + radius < columns.Length) sum += columns[x + radius];
+                if (x > radius) sum -= columns[x - radius - 1];
+                // Eight steps darker or lighter than the mean, without a division.
+                int area = rows * (Math.Min(Width, x + radius + 1) - Math.Max(0, x - radius));
+                tone[x] = (row[x] + 9) * area <= sum ? Dark : (row[x] - 8) * area > sum ? Light : Middle;
             }
-        });
-        ArrayPool<uint>.Shared.Return(sums);
+        }
+        ArrayPool<int>.Shared.Return(memory);
+    }
+
+    static void Add(Span<int> columns, ReadOnlySpan<byte> row, int sign)
+    {
+        for (int x = 0; x < columns.Length; x++) columns[x] += row[x] * sign;
+    }
+
+    /// <summary>Every pixel as <see cref="Dark"/> or <see cref="Light"/>, compared with the level that divides the whole picture best (Otsu).</summary>
+    public ReadOnlySpan<byte> PlainTones => (_plain ??= Divide()).AsSpan(0, Width * Height);
+
+    byte[] Divide()
+    {
+        var gray = _gray.AsSpan(0, Width * Height);
+        Span<int> counts = stackalloc int[256];
+        counts.Clear();
+        foreach (byte g in gray) counts[g]++;
+        long sum = 0, below = 0, count = 0;
+        for (int i = 0; i < 256; i++) sum += (long)i * counts[i];
+        double best = -1;
+        int level = 128;
+        for (int i = 0; i < 256; i++)
+        {
+            count += counts[i];
+            if (count == 0 || count == gray.Length) continue;
+            below += (long)i * counts[i];
+            double difference = below / (double)count - (sum - below) / (double)(gray.Length - count), between = (double)count * (gray.Length - count) * difference * difference;
+            if (between > best) (best, level) = (between, i);
+        }
+        var tones = ArrayPool<byte>.Shared.Rent(gray.Length);
+        for (int i = 0; i < gray.Length; i++) tones[i] = gray[i] <= level ? Dark : Light;
         return tones;
     }
 }

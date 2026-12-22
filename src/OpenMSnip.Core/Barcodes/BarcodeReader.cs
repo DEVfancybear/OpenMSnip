@@ -11,19 +11,15 @@ public static class BarcodeReader
 
     public static List<QrCode> Decode(Bitmap image)
     {
-        var codes = QrDecoder.Decode(image);
         using var picture = new GrayPicture(image);
+        var codes = QrDecoder.Decode(image, picture);
         // The parts of a code can look like a code of another kind, so every place is read once.
         void Add(IEnumerable<QrCode> more) { foreach (var m in more) if (!codes.Any(c => !c.Bounds.Intersect(m.Bounds).IsEmpty)) codes.Add(m); }
-        if (Math.Min(picture.Width, picture.Height) >= 14)
-        {
-            Add(AztecCode.Read(picture));
-            Add(DataMatrix.Read(picture, InkShape.Find(picture, false, 14)));
-            Add(DataMatrix.Read(picture, InkShape.Find(picture, true, 14)));
-        }
-        var (lines, beginnings) = Scan(picture);
-        Add(Pdf417.Read(picture, beginnings));
-        Add(lines);
+        List<QrCode> aztec = [], dark = [], light = [], lines = [], stacks = [];
+        Action scan = () => { (lines, var beginnings) = Scan(picture); stacks = [.. Pdf417.Read(picture, beginnings)]; };
+        if (Math.Min(picture.Width, picture.Height) < 14) scan();
+        else Parallel.Invoke(scan, () => aztec = [.. AztecCode.Read(picture)], () => dark = [.. DataMatrix.Read(picture, InkShape.Find(picture, false, 14))], () => light = [.. DataMatrix.Read(picture, InkShape.Find(picture, true, 14))]);
+        foreach (var found in (ReadOnlySpan<List<QrCode>>)[aztec, dark, light, stacks, lines]) Add(found);
         return codes;
     }
 

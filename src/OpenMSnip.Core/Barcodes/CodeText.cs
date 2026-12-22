@@ -22,11 +22,11 @@ static class CodeText
         return Encoding.GetEncoding(id);
     }
 
-    /// <summary>Without a named encoding the bytes are UTF-8 when they can be, else the encoding that is usual for this kind of code.</summary>
-    public static string Decode(ReadOnlySpan<byte> bytes, Encoding? named, Encoding? usual = null)
+    /// <summary>Without a named encoding the bytes are UTF-8 when they can be, else the usual code page of this kind of code, which is Latin 1 for most.</summary>
+    public static string Decode(ReadOnlySpan<byte> bytes, Encoding? named, int usual = 28591)
     {
         if (named is not null) return named.GetString(bytes);
         try { return s_strict.GetString(bytes); }
-        catch (DecoderFallbackException) { return (usual ?? Encoding.Latin1).GetString(bytes); }
+        catch (DecoderFallbackException) { return Page(usual).GetString(bytes); }
     }
 }

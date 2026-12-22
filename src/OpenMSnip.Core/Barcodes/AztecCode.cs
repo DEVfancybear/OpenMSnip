@@ -28,40 +28,37 @@ static class AztecCode
     static List<(Point At, float Width, bool Inverted)> Middles(GrayPicture picture)
     {
         var found = new List<(Point At, float Width, bool Inverted)>();
-        Span<int> starts = stackalloc int[8];
+        Span<int> starts = stackalloc int[7];
         for (int y = 0; y < picture.Height; y++)
         {
             var row = picture.Tones.Slice(y * picture.Width, picture.Width);
-            int count = 0;
-            byte tone = GrayPicture.Middle;
-            for (int x = 0; x <= row.Length; x++)
+            int x = row.IndexOfAnyExcept(GrayPicture.Middle);
+            for (int count = 1; x >= 0; count++)
             {
                 // A pixel between dark and light belongs to the run before it.
-                byte next = x < row.Length ? row[x] : GrayPicture.Middle;
-                if (x < row.Length && (next == tone || next == GrayPicture.Middle)) continue;
-                if (count >= 7 && Even(starts, x))
-                {
-                    float width = (x - starts[1]) / 7f;
-                    // The colors alternate, so the middle has the other one than the last run.
-                    byte center = tone == GrayPicture.Light ? GrayPicture.Dark : GrayPicture.Light;
-                    var at = new Point((starts[1] + x) / 2f, y + 0.5f);
-                    if (Down(picture, at, width, center) is { } middle && !found.Any(f => Geometry.Distance(f.At, middle) < width * 0.7f)) found.Add((middle, width, center == GrayPicture.Light));
-                }
+                byte tone = row[x], other = tone == GrayPicture.Light ? GrayPicture.Dark : GrayPicture.Light;
+                int length = row[x..].IndexOf(other), end = length < 0 ? row.Length : x + length;
                 starts[1..].CopyTo(starts);
-                starts[7] = x;
-                count++;
-                tone = next;
+                starts[^1] = x;
+                if (count >= 7 && Even(starts, end))
+                {
+                    float width = (end - starts[0]) / 7f;
+                    var at = new Point((starts[0] + end) / 2f, y + 0.5f);
+                    // The colors alternate, so the middle has the other one than the last run.
+                    if (Down(picture, at, width, other) is { } middle && !found.Exists(f => Geometry.Distance(f.At, middle) < width * 0.7f)) found.Add((middle, width, other == GrayPicture.Light));
+                }
+                x = length < 0 ? -1 : end;
             }
         }
         return found;
     }
 
-    /// <summary>starts[1..] are the beginnings of the last seven runs.</summary>
+    /// <summary>Have the seven runs with these beginnings the same length?</summary>
     static bool Even(ReadOnlySpan<int> starts, int end)
     {
-        float width = (end - starts[1]) / 7f, limit = width * 0.4f + 0.7f;
+        float width = (end - starts[0]) / 7f, limit = width * 0.4f + 0.7f;
         if (width < 1.4f) return false;
-        for (int i = 1; i < 8; i++) if (MathF.Abs((i < 7 ? starts[i + 1] : end) - starts[i] - width) > limit) return false;
+        for (int i = 0; i < 7; i++) if (MathF.Abs((i < 6 ? starts[i + 1] : end) - starts[i] - width) > limit) return false;
         return true;
     }
 
