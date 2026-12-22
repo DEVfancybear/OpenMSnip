@@ -1,18 +1,20 @@
 namespace OpenMSnip.Native;
 
 /// <summary>Synthetic wheel and keyboard input. Used only for actions the user started.</summary>
-public static unsafe class InputSimulator
+public static class InputSimulator
 {
     public const ushort Control = 0x11, Shift = 0x10, Alt = 0x12, LeftWin = 0x5B, RightWin = 0x5C;
     /// <summary>Tells the hooks of the app that a key came from here.</summary>
     public const nint Mark = 0x4F4D534E;
+
+    static unsafe void Send(params ReadOnlySpan<Win32.INPUT> inputs) { fixed (Win32.INPUT* first = inputs) Win32.SendInput((uint)inputs.Length, first, sizeof(Win32.INPUT)); }
 
     public static void Wheel(int delta, bool horizontal = false)
     {
         var input = new Win32.INPUT();
         input.u.mi.mouseData = horizontal ? -delta : delta;
         input.u.mi.dwFlags = horizontal ? 0x1000u : 0x0800u;
-        Win32.SendInput(1, &input, sizeof(Win32.INPUT));
+        Send(input);
     }
 
     static void Key(ushort vk, bool up)
@@ -21,7 +23,7 @@ public static unsafe class InputSimulator
         input.u.ki.wVk = vk;
         input.u.ki.dwFlags = up ? 2u : 0;
         input.u.ki.dwExtraInfo = Mark;
-        Win32.SendInput(1, &input, sizeof(Win32.INPUT));
+        Send(input);
     }
 
     static bool IsDown(int vk) => (Win32.GetAsyncKeyState(vk) & 0x8000) != 0;
