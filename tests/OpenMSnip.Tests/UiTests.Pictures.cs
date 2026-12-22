@@ -493,6 +493,22 @@ public static partial class UiTests
 
     static async Task HistoryScenarios()
     {
+        await TestAsync("ui pictures: the history holds only the cards in view", () => WithHistory(120, async () =>
+        {
+            var items = OpenMSnip.Shelf.Library.History.Items;
+            var w = await Opened(OpenMSnip.Shelf.HistoryView.Show); await WaitFor(() => LazyThumb.Held > 11, "the small pictures"); await Frames(300);
+            List<Element> Cards() => [.. Tree(w).Where(e => e.HasClass("hs-card"))];
+            bool Seen(int index) => Tree(w).FirstOrDefault(e => e.AriaLabel == items[index].Name)?.GetBoundingRect() is { } r && r.Y > 40 && r.Bottom < w.Framebuffer!.Height && Close(w.Framebuffer.Sample((int)r.Center.X, (int)r.Center.Y), PlateColor(120 - index));
+            True(Cards().Count is > 11 and < 32, $"{Cards().Count} cards"); Equal(4, Cards().Count(c => c.GetBoundingRect().Y == Cards()[0].GetBoundingRect().Y), "cards side by side"); True(Seen(0) && Seen(3) && Seen(4), "the newest pictures");
+            for (int i = 0; i < 80 && !Has(w, items[^1].Name); i++) await Turn(w, new Point(400, 300), -1);
+            for (int i = 0; i < 5; i++) await Turn(w, new Point(400, 300), -1);
+            await WaitFor(() => Seen(119), "the oldest picture"); await Frames(300); Save(w, "history-end");
+            True(!Has(w, items[0].Name), "the first card is gone"); True(Cards().Count < 32 && LazyThumb.Held < 32, $"{Cards().Count} cards, {LazyThumb.Held} small pictures");
+            // Removing keeps the place, and an empty history says so.
+            await Click(w, Named(w, items[^1].Name).GetBoundingRect().Center); await Push(w, "Delete"); await Frames(200); True(!Has(w, items[^1].Name) && Has(w, items[^2].Name));
+            OpenMSnip.Shelf.Library.History.Remove(items.Select(i => i.Id)); await WaitFor(() => Words(w).Contains("New screenshots appear here") && LazyThumb.Held == 0, "the empty history");
+            await OpenMSnip.Shelf.Library.AddPictureAsync(OpenMSnip.Shelf.Library.History, Plate(1)); await WaitFor(() => LazyThumb.Held == 1, "a new picture"); CloseAll(); await Frames(200); Equal(0, LazyThumb.Held);
+        }));
         await TestAsync("ui pictures: cards of the history show the size and offer every action", () => WithHistory(3, () => WithSaveFolder(async folder =>
         {
             Directory.CreateDirectory(folder); App.Config.ExportFormat = ExportFormat.Png; App.Config.FilenameTemplate = "shot";
@@ -694,5 +710,28 @@ public static partial class UiTests
             int asked = dialogs.Requests.Count; dialogs.Enqueue(MessageBoxResult.Cancel); await Stroke(w, PhysicalKey.Escape); Equal((asked + 1, false), (dialogs.Requests.Count, w.IsClosed), "asks before the drawing is lost"); await Push(w, "Copy ("); await Frames(150); await Stroke(w, PhysicalKey.KeyW, Ctrl); True(w.IsClosed, "copied, so nothing is lost");
             (w, view) = await OpenCollage(images); await Frames(300); var viewer = await OpenedBy(() => Click(w, Named(w, "Joined picture").GetBoundingClientRect().Center)); await Frames(200); await Stroke(viewer, PhysicalKey.KeyR); await Frames(200); viewer.Close(); await Push(w, "Copy ("); Equal(new PixelSize(joined.Height, joined.Width), (await CopiedImage()).Size, "what the viewer changed");
         }));
+        await TestAsync("ui pictures: windows of their smallest size have room for the Vietnamese texts", () => WithHistory(2, () => WithCollage(async () =>
+        {
+            L.SetLanguage(AppLanguage.Vietnamese);
+            try
+            {
+                foreach (var (name, size, content) in new (string, Size, Func<Component>)[]
+                {
+                    ("vi-viewer", new(720, 480), () => new ViewerView(Plates(5), 1)), ("vi-editor", new(840, 480), () => new EditorView(new EditRequest(Article(), 1, "Article"), _ => { })),
+                    ("vi-history", new(480, 320), () => new OpenMSnip.Shelf.HistoryView()), ("vi-collage", new(820, 540), () => new OpenMSnip.Shelf.CollageView([Plate(1), Plate(2)])),
+                })
+                {
+                    var w = await Opened(() => ToolWindow.Show(name, content(), size)); await Frames(600); Save(w, name);
+                    var buttons = Tree(w).Where(e => e.HasClass("ib")).Select(e => (Name: e.AriaLabel, Box: e.GetBoundingRect())).ToList(); True(buttons.Count > 0, name);
+                    foreach (var (label, box) in buttons)
+                    {
+                        True(box.X >= 0 && box.Right <= size.Width, $"{name}: \"{label}\" at {box}");
+                        True(!buttons.Exists(o => o.Name != label && o.Box.Intersect(box) is { Width: > 1, Height: > 1 }), $"{name}: \"{label}\" lies on another button");
+                    }
+                    CloseAll();
+                }
+            }
+            finally { L.SetLanguage(AppLanguage.English); }
+        })));
     }
 }

@@ -115,13 +115,18 @@ public sealed class PictureSurface(IPictureHost host) : Component
 
     protected override void OnUnmount() { _flashes++; PicturePainter.Release(Picture); }
 
+    protected override string GlobalStyleSheet => """
+        .ps { position: relative; width: 100%; height: 100%; overflow: hidden; }
+        .ps-paint { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+        """;
+
     protected override Node Build()
     {
-        var children = new NodeList { new DrawingSurface(Paint) { Ref = _surface, Style = "position:absolute;left:0;top:0;width:100%;height:100%", OnContentBoxChanged = (box, scale) => { Stage.Resize(box.Size, scale); PlaceChanged(); } } };
+        var children = new NodeList { new DrawingSurface(Paint) { Ref = _surface, Class = "ps-paint", OnContentBoxChanged = (box, scale) => { Stage.Resize(box.Size, scale); PlaceChanged(); } } };
         if (host.Above is { } above) children.Add(above);
         return new Div
         {
-            Ref = _root, AriaLabel = L.T("Picture"), Style = $"position:relative;width:100%;height:100%;overflow:hidden;cursor:{_cursor}", Children = children,
+            Ref = _root, AriaLabel = L.T("Picture"), Class = "ps", Style = "cursor:" + _cursor, Children = children,
             OnPointerDown = Down, OnPointerMove = Move, OnPointerUp = Up, OnPointerCancel = _ => _grip = Grip.None, OnWheel = Wheel,
         };
     }
@@ -254,17 +259,22 @@ public sealed class ZoomBar(PictureSurface surface) : Component
     protected override void OnUnmount() => surface.Moved -= Update;
     void Update() { if (Percent(surface) != _shown) Invalidate(); }
 
+    protected override string GlobalStyleSheet => """
+        .zb { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; }
+        .zb-value { min-width: 50px; }
+        """;
+
     protected override Node Build()
     {
         _shown = Percent(surface);
         return new Div
         {
-            Style = "display:flex;flex-direction:row;align-items:center;flex-shrink:0", Children =
+            Class = "zb", Children =
             [
                 Ui.IconButton("minus", L.T("Zoom out") + " (-)", _ => surface.ZoomBy(1 / ZoomStage.Step)),
                 new Div
                 {
-                    Class = "ib", Role = Role.Button, AriaLabel = L.T("Real size or whole picture") + " (0)", Style = "min-width:50px", Children = [new Text($"{_shown} %") { Class = "ib-label" }],
+                    Class = "ib zb-value", Role = Role.Button, AriaLabel = L.T("Real size or whole picture") + " (0)", Children = [new Text($"{_shown} %") { Class = "ib-label" }],
                     OnPointerDown = e => e.StopPropagation(), OnClick = _ => surface.ToggleFit(),
                 },
                 Ui.IconButton("plus", L.T("Zoom in") + " (+)", _ => surface.ZoomBy(ZoomStage.Step)),
