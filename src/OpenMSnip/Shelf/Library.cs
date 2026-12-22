@@ -160,6 +160,8 @@ public static class Library
     /// <summary>Puts dropped or copied data on the shelf: files, a picture, a picture of a web page, the path of a file, or text.</summary>
     public static async Task AddAsync(DataTransfer data, Bitmap? picture = null)
     {
+        // A pin that is dragged here comes as a temporary file, so the shelf keeps the picture itself.
+        if (data.Files is [var only] && Pins.PinFiles.IsTemporary(only.Path) && !IsAnimation(only.Path) && await ImageActions.LoadAsync(only.Path) is { } dragged) { await KeepAsync(dragged); return; }
         if (data.Files.Count > 0) { AddFiles([.. data.Files.Select(f => f.Path)]); return; }
         if (picture is not null) { await KeepAsync(picture); return; }
         if (DroppedPicture.AddressIn(data) is { } address)

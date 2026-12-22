@@ -97,6 +97,9 @@ public static partial class UiTests
             var path = Written("plan.txt", "x"u8.ToArray());
             foreach (var form in new[] { $"\"{path}\"", new Uri(path).AbsoluteUri, path }) { await s_platform.Clipboard.ClearAsync(); await s_platform.Clipboard.SetTextAsync(form); await Push(ShelfWindow, "Add the clipboard"); await Frames(150); Equal((4, path), (Library.Shelf.Items.Count, Library.Shelf.Items[0].Path)); }
             await s_platform.Clipboard.SetImageAsync(picture); await Push(ShelfWindow, "Add the clipboard"); await Frames(300); Equal(4, Library.Shelf.Items.Count, "the same picture is not added twice"); True(Library.Shelf.Items[0] is StoredPicture);
+            // A pin that is dragged here stays although its temporary file goes.
+            using var pinned = Plain(44, 33, "#805020"); var temporary = await Pins.PinFiles.WriteAsync(new Pins.PinContent(pinned, 1)); var handed = new DataTransfer { Files = [(await Application.Current!.Platform.Files.TryGetFileFromPathAsync(temporary))!] };
+            await Drop(handed, 5); File.Delete(temporary); Library.Shelf.Refresh(); True(Library.Shelf.Items[0] is StoredPicture { Kept: true } && Same(pinned, ImageDecoder.Load(Library.Shelf.Items[0].Path))); Library.Shelf.Remove([Library.Shelf.Items[0].Id]);
             // What was moved away is gone when the shelf opens again.
             shelf.Toggle(); File.Delete(path); shelf.Toggle(); await WaitFor(() => Library.Shelf.Items.Count == 3, "the missing file to disappear");
         }));

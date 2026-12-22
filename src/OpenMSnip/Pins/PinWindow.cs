@@ -274,10 +274,15 @@ public sealed class PinWindow
 /// <summary>Pictures of pins as files, to drag them into other programs or to hand over a path.</summary>
 static class PinFiles
 {
+    static readonly string s_folder = Path.Combine(Path.GetTempPath(), "OpenMSnip", "drag");
+
+    /// <summary>A file that was only written to be dragged. Windows may delete it one day.</summary>
+    public static bool IsTemporary(string path) => string.Equals(Path.GetDirectoryName(path), s_folder, StringComparison.OrdinalIgnoreCase);
+
     public static async Task<string> WriteAsync(PinContent content)
     {
         if (content.File is { } file && File.Exists(file)) return file;
-        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "OpenMSnip", "drag")).FullName;
+        var folder = Directory.CreateDirectory(s_folder).FullName;
         return await ImageActions.WriteAsync(content.Image, FilenameTemplate.UniquePath(folder, FilenameTemplate.Render(App.Config.FilenameTemplate, DateTime.Now, content.Image.Width, content.Image.Height, "png")));
     }
 }
