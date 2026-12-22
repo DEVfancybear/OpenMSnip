@@ -25,7 +25,7 @@ public static class LibraryTests
                 store.AddFile(own);
                 Equal(3, store.Items.Count); True(!File.Exists(first.Path), "the oldest picture was removed");
                 var again = new ItemStore(folder, 3);
-                Equal("mine.txt", again.Items[0].Name); Equal("note", again.Items[1].Text); Equal(ItemKind.Picture, again.Items[2].Kind);
+                Equal("mine.txt", again.Items[0].Name); Equal("note", again.Items[1].Text); True(again.Items[2] is StoredPicture);
                 again.AddFile(own); Equal(3, again.Items.Count);
                 again.Remove(again.Items.Select(i => i.Id)); Equal(0, again.Items.Count); True(File.Exists(own), "a file of the user is never deleted");
                 Equal(0, Directory.GetFiles(folder, "*.png").Length); True(new ItemStore(folder, 0).AddPicture(png) is null);
@@ -59,11 +59,59 @@ public static class LibraryTests
                 Equal(5, store.Items.Count); True(store.Items.Any(i => i.Id == kept.Id) && store.Items.Any(i => i.Text == "note"), "pictures that come by themselves do not push it out"); True(File.Exists(kept.Path));
                 Equal(4, Directory.GetFiles(Path.Combine(root, "shelf"), "*.png").Length, "the others are deleted");
                 Equal(kept.Id, store.AddPicture(Png(0))!.Id); Equal(5, store.Items.Count); Equal(kept.Id, store.Items[0].Id, "it moves to the front"); True(store.Items[0].Kept);
-                var second = store.Items.First(i => i.Kind == ItemKind.Picture && !i.Kept); Equal(second.Id, store.AddPicture(File.ReadAllBytes(second.Path), keep: true)!.Id, "a picture from before is kept now"); True(store.Items[0].Kept);
+                var second = store.Items.First(i => i is StoredPicture { Kept: false }); Equal(second.Id, store.AddPicture(File.ReadAllBytes(second.Path), keep: true)!.Id, "a picture from before is kept now"); True(store.Items[0].Kept);
                 True(store.IsFull && store.AddPicture(Png(20), keep: true) is null, "two are the limit here"); True(store.AddPicture(Png(21)) is not null, "others still come");
                 store.Remove([kept.Id]); True(!store.IsFull && store.AddPicture(Png(20), keep: true) is not null);
                 var again = Open(); Equal(store.Items.Count(i => i.Kept), again.Items.Count(i => i.Kept), "it is remembered");
-                File.Delete(again.Items.First(i => i.Kind == ItemKind.Picture).Path); int count = again.Items.Count, told = 0; again.Changed += () => told++; again.Refresh(); again.Refresh(); Equal((count - 1, 1), (again.Items.Count, told), "missing files disappear");
+                File.Delete(again.Items.First(i => i is StoredPicture).Path); int count = again.Items.Count, told = 0; again.Changed += () => told++; again.Refresh(); again.Refresh(); Equal((count - 1, 1), (again.Items.Count, told), "missing files disappear");
+            }
+            finally { Directory.Delete(root, true); }
+        });
+        Test("library: the lists of version 0.1.0 are still read", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-old").FullName;
+            try
+            {
+                string picture = Path.Combine(root, "20251102-091500-0a1b2c3d4e5f.png"), file = Path.Combine(root, "plan.txt"), index = Path.Combine(root, "index.json");
+                File.WriteAllBytes(picture, PngCodec.Encode(Solid(8, 8, "#ffffff"))); File.WriteAllText(file, "x");
+                string Quoted(string path) => path.Replace("\\", "\\\\");
+                File.WriteAllText(index, $$"""
+                    [
+                      {
+                        "id": "111111111111",
+                        "kind": "Text",
+                        "path": "",
+                        "text": "Ghi ch\u00FA",
+                        "added": "2025-11-02T09:16:00.1234567+07:00",
+                        "name": "Ghi ch\u00FA"
+                      },
+                      {
+                        "id": "0a1b2c3d4e5f",
+                        "kind": "Picture",
+                        "path": "{{Quoted(picture)}}",
+                        "text": "",
+                        "added": "2025-11-02T09:15:00.1234567+07:00",
+                        "name": "20251102-091500-0a1b2c3d4e5f.png"
+                      },
+                      {
+                        "id": "222222222222",
+                        "kind": "File",
+                        "path": "{{Quoted(file)}}",
+                        "text": "",
+                        "added": "2025-11-01T09:15:00.1234567+07:00",
+                        "name": "plan.txt"
+                      },
+                      { "id": "333333333333", "kind": "File", "path": "{{Quoted(root)}}\\gone.txt", "text": "", "added": "2025-11-01T09:15:00+07:00", "name": "gone.txt" },
+                      { "kind": "Text", "text": "without a number" }, null
+                    ]
+                    """);
+                var store = new ItemStore(root, 20);
+                Equal(3, store.Items.Count, "what is still there"); var added = new DateTimeOffset(2025, 11, 2, 9, 16, 0, TimeSpan.FromHours(7)).LocalDateTime;
+                True(store.Items[0] is StoredText { Id: "111111111111", Content: "Ghi chú", Name: "Ghi chú", Path: "", Kept: false } text && Math.Abs((text.Added - added).TotalSeconds) < 1, store.Items[0].ToString());
+                True(store.Items[1] is StoredPicture { Name: "20251102-091500-0a1b2c3d4e5f.png", Text: "" } p && p.Path == picture); True(store.Items[2] is StoredFile { Name: "plan.txt" } f && f.Path == file);
+                // The list is written anew with the first change and holds the same things.
+                store.AddText("new"); var again = new ItemStore(root, 20); True(store.Items.SequenceEqual(again.Items), "nothing is lost"); True(File.ReadAllText(index).Contains("\"kind\": \"Picture\""));
+                again.Remove(["0a1b2c3d4e5f", "222222222222"]); True(!File.Exists(picture) && File.Exists(file), "only the picture of the store is deleted");
             }
             finally { Directory.Delete(root, true); }
         });

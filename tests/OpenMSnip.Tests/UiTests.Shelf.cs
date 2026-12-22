@@ -96,7 +96,7 @@ public static partial class UiTests
             // A copied path, a copied picture that is there already, and copied text.
             var path = Written("plan.txt", "x"u8.ToArray());
             foreach (var form in new[] { $"\"{path}\"", new Uri(path).AbsoluteUri, path }) { await s_platform.Clipboard.ClearAsync(); await s_platform.Clipboard.SetTextAsync(form); await Push(ShelfWindow, "Add the clipboard"); await Frames(150); Equal((4, path), (Library.Shelf.Items.Count, Library.Shelf.Items[0].Path)); }
-            await s_platform.Clipboard.SetImageAsync(picture); await Push(ShelfWindow, "Add the clipboard"); await Frames(300); Equal(4, Library.Shelf.Items.Count, "the same picture is not added twice"); Equal(ItemKind.Picture, Library.Shelf.Items[0].Kind);
+            await s_platform.Clipboard.SetImageAsync(picture); await Push(ShelfWindow, "Add the clipboard"); await Frames(300); Equal(4, Library.Shelf.Items.Count, "the same picture is not added twice"); True(Library.Shelf.Items[0] is StoredPicture);
             // What was moved away is gone when the shelf opens again.
             shelf.Toggle(); File.Delete(path); shelf.Toggle(); await WaitFor(() => Library.Shelf.Items.Count == 3, "the missing file to disappear");
         }));

@@ -178,9 +178,10 @@ sealed class ShelfView(ShelfWindow owner) : Component
     protected override void OnUnmount() => Library.Shelf.Changed -= Changed;
     void Changed() => Ui.Post(() =>
     {
-        var known = Library.Shelf.Items.Select(i => i.Id).ToHashSet();
+        var items = Library.Shelf.Items;
+        HashSet<string> known = [with(capacity: items.Count), .. items.Select(i => i.Id)];
         _chosen.RemoveAll(id => !known.Contains(id));
-        owner.Fit(known.Count);
+        owner.Fit(items.Count);
         Invalidate();
     });
 
@@ -265,11 +266,11 @@ sealed class ShelfView(ShelfWindow owner) : Component
 
     static string TimeOf(StoredItem item) => item.Added.Date == DateTime.Today ? $"{item.Added:HH:mm}" : $"{item.Added:dd/MM HH:mm}";
 
-    static (string Name, string Kind) Caption(StoredItem item) => item.Kind switch
+    static (string Name, string Kind) Caption(StoredItem item) => item switch
     {
-        ItemKind.Picture => (TimeOf(item), Library.SizeOf(item) is { } s ? $"{s.Width}×{s.Height}" : ""),
-        ItemKind.File => (Path.GetFileNameWithoutExtension(item.Name), Path.GetExtension(item.Name).TrimStart('.').ToUpperInvariant() is { Length: > 0 } type ? type : L.T("Folder")),
-        _ => (TimeOf(item), L.T("{0} characters", item.Text.Length)),
+        StoredPicture p => (TimeOf(p), Library.SizeOf(p) is { } s ? $"{s.Width}×{s.Height}" : ""),
+        StoredFile f => (Path.GetFileNameWithoutExtension(f.Name), Path.GetExtension(f.Name).TrimStart('.').ToUpperInvariant() is { Length: > 0 } type ? type : L.T("Folder")),
+        StoredText t => (TimeOf(t), L.T("{0} characters", t.Content.Length)),
     };
 
     Node Card(StoredItem item)
@@ -285,15 +286,15 @@ sealed class ShelfView(ShelfWindow owner) : Component
         }
         var (name, kind) = Caption(item);
         var children = new NodeList();
-        if (item.Kind == ItemKind.Text) children.Add(new Text(item.Text.Length > 220 ? item.Text[..220] : item.Text) { Class = "sh-text" });
+        if (item is StoredText { Content: var content }) children.Add(new Text(content.Length > 220 ? content[..220] : content) { Class = "sh-text" });
         else if (Library.Thumbnail(item, Invalidate) is { } thumb) children.Add(Thumb.Node(thumb, "sh-thumb", cover: picture));
         else children.Add(new Div { Class = "sh-empty", Children = [Icons.Get(picture ? "image" : Path.HasExtension(item.Path) ? "file" : "folder", 28)] });
         children.Add(new Div { Class = "sh-foot", Children = [new Text(name) { Class = "sh-name" }, new Text(kind) { Class = "sh-kind" }] });
         if (order > 0) children.Add(new Div { Class = "sh-order", Children = [new Text(order.ToString())] });
         if (_hover == item.Id)
         {
-            var tools = new NodeList { Ui.IconButton("copy", item.Kind == ItemKind.Text ? L.T("Copy text") : L.T("Copy"), _ => Library.Copy(item), hover: owner.Hint) };
-            if (picture || item.Kind == ItemKind.Text) tools.Add(Ui.IconButton("pin", L.T("Pin to desktop"), _ => Library.Pin(item, Displays.UnderCursor().Scale), hover: owner.Hint));
+            var tools = new NodeList { Ui.IconButton("copy", item is StoredText ? L.T("Copy text") : L.T("Copy"), _ => Library.Copy(item), hover: owner.Hint) };
+            if (picture || item is StoredText) tools.Add(Ui.IconButton("pin", L.T("Pin to desktop"), _ => Library.Pin(item, Displays.UnderCursor().Scale), hover: owner.Hint));
             else tools.Add(Ui.IconButton("folder", L.T("Show in folder"), _ => ImageActions.Reveal(item.Path), hover: owner.Hint));
             if (picture)
             {
@@ -350,10 +351,10 @@ sealed class ShelfView(ShelfWindow owner) : Component
                 .Add(L.T("Pin to desktop"), () => Library.Pin(item, Displays.UnderCursor().Scale))
                 .Add(L.T("Edit"), () => Edit(item))
                 .Add(L.T("Recognize text"), () => Recognize(item));
-        else if (item.Kind == ItemKind.Text)
+        else if (item is StoredText)
             menu.Add(L.T("Copy text"), () => Library.Copy(item)).Add(L.T("Pin as a note"), () => Library.Pin(item, Displays.UnderCursor().Scale));
         else menu.Add(L.T("Open"), () => Library.Open(item));
-        if (item.Kind != ItemKind.Text)
+        if (item is not StoredText)
             menu.Add(L.T("Copy the file"), () => Ui.Run("shelf", () => Library.CopyFileAsync(item))).Add(L.T("Show in folder"), () => ImageActions.Reveal(item.Path));
         return menu.Separator().Add(L.T("Remove"), () => Library.Shelf.Remove([item.Id]));
     }
@@ -369,8 +370,8 @@ sealed class ShelfView(ShelfWindow owner) : Component
 
     static void CopyFiles(IReadOnlyList<StoredItem> items) => Ui.Run("shelf", async () =>
     {
-        if (items.All(i => i.Kind == ItemKind.Text)) { ImageActions.CopyText(string.Join("\n", items.Select(i => i.Text))); return; }
-        var files = items.Where(i => i.Kind != ItemKind.Text).Select(i => i.Path).ToList();
+        List<string> files = [with(capacity: items.Count), .. items.Where(i => i is not StoredText).Select(i => i.Path)];
+        if (files.Count == 0) { ImageActions.CopyText(string.Join("\n", items.Select(i => i.Text))); return; }
         if (await ImageActions.CopyFilesAsync(files)) Toast.Show(L.T("Copied {0} files", files.Count));
     });
 

@@ -2,14 +2,6 @@ using System.Text.Json;
 
 namespace OpenMSnip.Core;
 
-public enum ItemKind { Picture, File, Text }
-
-/// <summary>A picture owned by the store, a file somewhere on the computer, or a text.</summary>
-/// <param name="Kept">Added by hand. Pictures that come by themselves never push it out.</param>
-public sealed record StoredItem(string Id, ItemKind Kind, string Path, string Text, DateTime Added, bool Kept = false)
-{
-    public string Name => Kind == ItemKind.Text ? Text : System.IO.Path.GetFileName(Path);
-}
 
 /// <summary>
 /// An ordered list, newest first, in one folder with an index file. Used for the shelf and the history.
@@ -38,20 +30,25 @@ public sealed class ItemStore
     string IndexPath => System.IO.Path.Combine(_folder, "index.json");
     public IReadOnlyList<StoredItem> Items { get { lock (_lock) return [.. _items]; } }
     /// <summary>Another picture can only be added by hand after one was removed.</summary>
-    public bool IsFull { get { lock (_lock) return KeptPictures > 0 && _items.Count(i => i.Kept && i.Kind == ItemKind.Picture) >= KeptPictures; } }
+    public bool IsFull { get { lock (_lock) return KeptPictures > 0 && _items.Count(i => i is StoredPicture { Kept: true }) >= KeptPictures; } }
 
     List<StoredItem> Load()
     {
         try
         {
-            if (File.Exists(IndexPath) && JsonSerializer.Deserialize(File.ReadAllText(IndexPath), CoreJson.Default.ListStoredItem) is { } items)
-                return [.. items.Where(i => i is { Id: not null, Path: not null, Text: not null } && Exists(i))];
+            if (File.Exists(IndexPath) && JsonSerializer.Deserialize(File.ReadAllText(IndexPath), CoreJson.Default.ListStoredEntry) is { } entries)
+                return [with(capacity: entries.Count), .. entries.Select(e => e?.ToItem()).OfType<StoredItem>().Where(Exists)];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { Log.Warn("store", "Reading the list failed", e); }
         return [];
     }
 
-    static bool Exists(StoredItem i) => i.Kind == ItemKind.Text || File.Exists(i.Path) || i.Kind == ItemKind.File && Directory.Exists(i.Path);
+    static bool Exists(StoredItem item) => item switch
+    {
+        StoredPicture p => File.Exists(p.File),
+        StoredFile f => File.Exists(f.File) || Directory.Exists(f.File),
+        StoredText => true,
+    };
 
     /// <summary>Drops files that were moved or deleted in the meantime. Asking a slow drive may take a while.</summary>
     public void Refresh()
@@ -78,16 +75,15 @@ public sealed class ItemStore
             File.WriteAllBytes(path, png);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("store", "Writing a picture failed", e); return null; }
-        return Add(new StoredItem(id, ItemKind.Picture, path, "", DateTime.Now, keep));
+        return Add(new StoredPicture(id, path, DateTime.Now, keep));
     }
 
     /// <summary>Equal pictures give equal files, so most are told apart by their length.</summary>
-    StoredItem? Find(byte[] png)
+    StoredPicture? Find(byte[] png)
     {
-        foreach (var i in Items)
+        foreach (var p in Items.OfType<StoredPicture>())
         {
-            if (i.Kind != ItemKind.Picture) continue;
-            try { if (new FileInfo(i.Path) is { Exists: true } file && file.Length == png.Length && File.ReadAllBytes(i.Path).AsSpan().SequenceEqual(png)) return i; }
+            try { if (new FileInfo(p.File) is { Exists: true } file && file.Length == png.Length && File.ReadAllBytes(p.File).AsSpan().SequenceEqual(png)) return p; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("store", "Reading a picture failed", e); }
         }
         return null;
@@ -95,14 +91,14 @@ public sealed class ItemStore
 
     public StoredItem AddFile(string path, bool keep = true)
     {
-        lock (_lock) _items.RemoveAll(i => i.Kind == ItemKind.File && i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
-        return Add(new StoredItem(NewId(), ItemKind.File, path, "", DateTime.Now, keep));
+        lock (_lock) _items.RemoveAll(i => i is StoredFile f && f.File.Equals(path, StringComparison.OrdinalIgnoreCase));
+        return Add(new StoredFile(NewId(), path, DateTime.Now, keep));
     }
 
     public StoredItem AddText(string text)
     {
-        lock (_lock) _items.RemoveAll(i => i.Kind == ItemKind.Text && i.Text == text);
-        return Add(new StoredItem(NewId(), ItemKind.Text, "", text, DateTime.Now, Kept: true));
+        lock (_lock) _items.RemoveAll(i => i is StoredText t && t.Content == text);
+        return Add(new StoredText(NewId(), text, DateTime.Now, Kept: true));
     }
 
     static string NewId() => Guid.NewGuid().ToString("N")[..12];
@@ -144,8 +140,8 @@ public sealed class ItemStore
     /// <summary>The path comes from a file on disk, so it is checked before anything is deleted.</summary>
     void Delete(StoredItem item)
     {
-        if (item.Kind != ItemKind.Picture) return;
-        var path = System.IO.Path.GetFullPath(item.Path);
+        if (item is not StoredPicture picture) return;
+        var path = System.IO.Path.GetFullPath(picture.File);
         if (!string.Equals(System.IO.Path.GetDirectoryName(path), _folder, StringComparison.OrdinalIgnoreCase) || System.IO.Path.GetExtension(path) != ".png") return;
         try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("store", "Deleting a picture failed", e); }
     }
@@ -155,7 +151,7 @@ public sealed class ItemStore
         try
         {
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(IndexPath + ".tmp", JsonSerializer.Serialize(_items, CoreJson.Default.ListStoredItem));
+            File.WriteAllText(IndexPath + ".tmp", JsonSerializer.Serialize([with(capacity: _items.Count), .. _items.Select(StoredEntry.From)], CoreJson.Default.ListStoredEntry));
             File.Move(IndexPath + ".tmp", IndexPath, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("store", "Saving the list failed", e); }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Imaging;
@@ -20,7 +21,8 @@ public static class Library
     static readonly Lazy<ItemStore> s_shelf = new(() => Watched(new ItemStore(Path.Combine(AppConfig.Directory, "shelf"), 60) { Unique = true, KeptPictures = 24 }));
     static readonly Lazy<ItemStore> s_history = new(() => Watched(new ItemStore(Path.Combine(AppConfig.Directory, "history"), App.Config.HistoryLimit)));
     static readonly ConcurrentDictionary<string, Task<Miniature?>> s_previews = new(StringComparer.OrdinalIgnoreCase);
-    static readonly string[] s_pictures = [".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".heic", ".heif", ".avif"];
+    static readonly FrozenSet<string> s_pictures = [with(StringComparer.OrdinalIgnoreCase), ".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".heic", ".heif", ".avif"];
+    static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> s_pictureLookup = s_pictures.GetAlternateLookup<ReadOnlySpan<char>>();
 
     public static ItemStore Shelf => s_shelf.Value;
     public static ItemStore History => s_history.Value;
@@ -30,19 +32,20 @@ public static class Library
     {
         store.Changed += () =>
         {
-            var known = new[] { s_shelf, s_history }.Where(s => s.IsValueCreated).SelectMany(s => s.Value.Items).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> known = [with(StringComparer.OrdinalIgnoreCase)];
+            foreach (var used in (ReadOnlySpan<Lazy<ItemStore>>)[s_shelf, s_history]) if (used.IsValueCreated) known.UnionWith(used.Value.Items.Select(i => i.Path));
             foreach (var path in s_previews.Keys) if (!known.Contains(path)) s_previews.TryRemove(path, out _);
         };
         return store;
     }
 
-    public static bool IsPicturePath(string path) => s_pictures.Contains(Path.GetExtension(path).ToLowerInvariant());
-    public static bool IsPicture(StoredItem i) => i.Kind == ItemKind.Picture || i.Kind == ItemKind.File && IsPicturePath(i.Path);
+    public static bool IsPicturePath(string path) => s_pictureLookup.Contains(Path.GetExtension(path.AsSpan()));
+    public static bool IsPicture(StoredItem item) => item switch { StoredPicture => true, StoredFile f => IsPicturePath(f.File), StoredText => false };
 
     /// <summary>Returns the thumbnail when it is ready and calls back once otherwise. Other files get the preview or the icon that Explorer shows.</summary>
     public static Bitmap? Thumbnail(StoredItem item, Action ready)
     {
-        if (item.Kind == ItemKind.Text) return null;
+        if (item is StoredText) return null;
         bool picture = IsPicture(item);
         var task = s_previews.GetOrAdd(item.Path, path => Task.Run(() => PreviewAsync(path, picture)));
         if (task.IsCompleted) return task.IsCompletedSuccessfully ? task.Result?.Picture : null;
@@ -84,7 +87,7 @@ public static class Library
 
     public static void Copy(StoredItem item) => Ui.Run("library", async () =>
     {
-        if (item.Kind == ItemKind.Text) ImageActions.CopyText(item.Text);
+        if (item is StoredText text) ImageActions.CopyText(text.Content);
         // As a picture an animation would stand still.
         else if (IsPicture(item) && !IsAnimation(item.Path) && await ImageActions.LoadAsync(item.Path) is { } image) await ImageActions.CopyImageAsync(image, L.T("Copied {0} × {1}", image.Width, image.Height));
         else await CopyFileAsync(item);
@@ -98,7 +101,7 @@ public static class Library
 
     public static void Pin(StoredItem item, float scale) => Ui.Run("library", async () =>
     {
-        if (item.Kind == ItemKind.Text) App.Controller.Pins.PinText(item.Text);
+        if (item is StoredText text) App.Controller.Pins.PinText(text.Content);
         else if (!IsPicture(item) || await App.Controller.Pins.PinFileAsync(item.Path) is null) Toast.Show(L.T("Only pictures and text can be pinned"), ToastKind.Info);
     });
 
@@ -126,17 +129,16 @@ public static class Library
 
     public static async Task<DataTransfer?> TransferAsync(IReadOnlyList<StoredItem> items)
     {
-        var files = new List<StorageFile>();
-        foreach (var i in items) if (i.Kind != ItemKind.Text && await Application.Current!.Platform.Files.TryGetFileFromPathAsync(i.Path) is { } f) files.Add(f);
+        List<StorageFile> files = [with(capacity: items.Count)];
+        foreach (var i in items) if (i is not StoredText && await Application.Current!.Platform.Files.TryGetFileFromPathAsync(i.Path) is { } f) files.Add(f);
         var data = new DataTransfer { Files = files };
-        var text = items.Where(i => i.Kind == ItemKind.Text).Select(i => i.Text).ToList();
-        if (text.Count > 0) data.Text = string.Join("\n", text);
+        if (string.Join("\n", items.OfType<StoredText>().Select(t => t.Content)) is { Length: > 0 } text) data.Text = text;
         return data.IsEmpty ? null : data;
     }
 
     public static void OpenCollage(IEnumerable<StoredItem> items) => Ui.Run("collage", async () =>
     {
-        var images = new List<Bitmap>();
+        List<Bitmap> images = [];
         foreach (var i in items.Where(IsPicture)) if (await ImageActions.LoadAsync(i.Path) is { } image) images.Add(image);
         if (images.Count == 0) Toast.Show(L.T("Choose some pictures first"), ToastKind.Info); else CollageView.Show(images);
     });
