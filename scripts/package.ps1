@@ -1,3 +1,5 @@
+#Requires -Version 7
+# Windows PowerShell 5 would write backslashes into the package, which other programs cannot unpack.
 <#
 Builds the package that users download and that the program installs as an update:
 artifacts/OpenMSnip-<version>-win-x64.zip. The .NET runtime is taken from the installed SDK and
