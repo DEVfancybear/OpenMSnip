@@ -48,7 +48,7 @@ sealed class LongShotBar(LongShotSession session) : Component
                 AnnotationToolbar.Separator(),
                 Button("undo", L.T("Remove the last part") + " (Ctrl+Z)", session.Undo, enabled: state.CanUndo),
                 Button("retry", L.T("Start again"), session.Restart),
-                new Text(_tip ?? (state.Gaps > 0 ? L.T("A line marks a part that was skipped") : state.Size)) { Class = "lsb-tip" },
+                new Text(_tip ?? state.Size) { Class = "lsb-tip" },
                 Outcome("pen", L.T("Draw on the picture"), LongShotOutcome.Annotate),
                 Outcome("ocr", L.T("Recognize text"), LongShotOutcome.Ocr),
                 Outcome("translate", L.T("Translate"), LongShotOutcome.Translate),

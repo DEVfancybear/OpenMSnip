@@ -213,7 +213,9 @@ public static partial class UiTests
             Equal(new PixelRect(270, 175, 585, 390), o.Session.Region, "bottom right corner");
             await Pull(new Point(10 + 585, 40 + 190), -900, 40);
             Equal(new PixelRect(270, 175, LongShotSession.MinWidth, 390), o.Session.Region, "not narrower than needed");
-            await Pull(new Point(10 + 48, 40 + 190), 400, 0);
+            // The window stays wide enough for the line of text.
+            Save(o.Frame, "longshot-frame-narrow");
+            await Pull(new Point((420 + 48) / 2, 40 + 190), 400, 0);
             var region = new PixelRect(270, 175, 448, 390);
             Equal(region, o.Session.Region, "right edge");
             await Pull(new Point(210, 200), 5000, -5000);
@@ -454,7 +456,7 @@ public static partial class UiTests
             await Scroll(o, 160); o.Stage.Use(1800); await Frames(200); await Scroll(o, 720);
             Equal(1, o.Session.State.Gaps);
             await Frames(200);
-            Save(o.Bar, "longshot-bar-gap"); Save(o.Preview, "longshot-preview-gap");
+            Save(o.Frame, "longshot-frame-gap"); Save(o.Preview, "longshot-preview-gap");
         }));
     }
 }

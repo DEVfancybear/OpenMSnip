@@ -17,14 +17,13 @@ namespace OpenMSnip.LongShot;
 sealed class LongShotFrame : Component
 {
     public const float LabelHeight = 30;
-    /// <summary>Room around the region for the border and the handles.</summary>
-    const float Pad = 10;
+    /// <summary>Room around the region for the border and the handles, and for the text above a narrow region.</summary>
+    const float Pad = 10, LabelWidth = 420;
 
     readonly LongShotSession _session;
     readonly Window _window;
     readonly Ref<Element> _root = new(), _surface = new();
-    Rect _box;
-    float _labelTop;
+    Rect _box, _label;
     bool _dragging, _moved;
     ResizeHandle? _handle;
     POINT _grab;
@@ -52,9 +51,12 @@ sealed class LongShotFrame : Component
         float s = display.Scale;
         int pad = (int)MathF.Ceiling(Pad * s), label = (int)MathF.Ceiling(LabelHeight * s);
         bool above = region.Y - pad - label >= display.WorkArea.Y;
-        var bounds = new PixelRect(region.X - pad, region.Y - pad - (above ? label : 0), region.Width + pad * 2, region.Height + pad * 2 + (above ? label : 0));
-        _box = new Rect(pad / s, (region.Y - bounds.Y) / s, region.Width / s, region.Height / s);
-        _labelTop = above ? 2 : _box.Y + 8;
+        int wide = Math.Max(region.Width, Math.Min(display.Bounds.Width, (int)(LabelWidth * s)));
+        int labelX = Math.Clamp(region.X - (wide - region.Width) / 2, display.Bounds.X, Math.Max(display.Bounds.X, display.Bounds.X + display.Bounds.Width - wide));
+        int left = Math.Min(region.X - pad, labelX), right = Math.Max(region.X + region.Width + pad, labelX + wide);
+        var bounds = new PixelRect(left, region.Y - pad - (above ? label : 0), right - left, region.Height + pad * 2 + (above ? label : 0));
+        _box = new Rect((region.X - left) / s, (region.Y - bounds.Y) / s, region.Width / s, region.Height / s);
+        _label = new Rect((labelX - left) / s, above ? 2 : _box.Y + 8, wide / s, LabelHeight);
         var size = new Size(bounds.Width / s, bounds.Height / s);
         if (_window.ClientSize != size) _window.Resize(size);
         _window.SetPhysicalBounds(bounds);
@@ -69,7 +71,7 @@ sealed class LongShotFrame : Component
     protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
         .lsf { position: relative; width: 100%; height: 100%; overflow: hidden; }
         .lsf-surface { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-        .lsf-line { position: absolute; left: 10px; right: 10px; display: flex; flex-direction: row; justify-content: center; }
+        .lsf-line { position: absolute; display: flex; flex-direction: row; justify-content: center; }
         .lsf-label { padding: 4px 10px; font-size: 12px; border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         """;
 
@@ -86,8 +88,8 @@ sealed class LongShotFrame : Component
                 new DrawingSurface(Paint) { Class = "lsf-surface", Ref = _surface },
                 new Div
                 {
-                    Class = "lsf-line", Style = string.Create(CultureInfo.InvariantCulture, $"top:{_labelTop}px"),
-                    Children = [new Div { Class = "panel lsf-label", Children = [new Text(state.Note ?? (adjustable ? L.T("Scroll inside the frame, or drag it to move and resize it") : state.Size))] }],
+                    Class = "lsf-line", Style = string.Create(CultureInfo.InvariantCulture, $"left:{_label.X}px;top:{_label.Y}px;width:{_label.Width}px"),
+                    Children = [new Div { Class = "panel lsf-label", Children = [new Text(state.Note ?? (adjustable ? L.T("Scroll inside the frame, or drag it to move and resize it") : state.Gaps > 0 ? L.T("A line marks a part that was skipped") : state.Size))] }],
                 },
             ],
         };
