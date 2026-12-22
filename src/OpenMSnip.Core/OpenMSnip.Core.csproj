@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI-free models and algorithms (port of MSnipCore). Depends on AwAUI only for bitmaps, drawing and text. -->
+  <PropertyGroup>
+    <RootNamespace>OpenMSnip.Core</RootNamespace>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
+  </ItemGroup>
+</Project>

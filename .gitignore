@@ -1,0 +1,8 @@
+bin/
+obj/
+artifacts/
+publish/
+.vs/
+.idea/
+*.user
+*.log

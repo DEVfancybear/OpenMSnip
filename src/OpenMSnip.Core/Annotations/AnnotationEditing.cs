@@ -1,0 +1,181 @@
+using AwAUI;
+
+namespace OpenMSnip.Core;
+
+public enum AnnotationHandle { TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left, Start, End, StepTail, StepRadius }
+
+/// <summary>Handles, hit testing and resizing for marks that are already placed.</summary>
+public static class AnnotationEditing
+{
+    public static bool CanGrab(this Annotation a, ToolKind? activeTool, bool selected, bool ctrl)
+    {
+        if (activeTool == ToolKind.Eraser) return false;
+        if (selected || activeTool is null || ctrl) return true;
+        if (activeTool is ToolKind.Pen or ToolKind.Highlighter) return false;
+        return a.Tool is not (ToolKind.Mosaic or ToolKind.Blur or ToolKind.Spotlight) || activeTool == a.Tool;
+    }
+
+    public static bool HitMoveTarget(this Annotation a, Point p, bool selected, float tolerance = 7) =>
+        (selected && a.HandleBox is { } box && box.Inflate(tolerance).Contains(p)) || a.HitTest(p, tolerance);
+
+    static Point StepRadiusHandle(Annotation a)
+    {
+        float r = a.Style.StepRadius;
+        if (a.HasTail && Geometry.Distance(a.Start, a.End) is var d and > 1)
+            return new Point(a.Start.X - (a.End.X - a.Start.X) / d * r, a.Start.Y - (a.End.Y - a.Start.Y) / d * r);
+        return new Point(a.Start.X + r * 0.70710678f, a.Start.Y + r * 0.70710678f);
+    }
+
+    public static IReadOnlyList<(AnnotationHandle Handle, Point Point)> Handles(this Annotation a)
+    {
+        if (a.IsLine) return [(AnnotationHandle.Start, a.Start), (AnnotationHandle.End, a.End)];
+        if (a.Tool == ToolKind.Step)
+            return a.HasTail ? [(AnnotationHandle.StepTail, a.End), (AnnotationHandle.StepRadius, StepRadiusHandle(a))] : [(AnnotationHandle.StepRadius, StepRadiusHandle(a))];
+        if (a.HandleBox is not { } r) return [];
+        var list = new List<(AnnotationHandle, Point)>
+        {
+            (AnnotationHandle.TopLeft, r.TopLeft), (AnnotationHandle.TopRight, r.TopRight),
+            (AnnotationHandle.BottomLeft, r.BottomLeft), (AnnotationHandle.BottomRight, r.BottomRight),
+        };
+        if (!a.IsBox) return list;
+        if (r.Width >= 24)
+        {
+            list.Add((AnnotationHandle.Top, new Point(r.Center.X, r.Y)));
+            list.Add((AnnotationHandle.Bottom, new Point(r.Center.X, r.Bottom)));
+        }
+        if (r.Height >= 24)
+        {
+            list.Add((AnnotationHandle.Left, new Point(r.X, r.Center.Y)));
+            list.Add((AnnotationHandle.Right, new Point(r.Right, r.Center.Y)));
+        }
+        return list;
+    }
+
+    public static AnnotationHandle? HitHandle(this Annotation a, Point p, float radius = 9)
+    {
+        // Small marks keep their center for moving.
+        if (a.HandleBox is { } box)
+        {
+            var reserve = box.Inflate(-MathF.Min(radius, box.Width * 0.28f), -MathF.Min(radius, box.Height * 0.28f));
+            if (!reserve.IsEmpty && reserve.Contains(p)) return null;
+        }
+        else if (a.Tool == ToolKind.Step && Geometry.Distance(p, a.Start) < a.Style.StepRadius * 0.6f) return null;
+
+        AnnotationHandle? best = null;
+        float bestDistance = radius + 0.001f;
+        foreach (var (handle, point) in a.Handles())
+            if (Geometry.Distance(p, point) is var d && d < bestDistance) (best, bestDistance) = (handle, d);
+        if (best is not null || !a.IsBox) return best;
+
+        var r = a.Box;
+        float edge = Math.Clamp(radius * 0.6f, 3.5f, 5.5f), guard = MathF.Max(radius, 9);
+        if (r.Width >= 24 && p.X >= r.X + guard && p.X <= r.Right - guard)
+        {
+            if (MathF.Abs(p.Y - r.Y) <= edge) return AnnotationHandle.Top;
+            if (MathF.Abs(p.Y - r.Bottom) <= edge) return AnnotationHandle.Bottom;
+        }
+        if (r.Height >= 24 && p.Y >= r.Y + guard && p.Y <= r.Bottom - guard)
+        {
+            if (MathF.Abs(p.X - r.X) <= edge) return AnnotationHandle.Left;
+            if (MathF.Abs(p.X - r.Right) <= edge) return AnnotationHandle.Right;
+        }
+        return null;
+    }
+
+    /// <summary>Limits a move so that part of the mark always stays inside the selection.</summary>
+    public static Point ClampMove(this Annotation a, float dx, float dy, Rect limit)
+    {
+        if (limit.Width < 8 || limit.Height < 8) return new Point(dx, dy);
+        var b = a.Bounds;
+        float keepX = Math.Clamp(b.Width * 0.5f, 8, 24), keepY = Math.Clamp(b.Height * 0.5f, 8, 24);
+        float minX = limit.X + keepX - b.Right, maxX = limit.Right - keepX - b.X;
+        float minY = limit.Y + keepY - b.Bottom, maxY = limit.Bottom - keepY - b.Y;
+        return new Point(minX <= maxX ? Math.Clamp(dx, minX, maxX) : dx, minY <= maxY ? Math.Clamp(dy, minY, maxY) : dy);
+    }
+
+    public static Annotation Resize(this Annotation a, AnnotationHandle handle, Point target, bool shift = false,
+        Func<string, AnnotationStyle, Size>? measureText = null, float minSize = 6)
+    {
+        switch (a.Tool)
+        {
+            case ToolKind.Text: return ResizeText(a, handle, target, measureText);
+            case ToolKind.Step when handle == AnnotationHandle.StepRadius:
+                float width = Math.Clamp(MathF.Round((Geometry.Distance(target, a.Start) - 9) / 1.4f), 1, 18);
+                return a with { Style = a.Style with { LineWidth = width } };
+            case ToolKind.Step:
+                return a.HasTail ? a with { End = shift ? Geometry.AngleSnappedEnd(a.Start, target) : target } : a;
+            case ToolKind.Arrow or ToolKind.Line:
+                return handle == AnnotationHandle.Start
+                    ? a with { Start = shift ? Geometry.AngleSnappedEnd(a.End, target) : target }
+                    : a with { End = shift ? Geometry.AngleSnappedEnd(a.Start, target) : target };
+            case ToolKind.Pen or ToolKind.Highlighter: return ResizeStroke(a, handle, target, shift, MathF.Max(8, minSize));
+            default: return a with { Box = ResizeBox(a.Box, handle, target, shift, minSize) };
+        }
+    }
+
+    static Annotation ResizeText(Annotation a, AnnotationHandle handle, Point target, Func<string, AnnotationStyle, Size>? measure)
+    {
+        if (handle is not (AnnotationHandle.TopLeft or AnnotationHandle.TopRight or AnnotationHandle.BottomLeft or AnnotationHandle.BottomRight)) return a;
+        var box = a.HandleBox!.Value;
+        bool left = handle is AnnotationHandle.TopLeft or AnnotationHandle.BottomLeft, top = handle is AnnotationHandle.TopLeft or AnnotationHandle.TopRight;
+        var anchor = CornerAnchor(box, handle);
+        float u = (target.X - anchor.X) * (left ? -1 : 1) / box.Width, v = (target.Y - anchor.Y) * (top ? -1 : 1) / box.Height;
+        float font = Math.Clamp(MathF.Round(a.Style.FontSize * MathF.Max(0.15f, (u + v) * 0.5f) * 2) / 2, 10, 96);
+        var style = a.Style with { FontSize = font };
+        float ratio = font / MathF.Max(1, a.Style.FontSize);
+        var size = measure?.Invoke(a.Text, style) ?? new Size(MathF.Max(20, box.Width * ratio), MathF.Max(20, box.Height * ratio));
+        return a with { Style = style, Box = new Rect(left ? anchor.X - size.Width : anchor.X, top ? anchor.Y - size.Height : anchor.Y, size.Width, size.Height) };
+    }
+
+    static Annotation ResizeStroke(Annotation a, AnnotationHandle handle, Point target, bool keepAspect, float minSize)
+    {
+        if (a.Points.Length < 2) return a;
+        var b = Geometry.Bounds(a.Points);
+        var orig = new Rect(b.X, b.Y, MathF.Max(1, b.Width), MathF.Max(1, b.Height));
+        var anchor = CornerAnchor(orig, handle);
+        if (keepAspect)
+        {
+            float dx = target.X - anchor.X, dy = target.Y - anchor.Y;
+            float scale = MathF.Max(MathF.Abs(dx) / orig.Width, MathF.Abs(dy) / orig.Height);
+            target = new Point(anchor.X + (dx >= 0 ? 1 : -1) * orig.Width * scale, anchor.Y + (dy >= 0 ? 1 : -1) * orig.Height * scale);
+        }
+        var next = ResizeBox(orig, handle, target, false, minSize);
+        bool flipX = handle is AnnotationHandle.TopLeft or AnnotationHandle.BottomLeft ? target.X > anchor.X : target.X < anchor.X;
+        bool flipY = handle is AnnotationHandle.TopLeft or AnnotationHandle.TopRight ? target.Y > anchor.Y : target.Y < anchor.Y;
+        float sx = next.Width / orig.Width, sy = next.Height / orig.Height;
+        return a with
+        {
+            Points = [.. a.Points.Select(p => new Point(
+                flipX ? next.Right - (p.X - orig.X) * sx : next.X + (p.X - orig.X) * sx,
+                flipY ? next.Bottom - (p.Y - orig.Y) * sy : next.Y + (p.Y - orig.Y) * sy))],
+        };
+    }
+
+    static Point CornerAnchor(Rect r, AnnotationHandle handle) => handle switch
+    {
+        AnnotationHandle.TopLeft => r.BottomRight,
+        AnnotationHandle.TopRight => r.BottomLeft,
+        AnnotationHandle.BottomLeft => r.TopRight,
+        _ => r.TopLeft,
+    };
+
+    static Rect ResizeBox(Rect r, AnnotationHandle handle, Point t, bool shift, float min)
+    {
+        // An edge dragged past its opposite side flips; within the minimum it stops at the minimum size.
+        static (float, float) Edge(float anchor, float target, float min, bool before) =>
+            target <= anchor - min ? (target, anchor - target) : target >= anchor + min ? (anchor, target - anchor) : (before ? anchor - min : anchor, min);
+        switch (handle)
+        {
+            case AnnotationHandle.Top: { var (y, h) = Edge(r.Bottom, t.Y, min, true); return new Rect(r.X, y, r.Width, h); }
+            case AnnotationHandle.Bottom: { var (y, h) = Edge(r.Y, t.Y, min, false); return new Rect(r.X, y, r.Width, h); }
+            case AnnotationHandle.Left: { var (x, w) = Edge(r.Right, t.X, min, true); return new Rect(x, r.Y, w, r.Height); }
+            case AnnotationHandle.Right: { var (x, w) = Edge(r.X, t.X, min, false); return new Rect(x, r.Y, w, r.Height); }
+            case AnnotationHandle.TopLeft or AnnotationHandle.TopRight or AnnotationHandle.BottomLeft or AnnotationHandle.BottomRight:
+                var anchor = CornerAnchor(r, handle);
+                var o = Geometry.Normalized(anchor, shift ? Geometry.SquareEnd(anchor, t) : t);
+                float width = MathF.Max(min, o.Width), height = MathF.Max(min, o.Height);
+                return new Rect(o.Width < min && t.X < anchor.X ? anchor.X - min : o.X, o.Height < min && t.Y < anchor.Y ? anchor.Y - min : o.Y, width, height);
+            default: return r;
+        }
+    }
+}

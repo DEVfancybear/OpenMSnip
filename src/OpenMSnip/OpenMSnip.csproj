@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>OpenMSnip</RootNamespace>
+    <AssemblyName>OpenMSnip</AssemblyName>
+    <AwAUIUseMarkup>false</AwAUIUseMarkup>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenMSnip.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OpenMSnip.Core\OpenMSnip.Core.csproj" />
+    <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
+  </ItemGroup>
+</Project>

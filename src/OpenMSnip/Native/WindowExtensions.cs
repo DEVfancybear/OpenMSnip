@@ -1,0 +1,46 @@
+using System.Runtime.InteropServices;
+using AwAUI;
+using AwAUI.UI;
+
+namespace OpenMSnip.Native;
+
+public static unsafe class WindowExtensions
+{
+    public static nint Hwnd(this Window w) => w.TryGetPlatformHandle() is { } h ? h.Handle : 0;
+
+    /// <summary>Places a window in physical pixels, which stays correct across monitors with different scales.</summary>
+    public static void SetPhysicalBounds(this Window w, PixelRect r, bool topmost = true)
+    {
+        nint hwnd = w.Hwnd();
+        if (hwnd == 0) return;
+        // The first move may change the window's DPI and make the framework resize it, so set the size again afterwards.
+        for (int i = 0; i < 2; i++)
+            Win32.SetWindowPos(hwnd, topmost ? Win32.HWND_TOPMOST : 0, r.X, r.Y, r.Width, r.Height, Win32.SWP_NOACTIVATE | (topmost ? 0 : Win32.SWP_NOZORDER));
+    }
+
+    public static PixelRect PhysicalBounds(this Window w) => Win32.GetWindowRect(w.Hwnd(), out var r) != 0 ? r.ToPixelRect() : default;
+
+    /// <summary>Hides the window from screen captures and recordings (Windows 10 2004 or later).</summary>
+    public static bool ExcludeFromCapture(this Window w, bool exclude = true) =>
+        Win32.SetWindowDisplayAffinity(w.Hwnd(), exclude ? Win32.WDA_EXCLUDEFROMCAPTURE : Win32.WDA_NONE) != 0;
+
+    /// <summary>
+    /// Takes the keyboard focus. Windows blocks a background process from doing so; a synthetic key press marks the
+    /// process as the last one to receive input, which lifts the block.
+    /// </summary>
+    public static void ForceForeground(this Window w)
+    {
+        nint hwnd = w.Hwnd();
+        if (hwnd == 0 || Win32.GetForegroundWindow() == hwnd) return;
+        if (Win32.SetForegroundWindow(hwnd) == 0 || Win32.GetForegroundWindow() != hwnd)
+        {
+            var input = new Win32.INPUT { type = 1 };
+            input.u.ki.wVk = 0xE8; // unassigned key: no visible effect
+            Win32.SendInput(1, &input, sizeof(Win32.INPUT));
+            input.u.ki.dwFlags = 2;
+            Win32.SendInput(1, &input, sizeof(Win32.INPUT));
+            Win32.SetForegroundWindow(hwnd);
+        }
+        w.Activate();
+    }
+}

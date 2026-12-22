@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plain console runner without a test framework. See README for the command. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OpenMSnip.Tests</RootNamespace>
+    <AwAUIUseMarkup>false</AwAUIUseMarkup>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpenMSnip\OpenMSnip.csproj" />
+    <PackageReference Include="AwAUI.Headless" Version="$(AwAUIVersion)" />
+  </ItemGroup>
+</Project>

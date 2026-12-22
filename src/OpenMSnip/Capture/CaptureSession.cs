@@ -1,0 +1,112 @@
+using AwAUI;
+using AwAUI.Graphics;
+using AwAUI.Platform;
+using AwAUI.UI;
+using OpenMSnip.Controls;
+using OpenMSnip.Core;
+using OpenMSnip.Native;
+
+namespace OpenMSnip.Capture;
+
+public enum CaptureAction { Copy, CopyPath, QuickSave, SaveAs, Pin, Ocr, Translate, Latex, LongShot, Record, Shelf }
+
+/// <summary>What the user confirmed: the frozen display, the region on it and the marks drawn over it.</summary>
+public sealed record CaptureResult(CaptureAction Action, Display Display, Bitmap Shot, Rect Selection, IReadOnlyList<Annotation> Items, ExportOptions Options, bool Alternate = false)
+{
+    public PixelRect Region => Display.ToPhysical(Selection);
+    public Bitmap Render() => AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, Options);
+    /// <summary>Pixels without any mark, used for text recognition.</summary>
+    public Bitmap RenderPlain() => Shot.Crop(AnnotationRenderer.ToPixels(Selection, Display.Scale));
+}
+
+/// <summary>One capture: every display is frozen first, then covered by its own overlay window.</summary>
+public sealed class CaptureSession
+{
+    static CaptureSession? s_current;
+    readonly List<(Window Window, CaptureView View)> _overlays = [];
+    readonly Action<CaptureResult> _completed;
+    readonly nint _previousWindow = Win32.GetForegroundWindow();
+    bool _closed;
+
+    /// <summary>When set, releasing the mouse runs this action at once and no toolbar appears.</summary>
+    public CaptureAction? Immediate { get; }
+    public IReadOnlyList<WindowInfo> Windows { get; private set; } = [];
+    public static bool IsActive => s_current is not null;
+    public static PixelRect? LastRegion { get; private set; }
+
+    CaptureSession(CaptureAction? immediate, Action<CaptureResult> completed) => (Immediate, _completed) = (immediate, completed);
+
+    /// <summary>Freezes every display and opens the overlay. Tests pass prepared displays instead.</summary>
+    public static void Start(CaptureAction? immediate, Action<CaptureResult> completed, IReadOnlyList<(Display Display, Bitmap Shot)>? prepared = null, IReadOnlyList<WindowInfo>? windows = null)
+    {
+        if (s_current is not null) { s_current.Cancel(); return; }
+        var session = s_current = new CaptureSession(immediate, completed);
+        try { session.Open(prepared, windows); }
+        catch (Exception e)
+        {
+            Log.Error("capture", "Opening the overlay failed", e);
+            session.Close();
+            Services.Toast.Show(L.T("Screen capture failed: {0}", e.Message), Services.ToastKind.Error);
+        }
+    }
+
+    public static void CancelCurrent() => s_current?.Cancel();
+
+    void Open(IReadOnlyList<(Display Display, Bitmap Shot)>? prepared, IReadOnlyList<WindowInfo>? windows)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var displays = prepared?.Select(p => p.Display).ToList() ?? Displays.All();
+        if (displays.Count == 0) throw new InvalidOperationException("No display was found.");
+        var shots = new Bitmap[displays.Count];
+        Parallel.For(0, displays.Count, i => shots[i] = prepared?[i].Shot ?? ScreenCapture.Capture(displays[i].Bounds));
+        long captured = clock.ElapsedMilliseconds;
+        if (windows is not null) Windows = windows;
+        else if (App.Config.AutoSnap != AutoSnapMode.Off) Windows = WindowFinder.Snapshot(App.Config.AutoSnap == AutoSnapMode.WindowAndControls);
+        var underCursor = Displays.UnderCursor().Handle;
+        for (int i = 0; i < displays.Count; i++)
+        {
+            var d = displays[i];
+            var view = new CaptureView(this, d, shots[i]);
+            var window = new Window(new WindowOptions
+            {
+                Title = "OpenMSnip Capture", Decorations = WindowDecorations.None, Topmost = true, ShowInTaskbar = false, Resizable = false,
+                CornerPreference = WindowCornerPreference.None, Position = new Point(d.Bounds.X / d.Scale, d.Bounds.Y / d.Scale), Size = d.LogicalSize,
+            }) { Content = view };
+            _overlays.Add((window, view));
+            window.Closed += _ => Cancel();
+            window.Show();
+            window.SetPhysicalBounds(d.Bounds);
+            if (d.Handle == underCursor) { window.ForceForeground(); view.FocusCanvas(); }
+        }
+        Log.Info("capture", $"Frozen in {captured} ms, overlay ready in {clock.ElapsedMilliseconds} ms, {displays.Count} display(s), {Windows.Count} window(s)");
+    }
+
+    /// <summary>Only one display holds a selection at a time.</summary>
+    public void Claim(CaptureView owner)
+    {
+        foreach (var (window, view) in _overlays)
+            if (view != owner) view.ClearSelection(); else window.ForceForeground();
+    }
+
+    public void Complete(CaptureResult result)
+    {
+        LastRegion = result.Region;
+        Close();
+        Ui.Guard("capture", () => _completed(result));
+    }
+
+    public void Cancel()
+    {
+        if (_closed) return;
+        Close();
+        if (_previousWindow != 0) Win32.SetForegroundWindow(_previousWindow);
+    }
+
+    void Close()
+    {
+        if (_closed) return;
+        _closed = true;
+        if (s_current == this) s_current = null;
+        foreach (var (window, view) in _overlays) { view.Dispose(); if (!window.IsClosed) window.Close(); }
+    }
+}

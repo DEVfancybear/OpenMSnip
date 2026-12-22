@@ -1,0 +1,50 @@
+using System.Runtime.InteropServices;
+using AwAUI;
+
+namespace OpenMSnip.Native;
+
+/// <summary>A monitor in physical pixels of the virtual desktop. Scale is physical pixels per logical point.</summary>
+public sealed record Display(nint Handle, string Name, PixelRect Bounds, PixelRect WorkArea, float Scale, bool Primary)
+{
+    public Size LogicalSize => new(Bounds.Width / Scale, Bounds.Height / Scale);
+    public bool Contains(int x, int y) => x >= Bounds.X && y >= Bounds.Y && x < Bounds.X + Bounds.Width && y < Bounds.Y + Bounds.Height;
+    public Point ToLocal(int x, int y) => new((x - Bounds.X) / Scale, (y - Bounds.Y) / Scale);
+    public PixelRect ToPhysical(Rect local)
+    {
+        int x0 = (int)MathF.Round(local.X * Scale), y0 = (int)MathF.Round(local.Y * Scale);
+        return new PixelRect(Bounds.X + x0, Bounds.Y + y0, Math.Max(1, (int)MathF.Round(local.Right * Scale) - x0), Math.Max(1, (int)MathF.Round(local.Bottom * Scale) - y0));
+    }
+    public Rect ToLocal(PixelRect r) => new((r.X - Bounds.X) / Scale, (r.Y - Bounds.Y) / Scale, r.Width / Scale, r.Height / Scale);
+}
+
+public static unsafe class Displays
+{
+    [ThreadStatic] static List<Display>? t_found;
+
+    public static IReadOnlyList<Display> All()
+    {
+        var found = t_found = [];
+        Win32.EnumDisplayMonitors(0, 0, &OnMonitor, 0);
+        t_found = null;
+        return found;
+    }
+
+    [UnmanagedCallersOnly]
+    static int OnMonitor(nint monitor, nint dc, RECT* rect, nint data)
+    {
+        if (Describe(monitor) is { } d) t_found?.Add(d);
+        return 1;
+    }
+
+    static Display? Describe(nint monitor)
+    {
+        Win32.MONITORINFOEXW info;
+        info.cbSize = (uint)sizeof(Win32.MONITORINFOEXW);
+        if (Win32.GetMonitorInfoW(monitor, &info) == 0) return null;
+        float scale = Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96f : 1;
+        return new Display(monitor, new string(info.szDevice), info.rcMonitor.ToPixelRect(), info.rcWork.ToPixelRect(), scale, (info.dwFlags & 1) != 0);
+    }
+
+    public static Display At(int x, int y) => Describe(Win32.MonitorFromPoint(new POINT { X = x, Y = y }, 2)) ?? All()[0];
+    public static Display UnderCursor() { var p = Win32.CursorPosition; return At(p.X, p.Y); }
+}
