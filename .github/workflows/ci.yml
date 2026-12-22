@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  # Warnings are errors, and the analyzers for native builds run in every build.
+  test:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet build OpenMSnip.slnx -c Release
+      - name: Test
+        shell: pwsh
+        run: scripts/test.ps1 -Pictures artifacts/pictures
+      - name: Keep the pictures of the windows
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: artifacts/pictures
+
+  # The program people get is compiled ahead of time, and so are these tests.
+  native:
+    name: Native build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Package the program
+        shell: pwsh
+        run: scripts/package.ps1
+      - name: Build the tests natively
+        run: dotnet publish tests/OpenMSnip.Tests/OpenMSnip.Tests.csproj -c Release -r win-x64 -o artifacts/tests -p:DebugType=none
+      - name: Test the native code
+        shell: pwsh
+        run: scripts/test.ps1 -Exe artifacts/tests/OpenMSnip.Tests.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenMSnip
+          path: |
+            artifacts/OpenMSnip.exe
+            artifacts/OpenMSnip-*.zip
