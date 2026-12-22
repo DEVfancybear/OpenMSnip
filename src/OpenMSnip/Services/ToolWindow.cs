@@ -22,8 +22,10 @@ public static class ToolWindow
         protected override Node Build() => new Div { Class = "root window themed", Children = [content] };
     }
 
-    public static Window Show(string title, Node content, Size size, PixelRect? near = null, bool topmost = false, Size? min = null)
+    /// <summary>With a name in "remember" the window opens in the size that it had when it was closed.</summary>
+    public static Window Show(string title, Node content, Size size, PixelRect? near = null, bool topmost = false, Size? min = null, string? remember = null)
     {
+        if (remember is not null && App.Config.WindowSizes.TryGetValue(remember, out var last)) size = new Size(MathF.Max(last.Width, min?.Width ?? 360), MathF.Max(last.Height, min?.Height ?? 240));
         var d = near is { } r ? Displays.At(r.X + r.Width / 2, r.Y + r.Height / 2) : Displays.UnderCursor();
         float w = MathF.Min(size.Width, d.WorkArea.Width / d.Scale - 24), h = MathF.Min(size.Height, d.WorkArea.Height / d.Scale - 60);
         int pw = (int)(w * d.Scale), ph = (int)(h * d.Scale);
@@ -43,7 +45,17 @@ public static class ToolWindow
         window.Show();
         window.MovePhysical(x, y);
         window.ForceForeground();
+        if (remember is not null) window.Closing += () => { Remember(remember, window, new Size(w, h)); return true; };
         return window;
+    }
+
+    /// <summary>A maximized window counts with the size it goes back to.</summary>
+    static void Remember(string name, Window window, Size opened)
+    {
+        var size = window.GetPlacement().Size;
+        if (MathF.Abs(size.Width - opened.Width) < 2 && MathF.Abs(size.Height - opened.Height) < 2) return;
+        App.Config.WindowSizes[name] = new WindowSize(size.Width, size.Height).Clamped;
+        App.SaveConfig();
     }
 
     /// <summary>Applies a changed appearance to every open window.</summary>

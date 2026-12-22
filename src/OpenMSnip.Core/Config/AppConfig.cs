@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using AwAUI;
 
 namespace OpenMSnip.Core;
@@ -21,6 +22,13 @@ public sealed record RecordingOptions
     public bool Microphone { get; init; }
     public bool ShowCursor { get; init; } = true;
     public bool Countdown { get; init; } = true;
+}
+
+/// <summary>Size of a window without its frame, in logical pixels.</summary>
+public readonly record struct WindowSize(float Width, float Height)
+{
+    [JsonIgnore] public WindowSize Clamped => new(Clamp(Width), Clamp(Height));
+    static float Clamp(float v) => float.IsFinite(v) ? Math.Clamp(v, 200, 8000) : 200;
 }
 
 /// <summary>User preferences in %APPDATA%\OpenMSnip\config.json. API keys are stored separately, encrypted.</summary>
@@ -77,6 +85,8 @@ public sealed class AppConfig
     public string MainTranslator { get; set; } = "";
     public LatexOptions Latex { get; set; } = new();
     public CollageOptions Collage { get; set; } = new();
+    /// <summary>Sizes of windows that were changed by hand, by the name of the window.</summary>
+    public Dictionary<string, WindowSize> WindowSizes { get; set; } = [];
 
     public TranslatorProfile? DefaultTranslator => Translators.FirstOrDefault(t => t.Enabled && t.Id == MainTranslator) ?? Translators.FirstOrDefault(t => t.Enabled);
 
@@ -118,6 +128,7 @@ public sealed class AppConfig
             try { set(config, node.Deserialize(CoreJson.Default.GetTypeInfo(property.PropertyType)!)); }
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { Log.Warn("config", $"Ignoring setting {property.Name}", e); }
         }
+        foreach (var (name, size) in config.WindowSizes.ToList()) config.WindowSizes[name] = size.Clamped;
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
         config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
