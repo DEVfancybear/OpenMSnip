@@ -269,6 +269,9 @@ public sealed partial class Translator(HttpClient http)
         return request;
     }
 
+    /// <summary>Notes a failure without its message, because a server may repeat the text of the user in it.</summary>
+    public static void LogFailure(string what, Exception e) => Log.Warn("translate", $"{what}: {(e is ServiceException { Status: > 0 } s ? "HTTP " + s.Status : e.GetType().Name)}");
+
     /// <summary>A message for people instead of an exception text.</summary>
     public static string Explain(Exception e) => e switch
     {

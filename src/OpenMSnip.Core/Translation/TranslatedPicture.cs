@@ -6,14 +6,19 @@ namespace OpenMSnip.Core;
 /// <summary>Draws translated text over the original text of a picture, in matching colors and sizes.</summary>
 public static class TranslatedPicture
 {
-    /// <param name="FontSize">Size of the original text, see <see cref="FontSizeOf"/>.</param>
-    public sealed record Block(IReadOnlyList<Rect> Lines, string Text, float FontSize);
+    /// <param name="FontSize">Size of the original text.</param>
+    /// <param name="Descent">How far the letters of the first line reach below its baseline.</param>
+    public sealed record Block(IReadOnlyList<Rect> Lines, string Text, float FontSize, float Descent = 0)
+    {
+        public Block(IReadOnlyList<OcrLine> original, string text) : this([.. original.Select(l => l.Bounds)], text, original.Average(l => ShapeOf(l).Size), ShapeOf(original[0]).Descent) { }
+    }
 
     /// <summary>A recognized box spans only the ink, so its height depends on the letters in it.</summary>
-    public static float FontSizeOf(OcrLine line)
+    static (float Size, float Descent) ShapeOf(OcrLine line)
     {
         bool descends = line.Text.Any(c => "gjpqy,;()[]{}|@Q".Contains(c)), rises = line.Text.Any(c => char.IsUpper(c) || char.IsDigit(c) || "bdfhklt()[]{}|".Contains(c)), cjk = line.Text.Any(OcrText.IsCjk);
-        return line.Bounds.Height / (cjk ? 0.95f : (rises ? 0.72f : 0.52f) + (descends ? 0.2f : 0));
+        float size = line.Bounds.Height / (cjk ? 0.95f : (rises ? 0.72f : 0.52f) + (descends ? 0.2f : 0));
+        return (size, cjk ? size * 0.1f : descends ? size * 0.2f : 0);
     }
 
     public static Bitmap Render(Bitmap image, IReadOnlyList<Block> blocks)
@@ -48,9 +53,11 @@ public static class TranslatedPicture
             if (size <= 8 || layout.Height <= MathF.Max(room, size * 1.5f) && layout.Width <= width + 1) break;
             size *= 0.94f;
         }
-        float y = area.Y + (block.Lines.Count == 1 || layout.Height < area.Height ? (area.Height - layout.Height) / 2 : 0);
-        var text = new Rect(area.X, MathF.Max(0, y), MathF.Min(width, layout.Width), layout.Height);
-        return new Placement([.. block.Lines.Select(l => l.Inflate(MathF.Max(2, height * 0.14f))), text.Inflate(1)], background, layout, new Point(text.X, text.Y));
+        // On the same baseline, so that nothing jumps when the user compares the two pictures.
+        bool centered = block.Lines.Count == 1 ? layout.LineCount > 1 : layout.Height < area.Height;
+        float y = MathF.Max(0, centered ? area.Y + (area.Height - layout.Height) / 2 : block.Lines[0].Bottom - block.Descent - layout.FirstBaseline), top = MathF.Max(y, area.Y - 2);
+        var text = new Rect(area.X, top, MathF.Min(width, layout.Width), y + layout.Height - top);
+        return new Placement([.. block.Lines.Select(l => l.Inflate(MathF.Max(2, height * 0.14f))), text.Inflate(1)], background, layout, new Point(area.X, y));
     }
 
     /// <summary>How far the background continues to the right, so that text on a button stays on the button.</summary>

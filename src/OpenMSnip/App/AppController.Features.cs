@@ -101,21 +101,9 @@ public sealed partial class AppController
     {
         var origin = Win32.GetForegroundWindow();
         var selection = await Translation.SelectionReader.ReadAsync(allowClipboard: true);
-        if (!replace) { Translation.TranslateView.Show(selection?.Text ?? "", selection?.Bounds, selection is null ? 0 : origin); return; }
-        if (selection is null) { Toast.Show(L.T("Select some text first"), ToastKind.Info); return; }
-        if (App.Config.DefaultTranslator is not { } profile) { Toast.Show(L.T("No translation service is enabled. Add one in the settings"), ToastKind.Error); return; }
-        Toast.Show(L.T("Translating with {0}…", profile.DisplayName), ToastKind.Busy);
-        try
-        {
-            var text = selection.Value.Text;
-            var target = Languages.ResolveTarget(text, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond);
-            var translated = await Translator.Shared.TranslateAsync(profile, SecretStore.Get(profile.Id), text, App.Config.TranslateFrom, target);
-            Toast.Close();
-            // Never paste into a window that the user switched to in the meantime.
-            if (Win32.GetForegroundWindow() == origin) await Translation.SelectionReader.ReplaceAsync(translated);
-            else ImageActions.CopyText(translated, L.T("The window changed, so the translation was copied instead"));
-        }
-        catch (Exception e) when (e is ServiceException or HttpRequestException or OperationCanceledException) { Toast.Show(L.T("Translation failed: {0}", Translator.Explain(e)), ToastKind.Error, seconds: 4); }
+        if (!replace) Translation.TranslateView.Open(selection?.Text ?? "", near: selection?.Bounds, origin: origin, selected: selection is not null);
+        else if (selection is null) Toast.Show(L.T("Select some text first"), ToastKind.Info);
+        else await Translation.ReplaceSelection.RunAsync(selection.Value.Text, origin);
     });
 
     // ---- shelf and history ----

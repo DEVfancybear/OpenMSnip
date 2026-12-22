@@ -68,14 +68,18 @@ public static partial class UiTests
                 (PhysicalKey.KeyS, None, CaptureAction.QuickSave, false), (PhysicalKey.KeyS, Ctrl, CaptureAction.QuickSave, false), (PhysicalKey.KeyS, Shift, CaptureAction.SaveAs, false), (PhysicalKey.KeyS, Ctrl | Shift, CaptureAction.SaveAs, false),
                 (PhysicalKey.KeyP, None, CaptureAction.Pin, false), (PhysicalKey.KeyT, Alt, CaptureAction.Pin, false),
                 (PhysicalKey.KeyT, None, CaptureAction.Ocr, false), (PhysicalKey.KeyO, Ctrl, CaptureAction.Ocr, false), (PhysicalKey.KeyT, Shift, CaptureAction.Latex, false),
-                (PhysicalKey.KeyY, None, CaptureAction.Translate, false), (PhysicalKey.KeyY, Alt, CaptureAction.Translate, true),
+                (PhysicalKey.KeyY, None, CaptureAction.Translate, false),
                 (PhysicalKey.KeyL, None, CaptureAction.LongShot, false), (PhysicalKey.KeyV, None, CaptureAction.Record, false),
             ];
+            // The translation leaves the capture only for the window. In place it has tests of its own.
+            App.Config.PictureTranslation = PictureTranslationView.SideBySide;
             foreach (var (key, modifiers, action, alternate) in keys)
             {
                 var r = await After(w => Stroke(w, key, modifiers)) ?? throw new AssertException($"{modifiers}+{key} did not finish the capture");
                 Equal((action, alternate, s_region), (r.Action, r.Alternate, r.Region), $"{modifiers}+{key}");
             }
+            App.Config.PictureTranslation = PictureTranslationView.InPlace;
+            var other = (await After(w => Stroke(w, PhysicalKey.KeyY, Alt)))!; Equal((CaptureAction.Translate, true, s_region), (other.Action, other.Alternate, other.Region), "Alt shows the other view");
             Equal(CaptureAction.Pin, (await After(w => Click(w, new Point(300, 250), PointerButtons.Middle)))!.Action);
             var twice = (await After(w => Twice(w, new Point(300, 250))))!; Equal((CaptureAction.Copy, s_region), (twice.Action, twice.Region), "double click");
             // The click that chooses a window counts for nothing, nor do two clicks with a pause.
@@ -319,6 +323,7 @@ public static partial class UiTests
             App.Config.HotKeysEnabled = true;
             App.Controller.RegisterHotKeys();
             async Task Global(GlobalAction action) { True(keys.Trigger(App.Config.HotKey(action)!.Value.Gesture), action.ToString()); await Frames(); }
+            App.Config.PictureTranslation = PictureTranslationView.SideBySide;
             try
             {
                 foreach (var (action, expected) in new[] { (GlobalAction.Pin, CaptureAction.Pin), (GlobalAction.Ocr, CaptureAction.Ocr), (GlobalAction.Translate, CaptureAction.Translate), (GlobalAction.LongShot, CaptureAction.LongShot), (GlobalAction.Record, CaptureAction.Record) })
@@ -340,7 +345,7 @@ public static partial class UiTests
                 await After(async _ => { await Global(GlobalAction.Capture); True(!CaptureSession.IsActive, "the same shortcut again closes it"); }, select: false);
                 await After(async _ => { await Global(GlobalAction.Ocr); await Global(GlobalAction.Ocr); True(!CaptureSession.IsActive, "also for text recognition"); }, select: false);
             }
-            finally { App.Config.HotKeysEnabled = false; App.Controller.RegisterHotKeys(); }
+            finally { (App.Config.HotKeysEnabled, App.Config.PictureTranslation) = (false, PictureTranslationView.InPlace); App.Controller.RegisterHotKeys(); }
         });
 
         await TestAsync("ui actions: a pin and its editor", async () =>

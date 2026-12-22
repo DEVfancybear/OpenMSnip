@@ -4,7 +4,7 @@ namespace OpenMSnip.Core;
 
 /// <param name="Note">Why another service than the expected one answered, or null.</param>
 /// <param name="Backup">The backup service answered.</param>
-public sealed record ServiceAnswer(string Text, TranslatorProfile Service, double Seconds, string? Note = null, bool Backup = false);
+public sealed record TextAnswer(string Text, TranslatorProfile Service, double Seconds, string? Note = null, bool Backup = false);
 
 /// <summary>Chooses the service for a request, and the backup service when the first one fails.</summary>
 /// <param name="secret">Returns a stored key by its id.</param>
@@ -34,26 +34,28 @@ public sealed class Dispatcher(AppConfig config, Translator translator, Func<str
         throw new ServiceException(reason is null ? L.T("No translation service is enabled. Add one in the settings") : L.T("{0} cannot be used: {1}", main!.DisplayName, reason));
     }
 
-    /// <summary>The services of the translation window in their order. More than one are compared.</summary>
-    public IReadOnlyList<TranslatorProfile> Chosen(TextTask task)
+    /// <summary>The services of the translation window in their order. More than one are compared. The note is that of <see cref="Default"/>.</summary>
+    public (IReadOnlyList<TranslatorProfile> Services, string? Note) Chosen(TextTask task)
     {
         List<TranslatorProfile> chosen = [.. config.WindowTranslators.Select(id => config.Translators.FirstOrDefault(p => p.Id == id)).OfType<TranslatorProfile>().Where(p => p.Enabled && Fits(p, task)).Distinct().Take(MaxCompared)];
-        return chosen.Count > 0 ? chosen : [Default(task).Service];
+        if (chosen.Count > 0) return (chosen, null);
+        var (service, note) = Default(task);
+        return ([service], note);
     }
 
     /// <summary>Sends one request. A failed service is replaced by the backup service when <paramref name="backup"/> is set and the user has chosen one.</summary>
-    public async Task<ServiceAnswer> AskAsync(TextTask task, TranslatorProfile service, string text, string source, string target, PolishTone tone = PolishTone.Natural, bool backup = false, Action<string>? partial = null, CancellationToken cancel = default)
+    public async Task<TextAnswer> AskAsync(TextTask task, TranslatorProfile service, string text, string source, string target, PolishTone tone = PolishTone.Natural, bool backup = false, Action<string>? partial = null, CancellationToken cancel = default)
     {
         var (answer, used, seconds) = await WithBackup(service, task, backup, p => translator.RunAsync(task, Complete(p), secret(p.Id), text, source, target, tone, partial, cancel), cancel);
-        return new ServiceAnswer(answer, used, seconds, Backup: used != service);
+        return new TextAnswer(answer, used, seconds, Backup: used != service);
     }
 
     /// <summary>Translates the pieces of a picture with the main service, or the backup service when that fails.</summary>
-    public async Task<(string[] Texts, ServiceAnswer Answer)> AskLinesAsync(IReadOnlyList<string> lines, string source, string target, TranslatorProfile? service = null, Action<Translator.PartialLines>? partial = null, CancellationToken cancel = default)
+    public async Task<(string[] Texts, TextAnswer Answer)> AskLinesAsync(IReadOnlyList<string> lines, string source, string target, TranslatorProfile? service = null, Action<Translator.PartialLines>? partial = null, CancellationToken cancel = default)
     {
         var (main, note) = service is null ? Default() : (service, null);
         var (texts, used, seconds) = await WithBackup(main, TextTask.Translate, true, p => translator.TranslateLinesAsync(Complete(p), secret(p.Id), lines, source, target, cancel, partial), cancel);
-        return (texts, new ServiceAnswer(string.Join("\n", texts), used, seconds, note, used != main));
+        return (texts, new TextAnswer(string.Join("\n", texts), used, seconds, note, used != main));
     }
 
     async Task<(T Answer, TranslatorProfile Used, double Seconds)> WithBackup<T>(TranslatorProfile service, TextTask task, bool backup, Func<TranslatorProfile, Task<T>> ask, CancellationToken cancel)
@@ -66,11 +68,11 @@ public sealed class Dispatcher(AppConfig config, Translator translator, Func<str
         }
         catch (Exception e) when (backup && !cancel.IsCancellationRequested && config.Translators.FirstOrDefault(p => p.Id == config.BackupTranslator) is { Enabled: true } other && other != service && Fits(other, task) && Missing(other) is null)
         {
-            Log.Warn("translate", $"{service.Kind} failed, asking the backup service", e);
+            Translator.LogFailure($"{service.Kind} failed, asking the backup service", e);
             start = Stopwatch.GetTimestamp();
             try { return (await ask(other), other, Stopwatch.GetElapsedTime(start).TotalSeconds); }
             // The first error says what is wrong with the service that the user expects.
-            catch (Exception second) when (!cancel.IsCancellationRequested) { Log.Warn("translate", "The backup service failed too", second); throw new ServiceException(Translator.Explain(e)); }
+            catch (Exception second) when (!cancel.IsCancellationRequested) { Translator.LogFailure("The backup service failed too", second); throw new ServiceException(Translator.Explain(e)); }
         }
     }
 

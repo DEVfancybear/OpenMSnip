@@ -211,14 +211,14 @@ public static class TranslationTests
             Equal("bad", desk.Default().Service.Id); True(desk.Default().Note!.Contains("DeepL") && desk.Default().Note!.Contains("key"), desk.Default().Note!);
             keys["deepl"] = "k"; Equal(("deepl", (string?)null), (desk.Default().Service.Id, desk.Default().Note)); Equal("bad", desk.Default(TextTask.Explain).Service.Id, "needs a model"); Equal(null, desk.Default(TextTask.Explain).Note);
             config.MainTranslator = "bad";
-            ServiceAnswer Ask(bool backup) => Run(() => desk.AskAsync(TextTask.Translate, bad, "Good", "auto", "vi", backup: backup));
+            TextAnswer Ask(bool backup) => Run(() => desk.AskAsync(TextTask.Translate, bad, "Good", "auto", "vi", backup: backup));
             Fails<ServiceException>(() => { Ask(true); return Task.CompletedTask; }); Equal(1, service.Calls.Count, "no backup was chosen, so nothing goes to another service");
             config.BackupTranslator = "good"; var answer = Ask(true); Equal(("Tốt", "good", true), (answer.Text, answer.Service.Id, answer.Backup)); Fails<ServiceException>(() => { Ask(false); return Task.CompletedTask; });
             Equal(("Tốt", true), (Run(() => desk.AskLinesAsync(["Good"], "auto", "vi")) is var l ? l.Texts[0] : "", true));
             config.Translators[2] = Model("bad2", id: "good"); True(Fails<ServiceException>(() => { Ask(true); return Task.CompletedTask; }).Message.Contains("bad is broken"), "the first error is shown");
             // Order and number of compared services.
-            config.WindowTranslators = ["good", "deepl", "gone"]; Equal("good deepl", string.Join(' ', desk.Chosen(TextTask.Translate).Select(p => p.Id))); Equal("good", string.Join(' ', desk.Chosen(TextTask.Polish).Select(p => p.Id)));
-            config.WindowTranslators = []; Equal("bad", desk.Chosen(TextTask.Translate).Single().Id);
+            config.WindowTranslators = ["good", "deepl", "gone"]; Equal("good deepl", string.Join(' ', desk.Chosen(TextTask.Translate).Services.Select(p => p.Id))); Equal("good", string.Join(' ', desk.Chosen(TextTask.Polish).Services.Select(p => p.Id)));
+            config.WindowTranslators = []; Equal("bad", desk.Chosen(TextTask.Translate).Services.Single().Id);
             config.Translators = [deepl]; True(Fails<ServiceException>(() => { desk.Default(TextTask.Explain); return Task.CompletedTask; }).Message.Contains("language model"));
             config.Translators = [deepl with { Enabled = false }]; Fails<ServiceException>(() => { desk.Default(); return Task.CompletedTask; });
         });
@@ -239,13 +239,13 @@ public static class TranslationTests
             TranslatorProfile a = Model("a", id: "a"), b = Model("b", id: "b");
             var request = new TextRequest(TextTask.Translate, "Hello", "auto", "vi", PolishTone.Natural);
             var cache = new AnswerCache();
-            cache.Add(request, new ServiceAnswer("Chào", b, 1, "note", Backup: true));
+            cache.Add(request, new TextAnswer("Chào", b, 1, "note", Backup: true));
             Equal(null, cache.Find(request, a)); Equal(("Chào", false), (cache.Find(request, b)!.Text, cache.Find(request, b)!.Backup)); Equal(null, cache.Find(request with { Target = "ja" }, b)); True(cache.Find(request with { Tone = PolishTone.Concise }, b) is not null, "the tone does not matter here"); Equal(null, cache.Find(request, b with { Model = "other" }));
-            for (int i = 0; i < 24; i++) cache.Add(request with { Text = "t" + i }, new ServiceAnswer("x", a, 1)); Equal(null, cache.Find(request, b)); True(cache.Find(request with { Text = "t0" }, a) is not null);
+            for (int i = 0; i < 24; i++) cache.Add(request with { Text = "t" + i }, new TextAnswer("x", a, 1)); Equal(null, cache.Find(request, b)); True(cache.Find(request with { Text = "t0" }, a) is not null);
             TranslationHistory.Clear();
-            TranslationHistory.Add(request, "vi", new ServiceAnswer("Chào", a, 1)); TranslationHistory.Add(request with { Text = "Bye" }, "vi", new ServiceAnswer("Tạm biệt", a, 1)); TranslationHistory.Add(request, "vi", new ServiceAnswer("Xin chào", b, 1)); TranslationHistory.Add(request, "vi", new ServiceAnswer("Chào bạn", a, 1));
+            TranslationHistory.Add(request, "vi", new TextAnswer("Chào", a, 1)); TranslationHistory.Add(request with { Text = "Bye" }, "vi", new TextAnswer("Tạm biệt", a, 1)); TranslationHistory.Add(request, "vi", new TextAnswer("Xin chào", b, 1)); TranslationHistory.Add(request, "vi", new TextAnswer("Chào bạn", a, 1));
             Equal("Hello: Xin chào, Chào bạn; Bye: Tạm biệt", string.Join("; ", TranslationHistory.Entries.Select(e => e.Request.Text + ": " + string.Join(", ", e.Answers.Select(x => x.Text)))));
-            for (int i = 0; i < 40; i++) TranslationHistory.Add(request with { Text = "t" + i }, "vi", new ServiceAnswer("x", a, 1)); Equal(30, TranslationHistory.Entries.Count); TranslationHistory.Clear();
+            for (int i = 0; i < 40; i++) TranslationHistory.Add(request with { Text = "t" + i }, "vi", new TextAnswer("x", a, 1)); Equal(30, TranslationHistory.Entries.Count); TranslationHistory.Clear();
         });
         Test("translate: words, names and lines", () =>
         {

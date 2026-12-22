@@ -11,10 +11,10 @@ public sealed record TextRequest(TextTask Task, string Text, string Source, stri
 public sealed class AnswerCache
 {
     const int Limit = 24;
-    readonly List<(TranslatorProfile Service, TextRequest Request, ServiceAnswer Answer)> _entries = [];
+    readonly List<(TranslatorProfile Service, TextRequest Request, TextAnswer Answer)> _entries = [];
 
     /// <summary>An answer of the backup service is stored under that service, never as an answer of the one that failed.</summary>
-    public void Add(TextRequest request, ServiceAnswer answer)
+    public void Add(TextRequest request, TextAnswer answer)
     {
         request = request.Reduced;
         _entries.RemoveAll(e => e.Service == answer.Service && e.Request == request);
@@ -22,7 +22,7 @@ public sealed class AnswerCache
         _entries.Add((answer.Service, request, answer with { Backup = false, Note = null }));
     }
 
-    public ServiceAnswer? Find(TextRequest request, TranslatorProfile service)
+    public TextAnswer? Find(TextRequest request, TranslatorProfile service)
     {
         request = request.Reduced;
         return _entries.FindLast(e => e.Service == service && e.Request == request).Answer;
@@ -38,16 +38,16 @@ public static class TranslationHistory
 
     /// <param name="Request">With the languages as they were chosen, so that they can be restored.</param>
     /// <param name="Target">The language that was really used.</param>
-    public sealed record Entry(TextRequest Request, string Target, IReadOnlyList<ServiceAnswer> Answers);
+    public sealed record Entry(TextRequest Request, string Target, IReadOnlyList<TextAnswer> Answers);
 
     static readonly List<Entry> s_entries = [];
     public static IReadOnlyList<Entry> Entries => s_entries;
 
     /// <summary>Answers of several services to one request become one entry.</summary>
-    public static void Add(TextRequest request, string target, ServiceAnswer answer)
+    public static void Add(TextRequest request, string target, TextAnswer answer)
     {
         int at = s_entries.FindIndex(e => e.Request.Reduced == request.Reduced);
-        IReadOnlyList<ServiceAnswer> answers = at < 0 ? [answer] : [.. s_entries[at].Answers.Where(a => a.Service.Id != answer.Service.Id), answer];
+        IReadOnlyList<TextAnswer> answers = at < 0 ? [answer] : [.. s_entries[at].Answers.Where(a => a.Service.Id != answer.Service.Id), answer];
         if (at >= 0) s_entries.RemoveAt(at);
         s_entries.Insert(0, new Entry(request, target, answers));
         if (s_entries.Count > Limit) s_entries.RemoveAt(Limit);

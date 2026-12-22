@@ -181,7 +181,7 @@ public sealed partial class AppController(Action shutdown)
             case CaptureAction.Record: StartRecording(r.Display, r.Region); return;
             case CaptureAction.Ocr: RecognizeText(r.RenderPlain(), r.Alternate); return;
             case CaptureAction.Latex: RecognizeLatex(r.RenderPlain()); return;
-            case CaptureAction.Translate: TranslateImage(r.RenderPlain(), r.Alternate ? null : r.Region); return;
+            case CaptureAction.Translate: TranslateImage(r.RenderPlain(), null); return;
         }
         float scale = r.Display.Scale;
         var image = await Task.Run(r.Render);

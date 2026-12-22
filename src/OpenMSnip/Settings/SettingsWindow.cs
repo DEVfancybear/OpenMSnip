@@ -69,6 +69,14 @@ public sealed partial class SettingsView : Component
         .st-key.on { border-color: #3b82f6; color: #3b82f6; }
         .st-key.bad { border-color: var(--aw-danger); color: var(--aw-danger); }
         .st-warn { color: var(--aw-danger); }
+        .st-tall { flex-direction: column; align-items: stretch; gap: 7px; }
+        .st-tall .st-name { flex: none; }
+        .st-gap { height: 8px; }
+        .st-buttons { margin-top: 10px; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .st-pick { height: 30px; padding: 0 10px; border: 1px solid var(--aw-border); border-radius: 7px; background-color: var(--aw-control); display: flex; flex-direction: row; align-items: center; gap: 6px; cursor: pointer; }
+        .st-pick:hover { border-color: var(--aw-accent); }
+        .st-pick-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .st-search { width: 100%; height: 300px; flex-shrink: 0; border-bottom: 1px solid var(--aw-border); }
         """;
 
     protected override Node Build()

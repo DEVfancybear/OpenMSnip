@@ -113,12 +113,13 @@ public sealed partial class CaptureView : Component, IDisposable
         _ink.CommitText();
         if (_selection is null && HoverRect is { } hover) SetSelection(hover);
         if (_selection is not { } selection) { SetSelection(Bounds); selection = _selection!.Value; }
+        if (action == CaptureAction.Translate ? TranslateInPlace(alternate) : FinishTranslated(action, folder)) return;
         _session.Complete(new CaptureResult(action, _display, _shot, selection, [.. _ink.Items], Options, alternate, folder));
     }
 
     // ---- layout ----
 
-    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
+    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + TranslationCss + """
         .cap { position: relative; width: 100%; height: 100%; overflow: hidden; outline: none; }
         .cap-surface { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
         .bars { position: absolute; display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
@@ -147,7 +148,8 @@ public sealed partial class CaptureView : Component, IDisposable
             new DrawingSurface(Paint) { Class = "cap-surface", Ref = _surface, Style = $"cursor:{_cursor}" },
         };
         if (_ink.BuildEditor(Point.Zero) is { } editor) children.Add(editor);
-        if (_selection is { } selection && _drag is Drag.None && !_ink.IsDragging && _session.Immediate is null) { children.Add(BuildPills(selection)); children.Add(BuildBars(selection)); }
+        if (_translation is not null && _selection is { } translated) foreach (var part in BuildTranslation(_translation, translated)) children.Add(part);
+        else if (_selection is { } selection && _drag is Drag.None && !_ink.IsDragging && _session.Immediate is null) { children.Add(BuildPills(selection)); children.Add(BuildBars(selection)); }
         if (Config.ShowModeBar && _selection is null && _drag == Drag.None && _hasMouse) children.Add(BuildModes());
         if (_tips && _selection is null && _session.Immediate is null && _drag == Drag.None && _hasMouse) children.Add(BuildTips());
         return new Div

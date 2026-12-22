@@ -99,6 +99,7 @@ public static partial class UiTests
         });
         await TestAsync("ui bars: the feature buttons finish the capture", async () =>
         {
+            App.Config.PictureTranslation = PictureTranslationView.SideBySide;
             foreach (var (button, action) in new[]
             {
                 ("Scrolling screenshot", CaptureAction.LongShot), ("Record GIF or MP4", CaptureAction.Record), ("Recognize text", CaptureAction.Ocr), ("Formula to LaTeX", CaptureAction.Latex),
@@ -108,7 +109,7 @@ public static partial class UiTests
             True(await After(w => Push(w, "Quit capture")) is null);
             App.Config.AutoAddToShelf = false;
             Equal(CaptureAction.Shelf, (await After(w => Push(w, "Add to shelf")))!.Action);
-            App.Config.AutoAddToShelf = true;
+            (App.Config.AutoAddToShelf, App.Config.PictureTranslation) = (true, PictureTranslationView.InPlace);
         });
         await TestAsync("ui bars: the save menu offers the folders used before", async () =>
         {
@@ -151,6 +152,7 @@ public static partial class UiTests
         });
         await TestAsync("ui bars: the buttons above an empty capture choose the purpose", async () =>
         {
+            App.Config.PictureTranslation = PictureTranslationView.SideBySide;
             foreach (var (button, action) in new[] { ("Record", CaptureAction.Record), ("Scrolling", CaptureAction.LongShot), ("Text", CaptureAction.Ocr), ("Translate", CaptureAction.Translate) })
             {
                 var (w, result) = await OpenCapture();
@@ -158,6 +160,7 @@ public static partial class UiTests
                 await Drag(w, s_from, s_to);
                 Equal(action, result()!.Action); Equal(s_region, result()!.Region);
             }
+            App.Config.PictureTranslation = PictureTranslationView.InPlace;
             Equal(CaptureAction.Copy, (await After(async w => { await Push(w, "Text"); await Push(w, "Capture"); await Drag(w, s_from, s_to); await Press(w, PhysicalKey.Enter); }, select: false))!.Action);
             Equal(new PixelRect(0, 0, 1280, 720), (await After(async w => { await Push(w, "Whole screen"); await Press(w, PhysicalKey.Enter); }, select: false))!.Region);
             Equal(CaptureAction.Record, (await After(async w => { await Push(w, "Record"); await Push(w, "Whole screen"); }, select: false))!.Action);
