@@ -103,7 +103,7 @@ public sealed partial class SettingsView
         Card(
             Row($"OpenMSnip {App.Version}", L.T("An unofficial Windows port of MSnip by xy-tuoren, built with AwAUI.")),
             UpdateRow(),
-            Row(L.T("License"), "PolyForm Noncommercial 1.0.0", Action("external", L.T("Read"), () => ImageActions.OpenLink(UpdateFeed.Repository + "/blob/main/LICENSE"))),
+            Row(L.T("License"), "PolyForm Noncommercial 1.0.0", Action("external", L.T("Read"), Notices.Open)),
             Row(L.T("Source code"), UpdateFeed.Repository, Action("external", L.T("Open"), () => ImageActions.OpenLink(UpdateFeed.Repository))),
             Row(L.T("Original project"), "https://github.com/xy-tuoren/MSnip", Action("external", L.T("Open"), () => ImageActions.OpenLink("https://github.com/xy-tuoren/MSnip"))),
             Row(L.T("Log files"), Log.Directory, Action("folder", L.T("Open"), () => ImageActions.Reveal(Log.Directory)))),

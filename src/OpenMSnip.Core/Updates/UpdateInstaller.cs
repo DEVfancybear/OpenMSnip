@@ -1,36 +1,46 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OpenMSnip.Core;
 
 public sealed class UpdateException(string message) : Exception(message);
 
 /// <summary>What the installer leaves for the program that starts after it.</summary>
-public sealed record UpdateResult(bool Succeeded, string Version, string Error);
+public sealed record UpdateResult([property: JsonPropertyName("Succeeded")] bool Succeeded, [property: JsonPropertyName("Version")] string Version, [property: JsonPropertyName("Error")] string Error);
 
 /// <summary>
 /// Downloads a package, checks it, and replaces the program files. The replacing is done by the new program, started
 /// from the unpacked package, after the old one has ended. Every replaced file is kept until all of them are in place.
+/// The target is either the folder of an unpacked package, or a program file that was downloaded alone.
 /// </summary>
 public static class UpdateInstaller
 {
-    public const string Executable = "OpenMSnip.exe", Program = "OpenMSnip.dll";
-    /// <summary>List of the files of a package, one relative path per line. Programs built from source do not have it.</summary>
+    public const string Executable = "OpenMSnip.exe";
+    /// <summary>List of the files of a package, one relative path per line.</summary>
     public const string Manifest = "OpenMSnip.files";
     const long MaxUnpacked = 1_500_000_000;
 
     public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenMSnip", "update");
     static string ResultPath => Path.Combine(Folder, "result.json");
 
-    /// <summary>Only a program that came from a package, in a folder that this user may write to, can replace itself.</summary>
+    /// <summary>What an update replaces for the program at this path.</summary>
+    public static string TargetOf(string program)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(program))!;
+        return File.Exists(Path.Combine(folder, Manifest)) && ReadManifest(folder).Contains(Path.GetFileName(program), StringComparer.OrdinalIgnoreCase) ? folder : program;
+    }
+
+    static string FolderOf(string target) => File.Exists(target) ? Path.GetDirectoryName(target)! : target;
+
+    /// <summary>The program and the folder must exist, and this user must be allowed to write there.</summary>
     public static bool CanReplace(string target)
     {
-        if (!File.Exists(Path.Combine(target, Manifest)) || !File.Exists(Path.Combine(target, Executable))) return false;
-        var probe = Path.Combine(target, $".write-test-{Guid.NewGuid():N}");
+        if (!File.Exists(target) && (!File.Exists(Path.Combine(target, Manifest)) || !File.Exists(Path.Combine(target, Executable)))) return false;
+        var probe = Path.Combine(FolderOf(target), $".write-test-{Guid.NewGuid():N}");
         try { using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { } return true; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
@@ -99,10 +109,10 @@ public static class UpdateInstaller
         try
         {
             var files = ReadManifest(folder);
-            bool complete = files.Contains(Executable) && files.Contains(Program) && files.All(f => File.Exists(Path.Combine(folder, f)));
-            if (complete && AssemblyName.GetAssemblyName(Path.Combine(folder, Program)).Version is { } v && new Version(v.Major, v.Minor, v.Build) == version) return;
+            bool complete = files.Contains(Executable) && files.All(f => File.Exists(Path.Combine(folder, f)));
+            if (complete && FileVersionInfo.GetVersionInfo(Path.Combine(folder, Executable)) is var v && new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) == version) return;
         }
-        catch (Exception e) when (e is IOException or BadImageFormatException) { Log.Warn("update", "Checking the package failed", e); }
+        catch (IOException e) { Log.Warn("update", "Checking the package failed", e); }
         throw new UpdateException(L.T("The package is not valid"));
     }
 
@@ -119,12 +129,14 @@ public static class UpdateInstaller
 
     /// <summary>
     /// Replaces the files of the old package with those of the new one. Files that belong to neither stay untouched.
-    /// When anything fails, the old files are put back.
+    /// When anything fails, the old files are put back. A program file that was downloaded alone keeps its name and gets no company.
     /// </summary>
     public static void Replace(string package, string target, int waitMilliseconds = 8000)
     {
-        List<string> fresh = [.. ReadManifest(package).Append(Manifest).Distinct(StringComparer.OrdinalIgnoreCase)], old = ReadManifest(target);
+        List<string> fresh = [.. ReadManifest(package).Append(Manifest).Distinct(StringComparer.OrdinalIgnoreCase)], old = [];
         if (fresh.Count < 2) throw new UpdateException(L.T("The package is not valid"));
+        string? alone = null;
+        if (File.Exists(target)) (fresh, alone, target) = ([Path.GetFileName(target)], Executable, FolderOf(target)); else old = ReadManifest(target);
         var backup = Path.Combine(target, BackupPrefix + Guid.NewGuid().ToString("N"));
         List<string> moved = [], written = [];
         try
@@ -141,7 +153,7 @@ public static class UpdateInstaller
                 var path = Path.Combine(target, file);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 written.Add(file);
-                File.Copy(Path.Combine(package, file), path, overwrite: false);
+                File.Copy(Path.Combine(package, alone ?? file), path, overwrite: false);
             }
         }
         catch (Exception e)
@@ -215,8 +227,8 @@ public static class UpdateInstaller
             Log.Error("update", "The update was not installed", e);
             result = new UpdateResult(false, version, e.Message);
         }
-        try { File.WriteAllText(ResultPath, JsonSerializer.Serialize(result)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("update", "Writing the result failed", e); }
-        var start = new ProcessStartInfo(Path.Combine(target, Executable)) { WorkingDirectory = target, UseShellExecute = false };
+        try { File.WriteAllText(ResultPath, JsonSerializer.Serialize(result, CoreJson.Default.UpdateResult)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("update", "Writing the result failed", e); }
+        var start = new ProcessStartInfo(File.Exists(target) ? target : Path.Combine(target, Executable)) { WorkingDirectory = FolderOf(target), UseShellExecute = false };
         foreach (var a in args[4..]) start.ArgumentList.Add(a);
         try { Process.Start(start)?.Dispose(); } catch (System.ComponentModel.Win32Exception e) { Log.Error("update", "Starting the program failed", e); return 1; }
         return result.Succeeded ? 0 : 1;
@@ -234,7 +246,7 @@ public static class UpdateInstaller
         try
         {
             if (!File.Exists(ResultPath)) return null;
-            var result = JsonSerializer.Deserialize<UpdateResult>(File.ReadAllText(ResultPath));
+            var result = JsonSerializer.Deserialize(File.ReadAllText(ResultPath), CoreJson.Default.UpdateResult);
             File.Delete(ResultPath);
             return result;
         }
@@ -244,7 +256,7 @@ public static class UpdateInstaller
     /// <summary>Removes earlier downloads, and after a success the replaced files. The installer itself may still be ending, so this tries for a while.</summary>
     public static async Task CleanUpAsync(string? updated = null)
     {
-        List<string> old = [.. Named(Folder, "", 12), .. updated is null ? [] : Named(updated, BackupPrefix, 32)];
+        List<string> old = [.. Named(Folder, "", 12), .. updated is null ? [] : Named(FolderOf(updated), BackupPrefix, 32)];
         for (int i = 0; i < 20 && old.Any(Directory.Exists); i++) { foreach (var d in old) TryDelete(d); await Task.Delay(500); }
     }
 

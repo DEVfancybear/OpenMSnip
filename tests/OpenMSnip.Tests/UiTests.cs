@@ -118,6 +118,9 @@ public static partial class UiTests
         var display = new Display(1, "test", new PixelRect(0, 0, (int)(1280 * scale), (int)(720 * scale)), new PixelRect(0, 0, (int)(1280 * scale), (int)(680 * scale)), scale, true);
         CaptureSession.Start(immediate, r => result = r, [(display, Desktop((int)(1280 * scale), (int)(720 * scale), scale))], s_windows);
         await Frames(150);
+        // The real pointer may be anywhere, but the capture greets the display with the pointer.
+        Pointer(Newest, RawPointerEventType.Move, new Point(640, 600));
+        await Frames(20);
         return (Newest, () => result);
     }
 
@@ -216,6 +219,17 @@ public static partial class UiTests
             await Task.CompletedTask;
         });
         await FeatureScenarios();
+        await SaveScenarios();
+        await KeyScenarios();
+        await BarScenarios();
+        await CaptureScenarios();
+        await RecordingScenarios();
+        await LongShotScenarios();
+        await TextsScenarios();
+        await SelectionScenarios();
+        await PinsScenarios();
+        await PicturesScenarios();
+        await ShellScenarios();
     }
 
     private static partial Task FeatureScenarios();

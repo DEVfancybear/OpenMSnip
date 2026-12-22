@@ -221,18 +221,18 @@ sealed class LongShotPanel(LongShotSession session) : Component
         (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint();
     }
 
-    protected override string GlobalStyleSheet => Theme.Css + """
+    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
         .ls { width: 100%; height: 100%; padding: 8px; }
-        .ls-panel { width: 100%; height: 100%; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-        .ls-view { flex: 1; min-height: 0; border-radius: 6px; background-color: #00000050; }
-        .ls-status { font-size: 12px; color: #a9b1c2; }
-        .ls-lost { color: #fbbf24; }
+        .tb.ls-panel { width: 100%; height: 100%; padding: 10px; flex-direction: column; align-items: stretch; gap: 8px; }
+        .ls-view { flex: 1; min-height: 0; border-radius: 6px; background-color: var(--tb-hover); }
+        .ls-status { font-size: 12px; color: var(--tb-soft); }
+        .ls-lost { color: #d97706; font-weight: 600; }
         .ls-row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
         """;
 
     protected override Node Build() => new Div
     {
-        Class = "root ls", Children = [new Div { Class = "panel ls-panel", Children =
+        Class = "root ls " + AnnotationToolbar.Tone, Children = [new Div { Class = "tb ls-panel", Children =
         [
             new DrawingSurface(Paint) { Class = "ls-view", Ref = _surface },
             new Text(_status) { Class = _lost ? "ls-status ls-lost" : "ls-status" },

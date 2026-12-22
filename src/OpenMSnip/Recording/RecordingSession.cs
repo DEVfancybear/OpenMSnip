@@ -153,13 +153,13 @@ sealed class RecordingBar(RecordingSession session) : Component
 
     public void Refresh() => Invalidate();
 
-    protected override string GlobalStyleSheet => Theme.Css + """
+    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
         .rec { width: 100%; height: 100%; padding: 6px; }
-        .rec-panel { width: 100%; height: 100%; padding: 0 10px; display: flex; flex-direction: row; align-items: center; gap: 5px; }
+        .tb.rec-panel { width: 100%; height: 100%; padding: 0 10px; display: flex; flex-direction: row; align-items: center; gap: 5px; }
         .rec-time { font-size: 15px; font-weight: 600; min-width: 52px; }
         .rec-dot { width: 9px; height: 9px; border-radius: 5px; background-color: #ef4444; margin: 0 4px; }
         .rec-hold { background-color: #fbbf24; }
-        .rec-tip { flex: 1; min-width: 0; font-size: 12px; color: #a9b1c2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .rec-tip { flex: 1; min-width: 0; font-size: 12px; color: var(--tb-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         """;
 
     static void Change(Func<RecordingOptions, RecordingOptions> change) { App.Config.Recording = change(App.Config.Recording); App.Config.Save(); }
@@ -192,7 +192,7 @@ sealed class RecordingBar(RecordingSession session) : Component
                 Ui.IconButton("trash", L.T("Discard"), _ => session.Cancel(), css: "danger"),
                 Ui.IconButton("stop", L.T("Finish"), _ => session.Finish(), css: "primary", label: L.T("Finish")),
             ];
-        return new Div { Class = "root rec", Children = [new Div { Class = "panel rec-panel", Children = [.. items] }] };
+        return new Div { Class = "root rec " + AnnotationToolbar.Tone, Children = [new Div { Class = "tb rec-panel", Children = [.. items] }] };
     }
 
     public static string Time(long ms) => ms >= 3_600_000 ? $"{ms / 3_600_000}:{ms / 60_000 % 60:00}:{ms / 1000 % 60:00}" : $"{ms / 60_000:00}:{ms / 1000 % 60:00}";

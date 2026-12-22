@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using AwAUI;
 
 namespace OpenMSnip.Core;
@@ -37,8 +36,11 @@ public sealed class AppConfig
     public float LineWidth { get; set; } = 3;
     public bool TextCapsule { get; set; }
     public string? SaveDirectory { get; set; }
+    /// <summary>Folders chosen in the save dialog, newest first.</summary>
+    public List<string> RecentFolders { get; set; } = [];
     public ColorCopyFormat ColorFormat { get; set; } = ColorCopyFormat.Hex;
     public bool ShowShortcutTips { get; set; } = true;
+    public bool ShowModeBar { get; set; } = true;
     public bool ShowMagnifier { get; set; } = true;
     public AutoSnapMode AutoSnap { get; set; } = AutoSnapMode.WindowAndControls;
     public RecordingFormat RecordingFormat { get; set; } = RecordingFormat.Gif;
@@ -52,6 +54,8 @@ public sealed class AppConfig
     public ExportFormat ExportFormat { get; set; } = ExportFormat.Png;
     public bool ExportAt1x { get; set; }
     public AppearanceMode Appearance { get; set; } = AppearanceMode.Dark;
+    /// <summary>The tool bars of the capture screen are white by default.</summary>
+    public bool DarkTools { get; set; }
     public string FilenameTemplate { get; set; } = OpenMSnip.Core.FilenameTemplate.Default;
     public BackdropAspect BackdropAspect { get; set; } = BackdropAspect.Auto;
     public WatermarkConfig Watermark { get; set; } = new();
@@ -91,11 +95,6 @@ public sealed class AppConfig
 
     // ---- persistence ----
 
-    public static readonly JsonSerializerOptions Json = new()
-    {
-        WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new JsonStringEnumConverter() },
-    };
-
     public static string Directory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenMSnip");
     public static string FilePath => Path.Combine(Directory, "config.json");
 
@@ -113,21 +112,19 @@ public sealed class AppConfig
         try { root = JsonNode.Parse(json) as JsonObject; }
         catch (JsonException e) { Log.Warn("config", "config.json is not valid JSON; using defaults", e); return config; }
         if (root is null) return config;
-        foreach (var property in typeof(AppConfig).GetProperties().Where(p => p is { CanWrite: true } && !p.GetMethod!.IsStatic))
+        foreach (var property in CoreJson.Default.AppConfig.Properties)
         {
-            if (!root.TryGetPropertyValue(JsonNamingPolicy.CamelCase.ConvertName(property.Name), out var node)) continue;
-            bool nullable = Nullable.GetUnderlyingType(property.PropertyType) is not null || property.Name == nameof(SaveDirectory);
-            if (node is null && !nullable) continue;
-            try { property.SetValue(config, node.Deserialize(property.PropertyType, Json)); }
+            if (property.Set is not { } set || !root.TryGetPropertyValue(property.Name, out var node) || node is null && !property.IsSetNullable) continue;
+            try { set(config, node.Deserialize(CoreJson.Default.GetTypeInfo(property.PropertyType)!)); }
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { Log.Warn("config", $"Ignoring setting {property.Name}", e); }
         }
         config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
-        config.ToastSeconds = Math.Clamp(config.ToastSeconds, 0.8, 10);
+        config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
         config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
         return config;
     }
 
-    public string ToJson() => JsonSerializer.Serialize(this, Json);
+    public string ToJson() => JsonSerializer.Serialize(this, CoreJson.Default.AppConfig);
 
     static readonly Lock s_writeLock = new();
 

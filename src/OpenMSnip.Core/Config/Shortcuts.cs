@@ -140,7 +140,7 @@ public static class CanvasKeys
     public static string Title(this CanvasAction action) => L.T(action switch
     {
         CanvasAction.Copy => "Copy screenshot or color", CanvasAction.QuickSave => "Quick save (Shift: save as)", CanvasAction.Pin => "Pin to desktop",
-        CanvasAction.Ocr => "OCR (Shift: formula, Alt: other view)", CanvasAction.Translate => "Translate in place (Alt: side by side)", CanvasAction.LongShot => "Scrolling screenshot",
+        CanvasAction.Ocr => "OCR (Shift: formula)", CanvasAction.Translate => "Translate in place (Alt: side by side)", CanvasAction.LongShot => "Scrolling screenshot",
         CanvasAction.Record => "Record this region", CanvasAction.Cancel => "Quit capture", CanvasAction.Rect => "Rectangle (Shift: ellipse)", CanvasAction.Arrow => "Arrow (Shift: line)",
         CanvasAction.Pen => "Pen (Shift: highlighter)", CanvasAction.Text => "Text", CanvasAction.Step => "Numbered step", CanvasAction.Mosaic => "Mosaic (Shift: blur)",
         CanvasAction.Eraser => "Eraser / last region", CanvasAction.TextCapsule => "Text background", CanvasAction.CornerRadius => "Rounded corners (Alt: reset)",

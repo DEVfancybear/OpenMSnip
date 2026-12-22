@@ -164,7 +164,7 @@ public sealed partial class Translator(HttpClient http)
             }
             case TranslatorKind.Webhook:
             {
-                static string Escape(string s) => JsonSerializer.Serialize(s, s_json)[1..^1];
+                static string Escape(string s) => JsonEncodedText.Encode(s, s_json.Encoder).ToString();
                 var body = p.BodyTemplate.Replace("{{to}}", Escape(target)).Replace("{{from}}", Escape(source)).Replace("{{text}}", Escape(joined));
                 var request = new HttpRequestMessage(HttpMethod.Post, Address("")) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
                 if (key.Length > 0) request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);

@@ -1,7 +1,5 @@
 using System.IO.Compression;
 using System.Net;
-using System.Reflection;
-using System.Reflection.Emit;
 using System.Security.Cryptography;
 using OpenMSnip.Core;
 using static OpenMSnip.Tests.T;
@@ -20,20 +18,16 @@ static class UpdateTests
         return $$"""{"tag_name":"{{tag}}","html_url":"https://evil.example/x","draft":false,"prerelease":false{{extra}},"assets":[{"name":"notes.txt","size":3},{"name":"{{name}}","size":{{size}},"digest":"{{digest}}","browser_download_url":"{{url ?? $"{UpdateFeed.Repository}/releases/download/{tag}/{name}"}}"}]}""";
     }
 
-    /// <summary>A package with an empty program assembly of the given version.</summary>
-    public static byte[] Package(string version, params (string Name, string Text)[] files)
+    /// <summary>A package with a program of the given version, or without any.</summary>
+    public static byte[] Package(string? version, params (string Name, string Text)[] files)
     {
-        using var program = new MemoryStream();
-        var assembly = new PersistedAssemblyBuilder(new AssemblyName("OpenMSnip") { Version = Version.Parse(version + ".0") }, typeof(object).Assembly);
-        assembly.DefineDynamicModule("OpenMSnip");
-        assembly.Save(program);
         var memory = new MemoryStream();
         using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
         {
             void Add(string name, byte[] data) { using var s = zip.CreateEntry(name).Open(); s.Write(data); }
-            Add("OpenMSnip.dll", program.ToArray());
+            if (version is not null) Add(UpdateInstaller.Executable, ProgramFile.Create(version));
             foreach (var (name, text) in files) Add(name, System.Text.Encoding.UTF8.GetBytes(text));
-            Add(UpdateInstaller.Manifest, System.Text.Encoding.UTF8.GetBytes(string.Join("\n", files.Select(f => f.Name).Append("OpenMSnip.dll"))));
+            Add(UpdateInstaller.Manifest, System.Text.Encoding.UTF8.GetBytes(string.Join("\n", files.Select(f => f.Name).Append(UpdateInstaller.Executable))));
         }
         return memory.ToArray();
     }
@@ -74,8 +68,19 @@ static class UpdateTests
 
     public static void Run()
     {
-        Test("app: starts on a single-threaded apartment, which drag and drop needs", () =>
-            True(typeof(OpenMSnip.Program).Assembly.EntryPoint!.IsDefined(typeof(STAThreadAttribute), false)));
+        Test("app: refuses to start on a thread where drag and drop would not work", () =>
+        {
+            Exception? error = null;
+            var thread = new Thread(() => { try { Fails<InvalidOperationException>(() => new OpenMSnipApplication(null!, null!), "multi-threaded apartment"); } catch (Exception e) { error = e; } });
+            thread.SetApartmentState(ApartmentState.MTA); thread.Start(); thread.Join();
+            if (error is not null) throw error;
+        });
+        Test("app: contains the licenses of everything in it", () =>
+        {
+            var text = OpenMSnip.Services.Notices.Text;
+            foreach (var part in new[] { "PolyForm Noncommercial License 1.0.0", "Required Notice: Copyright (c) 2026 xy-tuoren (https://github.com/xy-tuoren/MSnip)", "Copyright (c) 2026 AwAUI", "Lucide", "Copyright (c) .NET Foundation and Contributors", ".NET Runtime uses third-party libraries" })
+                True(text.Contains(part), part);
+        });
         Test("update: versions", () =>
         {
             Equal(new Version(1, 2, 0), UpdateFeed.ParseVersion("v1.2")); Equal(new Version(1, 2, 0), UpdateFeed.ParseVersion(" 1.2.0 "));
@@ -102,7 +107,7 @@ static class UpdateTests
         });
         Test("update: a good package is unpacked, anything else is refused and removed", () => InFolder(root =>
         {
-            var zip = Package("2.0.0", ("OpenMSnip.exe", "new"), ("runtime/a.dll", "a"));
+            var zip = Package("2.0.0", ("runtime/a.dll", "a"));
             var files = Prepare(zip, Release("2.0.0", zip));
             True(File.Exists(Path.Combine(files, "runtime", "a.dll"))); True(!File.Exists(Path.Combine(files, "..", "package.zip")));
             Directory.Delete(UpdateInstaller.Folder, true);
@@ -110,8 +115,8 @@ static class UpdateTests
             Fails<UpdateException>(() => Prepare(zip, Release("2.0.0", zip, size: zip.Length - 1)), "longer than announced");
             Fails<UpdateException>(() => Prepare(zip, Release("2.0.0", zip, size: zip.Length + 1)), "shorter than announced");
             Fails<UpdateException>(() => Prepare(zip, Release("2.0.1", zip)), "other version inside");
-            var incomplete = Package("2.0.0", ("runtime/a.dll", "a")); Fails<UpdateException>(() => Prepare(incomplete, Release("2.0.0", incomplete)), "no program");
-            var escaping = Package("2.0.0", ("OpenMSnip.exe", "new"), ("../../../escaped.txt", "x")); Fails<IOException>(() => Prepare(escaping, Release("2.0.0", escaping)), "path outside");
+            var incomplete = Package(null, ("runtime/a.dll", "a")); Fails<UpdateException>(() => Prepare(incomplete, Release("2.0.0", incomplete)), "no program");
+            var escaping = Package("2.0.0", ("../../../escaped.txt", "x")); Fails<IOException>(() => Prepare(escaping, Release("2.0.0", escaping)), "path outside");
             True(!File.Exists(Path.Combine(root, "escaped.txt"))); byte[] junk = [1, 2, 3]; Fails<InvalidDataException>(() => Prepare(junk, Release("2.0.0", junk)), "not a zip");
             Equal(0, Directory.GetDirectories(UpdateInstaller.Folder).Length);
         }));
@@ -124,6 +129,19 @@ static class UpdateTests
             UpdateInstaller.Replace(package, target);
             Equal("OpenMSnip.exe=2 OpenMSnip.files=OpenMSnip.exe|added.dll|runtime/2/x.dll added.dll=2 my notes.txt=mine runtime/2/x.dll=2", Contents(target));
             Equal("safe", File.ReadAllText(Path.Combine(root, "outside.txt"))); Equal(1, Directory.GetDirectories(target).Length); Equal(1, Directory.GetDirectories(Path.Combine(target, "runtime")).Length);
+        }));
+        Test("update: a program that was downloaded alone is replaced under its own name", () => InFolder(root =>
+        {
+            var folder = Folder(root, "Downloads", ("OpenMSnip (1).exe", "1"), ("OpenMSnip.exe", "other copy"), ("photo.png", "mine"));
+            var package = Folder(root, "new", ("OpenMSnip.exe", "2"), ("LICENSE", "2"), (UpdateInstaller.Manifest, "OpenMSnip.exe\nLICENSE"));
+            var target = UpdateInstaller.TargetOf(Path.Combine(folder, "OpenMSnip (1).exe"));
+            Equal(Path.Combine(folder, "OpenMSnip (1).exe"), target); True(UpdateInstaller.CanReplace(target)); True(!UpdateInstaller.CanReplace(target + ".missing"));
+            UpdateInstaller.Replace(package, target);
+            Equal("OpenMSnip (1).exe=2 OpenMSnip.exe=other copy photo.png=mine", Contents(folder)); Equal(0, Directory.GetDirectories(folder).Length);
+            using (File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read)) Fails<IOException>(() => UpdateInstaller.Replace(package, target, 300), "file in use");
+            Equal("OpenMSnip (1).exe=2 OpenMSnip.exe=other copy photo.png=mine", Contents(folder)); Equal(0, Directory.GetDirectories(folder).Length);
+            // The same file inside of an unpacked package: the whole package is replaced. A stranger beside a package: only itself.
+            Equal(package, UpdateInstaller.TargetOf(Path.Combine(package, "OpenMSnip.exe"))); Equal(Path.Combine(package, "x.exe"), UpdateInstaller.TargetOf(Path.Combine(package, "x.exe")));
         }));
         Test("update: a failure puts every old file back", () => InFolder(root =>
         {

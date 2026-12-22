@@ -179,6 +179,12 @@ public static partial class CoreTests
             var r = AppConfig.Parse("""{"historyLimit":"many","toastSeconds":4,"exportFormat":"Webp","unknown":1}""");
             Equal(15, r.HistoryLimit); Equal(4.0, r.ToastSeconds); Equal(ExportFormat.Png, r.ExportFormat);
         });
+        Test("config: settings that are missing inside a group keep their defaults", () =>
+        {
+            var r = AppConfig.Parse("""{"recording":{"fps":10},"watermark":{"text":"x"},"translators":[{"id":"a","kind":"DeepL"}],"collage":{"gap":3},"saveDirectory":null,"language":null}""");
+            Equal(new RecordingOptions { Fps = 10 }, r.Recording); Equal(new WatermarkConfig { Text = "x" }, r.Watermark); Equal(new CollageOptions { Gap = 3 }, r.Collage);
+            Equal(new TranslatorProfile { Id = "a", Kind = TranslatorKind.DeepL }, r.Translators.Single()); True(r.SaveDirectory is null); Equal(new AppConfig().Language, r.Language);
+        });
         Test("config: broken file gives defaults", () => Equal(15, AppConfig.Parse("{oops").HistoryLimit));
         Test("shortcuts: every preset is free of duplicates", () =>
         {

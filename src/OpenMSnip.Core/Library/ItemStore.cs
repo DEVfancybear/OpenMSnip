@@ -37,7 +37,7 @@ public sealed class ItemStore
     {
         try
         {
-            if (File.Exists(IndexPath) && JsonSerializer.Deserialize<List<StoredItem>>(File.ReadAllText(IndexPath), AppConfig.Json) is { } items)
+            if (File.Exists(IndexPath) && JsonSerializer.Deserialize(File.ReadAllText(IndexPath), CoreJson.Default.ListStoredItem) is { } items)
                 return [.. items.Where(i => i is { Id: not null, Path: not null, Text: not null } && (i.Kind == ItemKind.Text || File.Exists(i.Path) || i.Kind == ItemKind.File && Directory.Exists(i.Path)))];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { Log.Warn("store", "Reading the list failed", e); }
@@ -113,7 +113,7 @@ public sealed class ItemStore
         try
         {
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(IndexPath + ".tmp", JsonSerializer.Serialize(_items, AppConfig.Json));
+            File.WriteAllText(IndexPath + ".tmp", JsonSerializer.Serialize(_items, CoreJson.Default.ListStoredItem));
             File.Move(IndexPath + ".tmp", IndexPath, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("store", "Saving the list failed", e); }

@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using OpenMSnip.Core;
 
 namespace OpenMSnip.Native;
 
 /// <summary>Records what the computer plays, or the default microphone, through WASAPI in shared mode.</summary>
-public sealed unsafe class AudioCapture : IDisposable
+public sealed unsafe partial class AudioCapture : IDisposable
 {
     const uint Loopback = 0x20000, AutoConvert = 0x80000000, DefaultQuality = 0x08000000;
     readonly IAudioClient _client;
@@ -17,16 +18,14 @@ public sealed unsafe class AudioCapture : IDisposable
 
     public AudioCapture(bool microphone, PacketHandler handler)
     {
-        var devices = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+        Marshal.ThrowExceptionForHR(CoCreateInstance(s_devices, 0, 23, typeof(IMMDeviceEnumerator).GUID, out var devices));
         Marshal.ThrowExceptionForHR(devices.GetDefaultAudioEndpoint(microphone ? 1 : 0, 0, out var device));
-        var id = typeof(IAudioClient).GUID;
-        Marshal.ThrowExceptionForHR(device.Activate(ref id, 23, 0, out var client));
-        _client = (IAudioClient)client;
+        Marshal.ThrowExceptionForHR(device.Activate(typeof(IAudioClient).GUID, 23, 0, out var client));
+        _client = client;
         var format = new WaveFormat { Tag = 3, Channels = 2, Rate = AudioTrack.Rate, BytesPerSecond = AudioTrack.Rate * 8, BlockAlign = 8, Bits = 32 };
         Marshal.ThrowExceptionForHR(_client.Initialize(0, AutoConvert | DefaultQuality | (microphone ? 0 : Loopback), 2_000_000, 0, ref format, 0));
-        id = typeof(IAudioCaptureClient).GUID;
-        Marshal.ThrowExceptionForHR(_client.GetService(ref id, out var capture));
-        _capture = (IAudioCaptureClient)capture;
+        Marshal.ThrowExceptionForHR(_client.GetService(typeof(IAudioCaptureClient).GUID, out var capture));
+        _capture = capture;
         Marshal.ThrowExceptionForHR(_client.Start());
         _thread = new Thread(() => Loop(handler)) { IsBackground = true, Name = microphone ? "Microphone" : "System audio" };
         _thread.Start();
@@ -59,22 +58,23 @@ public sealed unsafe class AudioCapture : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    struct WaveFormat { public ushort Tag, Channels; public uint Rate, BytesPerSecond; public ushort BlockAlign, Bits, Extra; }
+    internal struct WaveFormat { public ushort Tag, Channels; public uint Rate, BytesPerSecond; public ushort BlockAlign, Bits, Extra; }
 
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator;
+    static readonly Guid s_devices = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(in Guid clsid, nint outer, uint context, in Guid iid, out IMMDeviceEnumerator result);
 
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IMMDeviceEnumerator
+    [GeneratedComInterface, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
+    internal partial interface IMMDeviceEnumerator
     {
         [PreserveSig] int EnumAudioEndpoints(int flow, int mask, out nint devices);
         [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
     }
 
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IMMDevice { [PreserveSig] int Activate(ref Guid id, int context, nint parameters, [MarshalAs(UnmanagedType.IUnknown)] out object result); }
+    [GeneratedComInterface, Guid("D666063F-1587-4E43-81F1-B948E807363F")]
+    internal partial interface IMMDevice { [PreserveSig] int Activate(in Guid id, int context, nint parameters, out IAudioClient result); }
 
-    [ComImport, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IAudioClient
+    [GeneratedComInterface, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2")]
+    internal partial interface IAudioClient
     {
         [PreserveSig] int Initialize(int mode, uint flags, long duration, long period, ref WaveFormat format, nint session);
         [PreserveSig] int GetBufferSize(out uint frames);
@@ -87,11 +87,11 @@ public sealed unsafe class AudioCapture : IDisposable
         [PreserveSig] int Stop();
         [PreserveSig] int Reset();
         [PreserveSig] int SetEventHandle(nint handle);
-        [PreserveSig] int GetService(ref Guid id, [MarshalAs(UnmanagedType.IUnknown)] out object service);
+        [PreserveSig] int GetService(in Guid id, out IAudioCaptureClient service);
     }
 
-    [ComImport, Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IAudioCaptureClient
+    [GeneratedComInterface, Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317")]
+    internal partial interface IAudioCaptureClient
     {
         [PreserveSig] int GetBuffer(out nint data, out uint frames, out uint flags, out ulong position, out ulong counter);
         [PreserveSig] int ReleaseBuffer(uint frames);

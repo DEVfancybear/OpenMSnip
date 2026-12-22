@@ -67,7 +67,6 @@ public static partial class UiTests
         TextRendering.Layout("Download now", 16, Color.White, bold: true).Paint(dc, new Point(48, 211));
     }, Color.White);
 
-    static readonly Point RedactButton = new(600, 326);
 
     static void CloseAll() { foreach (var w in Application.Current!.WindowManager!.Windows.ToList()) w.Close(); }
 
@@ -162,7 +161,9 @@ public static partial class UiTests
         await TestAsync("ui vietnamese: pages in Vietnamese", async () =>
         {
             L.SetLanguage(AppLanguage.Vietnamese);
+            App.Config.HotKeysEnabled = true;
             foreach (var page in Enum.GetValues<SettingsPage>()) { SettingsView.Show(page); await Frames(200); Save(Newest, "vi-" + page.ToString().ToLowerInvariant()); }
+            App.Config.HotKeysEnabled = false;
             CloseAll();
             var (w, _) = await OpenCapture();
             await Drag(w, new Point(200, 150), new Point(900, 450));
@@ -195,13 +196,13 @@ public static partial class UiTests
         await TestAsync("ui update: from the check to the installer", async () =>
         {
             var root = Directory.CreateTempSubdirectory("openmsnip-update").FullName;
-            var saved = (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder);
+            var saved = (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder, Updater.Replaceable);
             string answer = UpdateTests.Json("v0.0.1"), installed = "";
             bool busy = true, damaged = false;
-            var zip = UpdateTests.Package("9.1.0", ("OpenMSnip.exe", "new"));
+            var zip = UpdateTests.Package("9.1.0", ("LICENSE", "x"));
             try
             {
-                UpdateInstaller.Folder = Path.Combine(root, "update");
+                UpdateInstaller.Folder = Path.Combine(root, "update"); Updater.Replaceable = false;
                 (Updater.Target, Updater.Busy, Updater.Install) = (Directory.CreateDirectory(Path.Combine(root, "app")).FullName, () => busy, p => installed = p);
                 Updater.Http = new HttpClient(new UpdateTests.Server(u => u.AbsoluteUri == UpdateFeed.LatestRelease ? System.Text.Encoding.UTF8.GetBytes(answer) : damaged ? [.. zip.Reverse()] : zip));
                 SettingsView.Show(SettingsPage.About); await Frames(200); Save(Newest, "update-idle");
@@ -210,18 +211,18 @@ public static partial class UiTests
                 await Updater.CheckAsync(); Equal(UpdateState.Available, Updater.State); True(!Updater.CanInstall, "a copy built from source");
                 await Frames(200); Save(Newest, "update-source");
                 File.WriteAllText(Path.Combine(Updater.Target, "OpenMSnip.exe"), ""); File.WriteAllText(Path.Combine(Updater.Target, UpdateInstaller.Manifest), "OpenMSnip.exe");
-                True(Updater.CanInstall); damaged = true;
+                True(!Updater.CanInstall, "a development build"); Updater.Replaceable = true; True(Updater.CanInstall); damaged = true;
                 await Updater.DownloadAsync(); Equal(UpdateState.Failed, Updater.State); Equal("", installed);
                 await Frames(200); Save(Newest, "update-failed"); damaged = false;
                 await Updater.CheckAsync(); await Frames(200); Save(Newest, "update-available");
                 await Updater.DownloadAsync(); Equal(UpdateState.Ready, Updater.State); Equal("", installed, "waits for the recording");
                 await Frames(200); Save(Newest, "update-ready");
-                Updater.Restart(); Equal("", installed); busy = false; Updater.Restart(); True(File.Exists(Path.Combine(installed, "OpenMSnip.dll")));
+                Updater.Restart(); Equal("", installed); busy = false; Updater.Restart(); True(File.Exists(Path.Combine(installed, "OpenMSnip.exe")));
             }
             finally
             {
                 CloseAll(); Updater.Reset();
-                (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder) = saved;
+                (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder, Updater.Replaceable) = saved;
                 Directory.Delete(root, true);
             }
         });
@@ -270,7 +271,8 @@ public static partial class UiTests
             var w = Newest;
             await Drag(w, new Point(200, 130), new Point(980, 300));
             Save(w, "redact-before");
-            await Click(w, RedactButton);
+            await Press(w, PhysicalKey.KeyM);
+            await Push(w, "Covers e-mail addresses");
             await Frames(1500);
             Save(w, "redact-after");
             await Press(w, PhysicalKey.Enter);

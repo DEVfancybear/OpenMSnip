@@ -17,6 +17,7 @@ public sealed class LiveTextView(Bitmap image) : Component
     int _anchor = -1, _head = -1, _hover = -1;
     bool _dragging;
     readonly Ref<Element> _surface = new();
+    readonly ClickCounter _clicks = new();
     Rect _box;
 
     public event Action<string>? CodeClicked;
@@ -77,7 +78,7 @@ public sealed class LiveTextView(Bitmap image) : Component
             if (_codes.FirstOrDefault(c => c.Bounds.Contains(p)) is { } code) { CodeClicked?.Invoke(code.Text); return; }
             _anchor = _head = Nearest(p, exact: true);
             _dragging = _anchor >= 0;
-            if (e.ClickCount >= 2 && _anchor >= 0) { int line = _words[_anchor].Line; (_anchor, _head, _dragging) = (_words.FindIndex(w => w.Line == line), _words.FindLastIndex(w => w.Line == line), false); }
+            if (_clicks.Press(e) >= 2 && _anchor >= 0) { int line = _words[_anchor].Line; (_anchor, _head, _dragging) = (_words.FindIndex(w => w.Line == line), _words.FindLastIndex(w => w.Line == line), false); }
             if (_dragging) _surface.Current?.SetPointerCapture(e.PointerId);
             Repaint();
         },

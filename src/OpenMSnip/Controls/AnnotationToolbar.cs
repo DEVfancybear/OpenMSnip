@@ -1,3 +1,4 @@
+using System.Globalization;
 using AwAUI;
 using AwAUI.UI;
 using OpenMSnip.Core;
@@ -7,12 +8,16 @@ namespace OpenMSnip.Controls;
 /// <summary>Tool buttons and the style row, shared by the overlay and the pin editor.</summary>
 public static class AnnotationToolbar
 {
-    /// <summary>Tools in one group share a button. Clicking an active group moves on to its next tool.</summary>
+    /// <summary>What only some hosts offer in the style row.</summary>
+    public sealed record Extras(Action? PickColor = null, bool Picking = false, Action? HidePrivateData = null, bool Hiding = false);
+
+    /// <summary>Tools in one group share a button. The style row below it offers the others, and the button remembers the last choice.</summary>
     static readonly ToolKind[][] s_groups =
     [
         [ToolKind.Rect, ToolKind.Ellipse, ToolKind.Spotlight], [ToolKind.Pen, ToolKind.Highlighter, ToolKind.Line], [ToolKind.Arrow],
         [ToolKind.Text], [ToolKind.Step], [ToolKind.Mosaic, ToolKind.Blur], [ToolKind.Eraser],
     ];
+    static readonly ToolKind[] s_last = [.. s_groups.Select(g => g[0])];
 
     public static string Icon(ToolKind tool) => tool switch
     {
@@ -32,66 +37,100 @@ public static class AnnotationToolbar
         ToolKind.Step => CanvasAction.Step, ToolKind.Mosaic => CanvasAction.Mosaic, ToolKind.Eraser => CanvasAction.Eraser, _ => null,
     };
 
+    /// <summary>Tools with a row of choices carry an arrow.</summary>
+    static bool HasChoices(ToolKind tool) => tool is not (ToolKind.Step or ToolKind.Eraser);
+
+    public static Node Separator() => new Div { Class = "sep" };
+    static Node Arrow() => new Div { Class = "chev", Children = [Icons.Get("chevron-down", 10)] };
+
     public static IEnumerable<Node> Tools(AnnotationInteractor ink, Action<string?> hover, bool showKeys = true)
     {
-        if (ink.Doc.CanUndo || ink.Doc.CanRedo)
+        for (int g = 0; g < s_groups.Length; g++)
         {
-            yield return Ui.IconButton("undo", L.T("Undo") + " (Ctrl+Z)", _ => ink.Undo(), enabled: ink.Doc.CanUndo, hover: hover);
-            yield return Ui.IconButton("redo", L.T("Redo") + " (Ctrl+Y)", _ => ink.Redo(), enabled: ink.Doc.CanRedo, hover: hover);
-            yield return new Div { Class = "sep" };
-        }
-        foreach (var group in s_groups)
-        {
-            int active = ink.Tool is { } t ? Array.IndexOf(group, t) : -1;
-            var shown = active >= 0 ? group[active] : group[0];
+            var group = s_groups[g];
+            bool active = ink.Tool is { } t && group.Contains(t);
+            if (active) s_last[g] = ink.Tool!.Value;
+            var shown = s_last[g];
             var tip = string.Join(" / ", group.Select(Name));
             if (showKeys && Action(group[0]) is { } action) tip += $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, action))})";
-            yield return Ui.IconButton(Icon(shown), tip, _ => ink.ToggleTool(shown), active >= 0, hover: hover);
+            var button = Ui.IconButton(Icon(shown), tip, _ => ink.ToggleTool(shown), active, hover: hover, css: HasChoices(shown) ? "more" : "");
+            if (shown == ToolKind.Step) button.Children = [new Div { Class = "step-icon", Children = [new Text(Math.Min(99, ink.Doc.NextStepNumber()).ToString(CultureInfo.InvariantCulture))] }];
+            else if (HasChoices(shown)) button.Children = [Icons.Get(Icon(shown)), Arrow()];
+            yield return button;
         }
+        yield return Separator();
+        yield return Ui.IconButton("undo", L.T("Undo") + " (Ctrl+Z)", _ => ink.Undo(), enabled: ink.Doc.CanUndo, hover: hover);
+        yield return Ui.IconButton("redo", L.T("Redo") + " (Ctrl+Y)", _ => ink.Redo(), enabled: ink.Doc.CanRedo, hover: hover);
     }
 
-    /// <summary>Variants of the active group, colors and size. Null when nothing is being drawn or edited.</summary>
-    public static Node? StyleRow(AnnotationInteractor ink, Action<string?> hover)
+    static float[] Sizes(ToolKind tool) => tool switch { ToolKind.Text => [16, 25, 40], ToolKind.Mosaic or ToolKind.Blur => [8, 13, 22], _ => [2, 5, 10] };
+
+    /// <summary>Variants of the active group, size and colors. Null when nothing is being drawn or edited.</summary>
+    public static Node? StyleRow(AnnotationInteractor ink, Action<string?> hover, Extras? extras = null)
     {
         if (ink.Tool is null && ink.Selected is null) return null;
         var row = new NodeList();
+        void Separate() { if (row.Count > 0) row.Add(Separator()); }
         if (ink.Tool is { } tool && s_groups.First(g => g.Contains(tool)) is { Length: > 1 } group)
-        {
             foreach (var t in group) row.Add(Ui.IconButton(Icon(t), Name(t), _ => { if (ink.Tool != t) ink.ToggleTool(t); }, ink.Tool == t, hover: hover));
-            row.Add(new Div { Class = "sep" });
-        }
-        var kind = ink.Tool ?? (ink.Selected is { } i ? ink.Items[i].Tool : ToolKind.Rect);
-        var style = ink.Selected is { } s && s < ink.Items.Count ? ink.Items[s].Style : ink.Style;
-        if (kind is not (ToolKind.Mosaic or ToolKind.Blur or ToolKind.Eraser or ToolKind.Spotlight))
-        {
-            foreach (var color in AnnotationStyle.Presets)
-                row.Add(new Div
-                {
-                    Class = "swatch" + (style.Color == color ? " on" : ""), Style = $"background-color:{AnnotationInteractor.Hex(color)}",
-                    OnPointerDown = e => e.StopPropagation(), OnClick = _ => ink.SetStyle(x => x with { Color = color }),
-                });
-            if (!AnnotationStyle.Presets.Contains(style.Color)) row.Add(new Div { Class = "swatch on", Style = $"background-color:{AnnotationInteractor.Hex(style.Color)}" });
-            row.Add(new Div { Class = "sep" });
-        }
-        if (kind == ToolKind.Text) row.Add(Ui.IconButton("rect", L.T("Text background"), _ => ink.SetStyle(x => x with { TextCapsule = !x.TextCapsule }), style.TextCapsule, hover: hover));
+        var item = ink.Selected is { } s && s < ink.Items.Count ? ink.Items[s] : null;
+        var kind = ink.Tool ?? item?.Tool ?? ToolKind.Rect;
+        var style = item?.Style ?? ink.Style;
+        if (kind == ToolKind.Text)
+            row.Add(Ui.IconButton("capsule", L.T("Text background") + $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.TextCapsule))})", _ => ink.SetStyle(x => x with { TextCapsule = !x.TextCapsule }), style.TextCapsule, hover: hover));
+
         if (kind != ToolKind.Spotlight)
         {
+            Separate();
             var (label, value, min, max) = ink.SizeControl;
-            row.Add(new Text(label) { Class = "size-label" });
-            row.Add(Ui.IconButton("minus", "-  [", _ => ink.AdjustSize(-1), enabled: value > min, hover: hover, css: "small"));
+            var sizes = Sizes(kind);
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                float size = sizes[i], dot = 5 + i * 3;
+                row.Add(new Div
+                {
+                    Class = MathF.Abs(value - size) < 0.6f ? "dot on" : "dot", Role = Role.Button, AriaLabel = $"{label}: {size:0}",
+                    Children = [new Div { Class = "dot-fill", Style = Css($"width:{dot}px;height:{dot}px;border-radius:{dot / 2}px") }],
+                    OnPointerDown = e => e.StopPropagation(), OnClick = _ => ink.SetSize(size), OnPointerEnter = _ => hover($"{label}: {size:0}"), OnPointerLeave = _ => hover(null),
+                });
+            }
+            row.Add(new Div
+            {
+                Class = "size", AriaLabel = label, OnPointerEnter = _ => hover(L.T("{0}: drag, turn the wheel or press [ ]", label)), OnPointerLeave = _ => hover(null),
+                Children = [new AwAUI.Controls.Slider { Minimum = min, Maximum = max, SmallChange = 1, Value = value, ValueChanged = v => { if (MathF.Abs((float)Math.Round(v) - value) > 0.1f) ink.SetSize((float)Math.Round(v)); } }],
+            });
             row.Add(new Text($"{value:0.#}") { Class = "size-value" });
-            row.Add(Ui.IconButton("plus", "+  ]", _ => ink.AdjustSize(1), enabled: value < max, hover: hover, css: "small"));
         }
-        return new Div { Class = "panel toolbar", Children = row };
+        if (kind is ToolKind.Mosaic or ToolKind.Blur && extras?.HidePrivateData is { } hide)
+        {
+            Separate();
+            row.Add(Ui.IconButton("shield", L.T("Covers e-mail addresses, phone and card numbers, keys and similar text"), _ => hide(), extras.Hiding, hover: hover, css: "wide", label: L.T("Hide private data")));
+        }
+        else if (kind == ToolKind.Eraser)
+        {
+            Separate();
+            row.Add(Ui.IconButton("trash", L.T("Removes every mark. Undo brings them back"), _ => ink.Clear(), enabled: !ink.Doc.IsEmpty, hover: hover, css: "wide danger", label: L.T("Clear all")));
+        }
+        else if (kind is not (ToolKind.Mosaic or ToolKind.Blur or ToolKind.Spotlight))
+        {
+            Separate();
+            foreach (var color in AnnotationStyle.Presets) row.Add(Swatch(color, style.Color == color, () => ink.SetStyle(x => x with { Color = color })));
+            if (!AnnotationStyle.Presets.Contains(style.Color)) row.Add(Swatch(style.Color, true, () => { }));
+            if (extras?.PickColor is { } pick) row.Add(Ui.IconButton("eyedropper", L.T("Take a color from the screen") + $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.Eyedropper))})", _ => pick(), extras.Picking, hover: hover));
+        }
+        return new Div { Class = "tb row2", Children = row };
     }
 
-    public const string Css = """
-        .toolbar { display: flex; flex-direction: row; align-items: center; gap: 2px; padding: 4px 6px; height: 36px; }
-        .swatch { width: 18px; height: 18px; margin: 0 2px; border-radius: 9px; border: 2px solid #ffffff40; cursor: pointer; }
-        .swatch:hover { border-color: #ffffffa0; }
-        .swatch.on { border-color: #ffffff; }
-        .size-label { font-size: 12px; color: #a9b1c2; margin: 0 2px; white-space: nowrap; }
-        .size-value { font-size: 12px; min-width: 22px; text-align: center; color: #ffffff; }
-        .ib.small { min-width: 22px; height: 22px; }
-        """;
+    static Div Swatch(Color color, bool on, Action click) => new()
+    {
+        Class = on ? "swatch on" : "swatch", Role = Role.Button, AriaLabel = AnnotationInteractor.Hex(color), Children = [new Div { Class = "swatch-fill", Style = $"background-color:{AnnotationInteractor.Hex(color)}" }],
+        OnPointerDown = e => e.StopPropagation(), OnClick = _ => click(),
+    };
+
+    static string Css(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Class of a root element whose tool bars follow the setting.</summary>
+    public static string Tone => App.Config.DarkTools ? "tone dark" : "tone";
+
+    public static readonly string StyleSheet = Services.Theme.StyleSheet("toolbar.css");
 }

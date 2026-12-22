@@ -1,17 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- The application and its windows, written in C# without markup. Knows no desktop backend of AwAUI: OpenMSnip.Desktop chooses that. -->
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
     <RootNamespace>OpenMSnip</RootNamespace>
-    <AssemblyName>OpenMSnip</AssemblyName>
-    <AwAUIUseMarkup>false</AwAUIUseMarkup>
-    <ApplicationIcon>app.ico</ApplicationIcon>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- "OpenMSnip" is the name of the executable. -->
+    <AssemblyName>OpenMSnip.App</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="OpenMSnip.Tests" />
+    <EmbeddedResource Include="Styles\*.css" LogicalName="OpenMSnip.Styles.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.md" LogicalName="OpenMSnip.Notices.%(Filename)%(Extension)" />
+    <!-- The native program contains the .NET runtime. Its notices come with the SDK that builds it. -->
+    <EmbeddedResource Include="$(NetCoreRoot)LICENSE.txt;$(NetCoreRoot)ThirdPartyNotices.txt" LogicalName="OpenMSnip.Notices.dotnet-%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OpenMSnip.Tests" />
     <ProjectReference Include="..\OpenMSnip.Core\OpenMSnip.Core.csproj" />
-    <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI" Version="$(AwAUIVersion)" />
   </ItemGroup>
 </Project>

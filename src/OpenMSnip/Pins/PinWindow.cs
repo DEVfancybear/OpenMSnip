@@ -121,7 +121,7 @@ public sealed class PinWindow
         var menu = new PopupMenu()
             .Add(L.T("Copy") + "\tCtrl+C", () => Copy())
             .Add(L.T("Save") + "\tCtrl+S", () => Ui.Run("pin", async () => await ImageActions.QuickSaveAsync(image)))
-            .Add(L.T("Save as…"), () => Ui.Run("pin", async () => await ImageActions.SaveAsAsync(image)));
+            .Add(L.T("Save as…") + "\tCtrl+Shift+S", () => Ui.Run("pin", async () => await ImageActions.SaveAsAsync(image)));
         if (Content.Text is { } text) menu.Add(L.T("Copy text"), () => ImageActions.CopyText(text));
         if (Content.Original is not null) menu.Add(L.T("Switch between original and translation") + "\tTab", ToggleOriginal);
         menu.Separator()
@@ -163,6 +163,7 @@ public sealed class PinView : Component
     readonly Ref<Element> _surface = new(), _root = new();
     AnnotationInteractor? _ink;
     AnnotationRenderer? _renderer;
+    readonly ClickCounter _clicks = new();
     bool _moving, _hover;
     POINT _grab;
     PixelRect _start;
@@ -188,7 +189,7 @@ public sealed class PinView : Component
 
     Point ToImage(Point p) => new((p.X - PinWindow.Margin) / _pin.Zoom, (p.Y - PinWindow.Margin) / _pin.Zoom);
 
-    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.Css + """
+    protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
         .pin { position: relative; width: 100%; height: 100%; outline: none; overflow: hidden; }
         .pin-surface { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
         .pin-bars { position: absolute; left: 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
@@ -203,17 +204,17 @@ public sealed class PinView : Component
             if (ink.BuildEditor(new Point(PinWindow.Margin, PinWindow.Margin), _pin.Zoom) is { } editor) children.Add(editor);
             var tools = new NodeList();
             foreach (var n in AnnotationToolbar.Tools(ink, h => { if (_hint != h) { _hint = h; Invalidate(); } })) tools.Add(n);
-            tools.Add(new Div { Class = "sep" });
+            tools.Add(AnnotationToolbar.Separator());
             tools.Add(Ui.IconButton("close", L.T("Discard changes") + " (Esc)", _ => EndEdit(false), css: "danger"));
             tools.Add(Ui.IconButton("check", L.T("Done") + " (Enter)", _ => EndEdit(true), css: "primary", label: L.T("Done")));
-            var bars = new NodeList { new Div { Class = "panel toolbar", Children = tools } };
+            var bars = new NodeList { new Div { Class = "tb", Children = tools } };
             if (AnnotationToolbar.StyleRow(ink, _ => { }) is { } row) bars.Add(row);
             else if (_hint is not null) bars.Add(new Div { Class = "panel hint", Children = [new Text(_hint)] });
             children.Add(new Div { Class = "pin-bars", Style = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"top:{ImageRect.Bottom + 8}px"), Children = bars, OnPointerDown = e => e.StopPropagation() });
         }
         return new Div
         {
-            Class = "root pin", Ref = _root, TabIndex = 0, Children = children,
+            Class = "root pin " + AnnotationToolbar.Tone, Ref = _root, TabIndex = 0, Children = children,
             OnPointerDown = Down, OnPointerMove = Move, OnPointerUp = Up, OnWheel = Wheel, OnKeyDown = KeyDown,
             OnPointerEnter = _ => { _hover = true; Refresh(); }, OnPointerLeave = _ => { _hover = false; Refresh(); },
         };
@@ -246,8 +247,9 @@ public sealed class PinView : Component
         if (e.Button == PointerButtons.Right && _ink is null) { _pin.ShowMenu(); return; }
         if (e.Button != PointerButtons.Left) return;
         _root.Current?.SetPointerCapture(e.PointerId);
-        if (_ink is { } ink && ink.PointerDown(ToImage(e.Position), e.Modifiers, e.ClickCount)) { Refresh(); return; }
-        if (_ink is null && e.ClickCount >= 2) { _pin.Close(); return; }
+        int clicks = _clicks.Press(e);
+        if (_ink is { } ink && ink.PointerDown(ToImage(e.Position), e.Modifiers, clicks)) { Refresh(); return; }
+        if (_ink is null && clicks >= 2) { _pin.Close(); return; }
         (_moving, _grab, _start) = (true, Win32.CursorPosition, _pin.ImageBounds);
     }
 
@@ -296,7 +298,10 @@ public sealed class PinView : Component
             case PhysicalKey.Space: BeginEdit(); break;
             case PhysicalKey.Tab: _pin.ToggleOriginal(); break;
             case PhysicalKey.KeyC when ctrl: _pin.Copy(); break;
-            case PhysicalKey.KeyS when ctrl: Ui.Run("pin", async () => await ImageActions.QuickSaveAsync(_pin.Content.Image)); break;
+            case PhysicalKey.KeyS when ctrl && !e.IsRepeat:
+                bool choose = e.Modifiers.Has(KeyModifiers.Shift);
+                Ui.Run("pin", async () => _ = choose ? await ImageActions.SaveAsAsync(_pin.Content.Image) : await ImageActions.QuickSaveAsync(_pin.Content.Image));
+                break;
             case PhysicalKey.KeyR when !ctrl: _pin.Rotate(); break;
             case PhysicalKey.KeyF when !ctrl: _pin.Flip(); break;
             case PhysicalKey.Digit0 or PhysicalKey.Digit1 when !ctrl: _pin.SetZoom(1); break;

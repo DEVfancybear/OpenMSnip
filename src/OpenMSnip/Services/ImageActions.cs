@@ -82,25 +82,49 @@ public static class ImageActions
     public static async Task<string> WriteAsync(Bitmap image, string path)
     {
         var format = Path.GetExtension(path).ToLowerInvariant() switch { ".jpg" or ".jpeg" => ExportFormat.Jpeg, ".bmp" => ExportFormat.Bmp, ".tif" or ".tiff" => ExportFormat.Tiff, _ => ExportFormat.Png };
+        if (!Fits(image, format)) throw new NotSupportedException(L.T("This picture is too long for JPEG"));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, await EncodeAsync(image, format));
         return path;
     }
 
-    static string FileName(Bitmap image) => FilenameTemplate.Render(App.Config.FilenameTemplate, DateTime.Now, image.Width, image.Height, App.Config.ExportFormat.Extension());
+    /// <summary>JPEG cannot hold large scrolling screenshots.</summary>
+    static bool Fits(Bitmap image, ExportFormat format) => format != ExportFormat.Jpeg || Math.Max(image.Width, image.Height) <= 65535;
+    /// <summary>The format from the settings, or PNG when the picture does not fit.</summary>
+    static ExportFormat FormatFor(Bitmap image) => Fits(image, App.Config.ExportFormat) ? App.Config.ExportFormat : ExportFormat.Png;
 
-    public static async Task<string?> QuickSaveAsync(Bitmap image)
+    static string FileName(Bitmap image) => FilenameTemplate.Render(App.Config.FilenameTemplate, DateTime.Now, image.Width, image.Height, FormatFor(image).Extension());
+
+    public static Task<string?> QuickSaveAsync(Bitmap image, string? folder = null) => SaveAsync(image, () =>
+    {
+        folder ??= SaveFolder;
+        Directory.CreateDirectory(folder);
+        return FilenameTemplate.UniquePath(folder, FileName(image));
+    });
+
+    /// <summary>The save menu offers the last folders again.</summary>
+    static void Remember(string? path)
+    {
+        if (Path.GetDirectoryName(path) is not { Length: > 0 } folder) return;
+        bool Same(string f) => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase);
+        if (Same(SaveFolder)) return;
+        App.Config.RecentFolders.RemoveAll(Same);
+        App.Config.RecentFolders.Insert(0, folder);
+        if (App.Config.RecentFolders.Count > 5) App.Config.RecentFolders.RemoveRange(5, App.Config.RecentFolders.Count - 5);
+        App.SaveConfig();
+    }
+
+    static async Task<string?> SaveAsync(Bitmap image, Func<string> choose)
     {
         try
         {
-            Directory.CreateDirectory(SaveFolder);
-            var path = await WriteAsync(image, FilenameTemplate.UniquePath(SaveFolder, FileName(image)));
+            var path = await WriteAsync(image, choose());
             Toast.Show(L.T("Saved: {0}", Path.GetFileName(path)));
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            Log.Warn("save", "Quick save failed", e);
+            Log.Warn("save", "Saving failed", e);
             Toast.Show(L.T("Could not save: {0}", e.Message), ToastKind.Error);
             return null;
         }
@@ -108,19 +132,22 @@ public static class ImageActions
 
     public static async Task<string?> SaveAsAsync(Bitmap image)
     {
-        var options = new FilePickerOptions { Title = L.T("Save screenshot"), SuggestedFileName = FileName(image) };
-        foreach (var f in Enum.GetValues<ExportFormat>().OrderByDescending(f => f == App.Config.ExportFormat))
+        // With a default extension, Windows adds the one of the chosen type to the name.
+        var format = FormatFor(image);
+        var options = new FilePickerOptions { Title = L.T("Save screenshot"), SuggestedFileName = FileName(image), DefaultExtension = format.Extension() };
+        foreach (var f in Enum.GetValues<ExportFormat>().Where(f => Fits(image, f)).OrderByDescending(f => f == format))
         {
             var type = new FilePickerFileType(f.ToString().ToUpperInvariant());
             type.Patterns.Add("*." + f.Extension());
+            if (f == ExportFormat.Jpeg) type.Patterns.Add("*.jpeg");
+            if (f == ExportFormat.Tiff) type.Patterns.Add("*.tif");
             options.FileTypes.Add(type);
         }
         var picked = await Platform.Files.PickSaveFileAsync(options);
         if (picked.Status != PickerStatus.Ok || picked.Value?.Path is not { } path) return null;
-        if (Path.GetExtension(path).Length == 0) path += "." + App.Config.ExportFormat.Extension();
-        await WriteAsync(image, path);
-        Toast.Show(L.T("Saved: {0}", Path.GetFileName(path)));
-        return path;
+        var saved = await SaveAsync(image, () => path);
+        Remember(saved);
+        return saved;
     }
 
     public static void Reveal(string path) => Ui.Run("reveal", async () => await Platform.Launcher.RevealAsync(path));

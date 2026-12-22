@@ -1,0 +1,43 @@
+.tone { --tb-top: #ffffff; --tb-bottom: #f4f7fa; --tb-ink: #141923; --tb-soft: #515b6d; --tb-line: #141f3324; --tb-edge: #141f3329; --tb-hover: #0f1c3814; --tb-on: #0c6ef321; --tb-accent: #0c6ef3; }
+.tone.dark { --tb-top: #252932; --tb-bottom: #1a1d25; --tb-ink: #f2f5fa; --tb-soft: #a3afc2; --tb-line: #ffffff1f; --tb-edge: #ffffff24; --tb-hover: #ffffff1a; --tb-on: #4790ff40; --tb-accent: #6aa9ff; }
+.tb { height: 36px; padding: 0 5px; display: flex; flex-direction: row; align-items: center; gap: 2px; border-radius: 9px; border: 1px solid var(--tb-edge); background-image: linear-gradient(180deg, var(--tb-top), var(--tb-bottom)); color: var(--tb-ink); box-shadow: 0 4px 14px #0a142940; }
+.tb .ib { min-width: 28px; height: 27px; padding: 0 4px; border-radius: 6px; color: var(--tb-ink); }
+.tb .ib:hover { background-color: var(--tb-hover); }
+.tb .ib.on { background-color: var(--tb-on); color: var(--tb-accent); }
+.tb .ib.off { opacity: 0.3; }
+.tb .ib.off:hover { background-color: transparent; }
+.tb .ib.more { gap: 3px; padding: 0 4px 0 6px; }
+.tb .ib.slim { min-width: 16px; width: 16px; padding: 0; margin-left: -4px; }
+.tb .ib.wide { padding: 0 8px; }
+.tb .ib.danger:hover { background-color: #ef44442e; color: #e5342f; }
+.tb .ib.primary { margin-left: 3px; padding: 0 12px; color: #ffffff; background-color: #0c6ef3; }
+.tb .ib.primary:hover { background-color: #2f85f7; }
+.tb .ib.stop { background-color: #e5342f; }
+.tb .ib.stop:hover { background-color: #f0524d; }
+.tb .sep { height: 18px; background-color: var(--tb-line); }
+.tb.row2 { height: 34px; border-radius: 8px; }
+.chev { opacity: 0.6; display: flex; }
+.step-icon { width: 18px; height: 18px; border-radius: 9px; border: 1.700px solid currentColor; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; line-height: 1; }
+.grip { width: 13px; height: 34px; display: flex; align-items: center; justify-content: center; color: var(--tb-soft); opacity: 0.7; cursor: move; flex-shrink: 0; }
+.dot { width: 22px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.dot:hover { background-color: var(--tb-hover); }
+.dot-fill { background-color: var(--tb-soft); }
+.dot.on { background-color: var(--tb-on); }
+.dot.on .dot-fill { background-color: var(--tb-accent); }
+.size { width: 92px; margin: 0 4px 0 6px; flex-shrink: 0; }
+.size-label { font-size: 12px; color: var(--tb-soft); margin: 0 2px; white-space: nowrap; }
+.size-value { font-size: 12px; font-weight: 600; min-width: 24px; text-align: center; color: var(--tb-ink); }
+.swatch { width: 22px; height: 22px; border-radius: 11px; border: 2px solid transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.swatch-fill { width: 14px; height: 14px; border-radius: 7px; border: 1px solid var(--tb-edge); }
+.swatch:hover { border-color: var(--tb-line); }
+.swatch.on { border-color: var(--tb-accent); }
+.pills { position: absolute; width: 32px; padding: 3px; display: flex; flex-direction: column; gap: 2px; border-radius: 16px; border: 1px solid var(--tb-edge); background-image: linear-gradient(180deg, var(--tb-top), var(--tb-bottom)); color: var(--tb-ink); box-shadow: 0 3px 10px #0a142938; }
+.pills .ib { min-width: 24px; width: 24px; height: 24px; padding: 0; border-radius: 12px; color: var(--tb-ink); }
+.pills .ib:hover { background-color: var(--tb-hover); }
+.pills .ib.on { background-color: var(--tb-on); color: var(--tb-accent); }
+.menu { min-width: 230px; max-width: 420px; padding: 5px; display: flex; flex-direction: column; border-radius: 9px; border: 1px solid var(--tb-edge); background-color: var(--tb-top); color: var(--tb-ink); box-shadow: 0 6px 18px #0a14294d; }
+.menu-item { height: 30px; padding: 0 9px; border-radius: 6px; display: flex; flex-direction: row; align-items: center; gap: 9px; cursor: pointer; }
+.menu-item:hover { background-color: var(--tb-on); }
+.menu-text { flex: 1; min-width: 0; font-size: 12.500px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-key { font-size: 11px; color: var(--tb-soft); }
+.menu-line { height: 1px; margin: 4px 6px; background-color: var(--tb-line); }

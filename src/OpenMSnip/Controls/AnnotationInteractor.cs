@@ -65,6 +65,9 @@ public sealed class AnnotationInteractor
         Changed();
     }
 
+    /// <summary>Removes every mark as one step.</summary>
+    public void Clear() { CommitText(); Selected = null; Doc.Clear(); Changed(); }
+
     public void SetStyle(Func<AnnotationStyle, AnnotationStyle> change)
     {
         Style = change(Style);

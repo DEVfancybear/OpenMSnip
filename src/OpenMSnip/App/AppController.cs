@@ -86,6 +86,7 @@ public sealed partial class AppController(Action shutdown)
         if (_tray is null) return;
         var menu = new NativeMenu();
         void Add(params ReadOnlySpan<NativeMenuItem> items) { foreach (var i in items) menu.Items.Add(i); }
+        Add(Item(L.T("Open OpenMSnip"), ShowHome), NativeMenuItem.Separator());
         Add(Command(GlobalAction.Capture), Command(GlobalAction.FullScreen), Command(GlobalAction.DelayedCapture), Command(GlobalAction.LongShot), Command(GlobalAction.Record), NativeMenuItem.Separator());
         Add(Command(GlobalAction.Ocr), Command(GlobalAction.Translate), Command(GlobalAction.TextTranslate), Command(GlobalAction.TranslateReplace), Item(GlobalAction.Latex.Title(), () => Run(GlobalAction.Latex), GlobalAction.Latex), NativeMenuItem.Separator());
         Add(Command(GlobalAction.Pin), Item(L.T("Show or hide pins"), () => Run(GlobalAction.TogglePins)), Item(L.T("Reopen last closed pin"), Pins.ReopenLast), Item(L.T("Turn off click through"), Pins.DisableClickThrough), Item(L.T("Close all pins"), () => Pins.CloseAll()), NativeMenuItem.Separator());
@@ -118,8 +119,14 @@ public sealed partial class AppController(Action shutdown)
 
     // ---- commands ----
 
+    /// <summary>Set by tests, which then only learn what would have been started.</summary>
+    internal static Action<GlobalAction>? Started;
+
     public void Run(GlobalAction action)
     {
+        if (Started is { } started) { started(action); return; }
+        if (CaptureSession.Handle(action)) return;
+        if (action == GlobalAction.Pin && LongShot.LongShotSession.Current is { } scrolling) { scrolling.Finish(LongShot.LongShotOutcome.Pin); return; }
         switch (action)
         {
             case GlobalAction.Capture: CaptureSession.Start(null, OnCaptured); break;
@@ -162,7 +169,7 @@ public sealed partial class AppController(Action shutdown)
         Run(GlobalAction.Capture);
     }
 
-    void OnCaptured(CaptureResult result) => Ui.Run("capture", () => DeliverAsync(result));
+    internal void OnCaptured(CaptureResult result) => Ui.Run("capture", () => DeliverAsync(result));
 
     async Task DeliverAsync(CaptureResult r)
     {
@@ -188,7 +195,7 @@ public sealed partial class AppController(Action shutdown)
                 path = await ImageActions.QuickSaveAsync(image);
                 if (path is not null) ImageActions.CopyText(path, L.T("Saved, and its path is on the clipboard"));
                 break;
-            case CaptureAction.QuickSave: path = await ImageActions.QuickSaveAsync(image); break;
+            case CaptureAction.QuickSave: path = await ImageActions.QuickSaveAsync(image, r.Folder); break;
             case CaptureAction.SaveAs: path = await ImageActions.SaveAsAsync(image); break;
             case CaptureAction.Pin:
                 bool plain = r.Options.Backdrop == BackdropStyle.None;

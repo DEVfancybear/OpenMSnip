@@ -16,7 +16,7 @@ public static unsafe partial class SecretStore
     static Dictionary<string, string> Items()
     {
         if (s_items is not null) return s_items;
-        try { return s_items = File.Exists(FilePath) ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)) ?? [] : []; }
+        try { return s_items = File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), CoreJson.Default.DictionaryStringString) ?? [] : []; }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { Log.Warn("secrets", "Reading secrets.json failed", e); return s_items = []; }
     }
 
@@ -38,7 +38,7 @@ public static unsafe partial class SecretStore
             if (value.Length == 0) items.Remove(id); else items[id] = Convert.ToBase64String(Transform(Encoding.UTF8.GetBytes(value), protect: true));
             Directory.CreateDirectory(AppConfig.Directory);
             var temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(items));
+            File.WriteAllText(temp, JsonSerializer.Serialize(items, CoreJson.Default.DictionaryStringString));
             File.Move(temp, FilePath, overwrite: true);
         }
     }

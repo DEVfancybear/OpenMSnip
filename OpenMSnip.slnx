@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenMSnip.Core/OpenMSnip.Core.csproj" />
+    <Project Path="src/OpenMSnip/OpenMSnip.csproj" />
+    <Project Path="src/OpenMSnip.Desktop/OpenMSnip.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenMSnip.Tests/OpenMSnip.Tests.csproj" />
+  </Folder>
+</Solution>

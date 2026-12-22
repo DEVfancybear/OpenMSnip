@@ -11,7 +11,7 @@ namespace OpenMSnip.Capture;
 public enum CaptureAction { Copy, CopyPath, QuickSave, SaveAs, Pin, Ocr, Translate, Latex, LongShot, Record, Shelf }
 
 /// <summary>What the user confirmed: the frozen display, the region on it and the marks drawn over it.</summary>
-public sealed record CaptureResult(CaptureAction Action, Display Display, Bitmap Shot, Rect Selection, IReadOnlyList<Annotation> Items, ExportOptions Options, bool Alternate = false)
+public sealed record CaptureResult(CaptureAction Action, Display Display, Bitmap Shot, Rect Selection, IReadOnlyList<Annotation> Items, ExportOptions Options, bool Alternate = false, string? Folder = null)
 {
     public PixelRect Region => Display.ToPhysical(Selection);
     public Bitmap Render() => AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, Options);
@@ -29,7 +29,7 @@ public sealed class CaptureSession
     bool _closed;
 
     /// <summary>When set, releasing the mouse runs this action at once and no toolbar appears.</summary>
-    public CaptureAction? Immediate { get; }
+    public CaptureAction? Immediate { get; private set; }
     public IReadOnlyList<WindowInfo> Windows { get; private set; } = [];
     public static bool IsActive => s_current is not null;
     public static PixelRect? LastRegion { get; private set; }
@@ -111,6 +111,36 @@ public sealed class CaptureSession
             if (d.Handle == underCursor) { window.ForceForeground(); view.FocusCanvas(); }
         }
         Log.Info("capture", $"Frozen in {captured} ms, overlay ready in {clock.ElapsedMilliseconds} ms, {displays.Count} display(s), {Windows.Count} window(s)");
+    }
+
+    /// <summary>
+    /// A global shortcut that is pressed during a capture uses the chosen region. Without one it changes what this capture
+    /// is for, and the same shortcut again closes it. Everything else waits: it would act on the overlay or discard the marks.
+    /// </summary>
+    public static bool Handle(GlobalAction action)
+    {
+        if (s_current is not { } session) return false;
+        CaptureAction? wanted = action switch
+        {
+            GlobalAction.Pin => CaptureAction.Pin, GlobalAction.Ocr => CaptureAction.Ocr, GlobalAction.Translate => CaptureAction.Translate, GlobalAction.Latex => CaptureAction.Latex,
+            GlobalAction.LongShot => CaptureAction.LongShot, GlobalAction.Record => CaptureAction.Record, _ => null,
+        };
+        var views = session._overlays.Select(o => o.View).ToList();
+        if (views.FirstOrDefault(v => v.HasSelection) is { } chosen) { if (wanted is { } use && session.Immediate is null) chosen.Use(use); }
+        else if (action is GlobalAction.Pin or GlobalAction.FullScreen) (views.FirstOrDefault(v => v.HasPointer) ?? views[0]).Use(wanted ?? CaptureAction.Copy, all: wanted is null);
+        else if (action == GlobalAction.Capture || wanted is not null)
+        {
+            if (session.Immediate == wanted) { session.Cancel(); return true; }
+            session.SetMode(wanted);
+        }
+        return true;
+    }
+
+    /// <summary>What happens when the region is chosen; null shows the toolbar.</summary>
+    public void SetMode(CaptureAction? mode)
+    {
+        Immediate = mode;
+        foreach (var (_, view) in _overlays) view.ModeChanged();
     }
 
     /// <summary>Only one display holds a selection at a time.</summary>

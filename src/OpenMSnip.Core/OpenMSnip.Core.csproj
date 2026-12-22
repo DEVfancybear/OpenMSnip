@@ -3,12 +3,13 @@
   <PropertyGroup>
     <RootNamespace>OpenMSnip.Core</RootNamespace>
     <Optimize>true</Optimize>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Resources\*.json" LogicalName="OpenMSnip.Core.Resources.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\*.json" WithCulture="false" LogicalName="OpenMSnip.Core.Resources.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenMSnip.Tests" />
-    <PackageReference Include="AwAUI.Desktop.App" Version="$(AwAUIVersion)" />
+    <PackageReference Include="AwAUI" Version="$(AwAUIVersion)" />
   </ItemGroup>
 </Project>

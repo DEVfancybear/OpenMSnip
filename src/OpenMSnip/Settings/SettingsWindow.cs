@@ -10,9 +10,9 @@ using OpenMSnip.Services;
 
 namespace OpenMSnip.Settings;
 
-public enum SettingsPage { General, Shortcuts, Capture, Recording, Text, Translation, Shelf, About }
+public enum SettingsPage { Home, General, Shortcuts, Capture, Recording, Text, Translation, Shelf, About }
 
-/// <summary>All preferences. Every change applies at once and is saved shortly afterwards.</summary>
+/// <summary>The window of the program: its functions as buttons, then all preferences. Changes apply at once and are saved shortly afterwards.</summary>
 public sealed partial class SettingsView : Component
 {
     static Window? s_window;
@@ -23,9 +23,9 @@ public sealed partial class SettingsView : Component
 
     public static void Show(SettingsPage page = SettingsPage.General)
     {
-        if (s_window is { IsClosed: false } open) { s_view!._page = page; s_view.Invalidate(); open.ForceForeground(); return; }
+        if (s_window is { IsClosed: false } open) { s_view!._page = page; s_view.Invalidate(); if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal; open.ForceForeground(); return; }
         s_view = new SettingsView { _page = page };
-        s_window = ToolWindow.Show(L.T("OpenMSnip Settings"), s_view, new Size(860, 620), min: new Size(720, 460));
+        s_window = ToolWindow.Show("OpenMSnip", s_view, new Size(880, 716), min: new Size(720, 460));
     }
 
     public static void CloseWindow() { if (s_window is { IsClosed: false } open) open.Close(); }
@@ -50,7 +50,7 @@ public sealed partial class SettingsView : Component
         Invalidate();
     }
 
-    protected override string GlobalStyleSheet => """
+    protected override string GlobalStyleSheet => HomeCss + """
         .st { width: 100%; height: 100%; display: flex; flex-direction: row; }
         .st-nav { width: 172px; flex-shrink: 0; height: 100%; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background-color: #80808014; border-right: 1px solid var(--aw-border); }
         .st-tab { height: 34px; padding: 0 10px; border-radius: 7px; display: flex; flex-direction: row; align-items: center; gap: 10px; cursor: pointer; }
@@ -75,7 +75,7 @@ public sealed partial class SettingsView : Component
     {
         (SettingsPage Page, string Icon, string Name)[] pages =
         [
-            (SettingsPage.General, "settings", L.T("General")), (SettingsPage.Shortcuts, "keyboard", L.T("Shortcuts")), (SettingsPage.Capture, "camera", L.T("Capture")), (SettingsPage.Recording, "video", L.T("Recording")),
+            (SettingsPage.Home, "home", L.T("Home")), (SettingsPage.General, "settings", L.T("General")), (SettingsPage.Shortcuts, "keyboard", L.T("Shortcuts")), (SettingsPage.Capture, "camera", L.T("Capture")), (SettingsPage.Recording, "video", L.T("Recording")),
             (SettingsPage.Text, "ocr", L.T("Text and formulas")), (SettingsPage.Translation, "translate", L.T("Translation")), (SettingsPage.Shelf, "shelf", L.T("Shelf and history")), (SettingsPage.About, "info", L.T("About")),
         ];
         return new Div
@@ -92,7 +92,7 @@ public sealed partial class SettingsView : Component
                     new Text(pages.First(p => p.Page == _page).Name) { Class = "st-title" },
                     .. _page switch
                     {
-                        SettingsPage.General => General(), SettingsPage.Shortcuts => Shortcuts(), SettingsPage.Capture => Capture(), SettingsPage.Recording => Recording(),
+                        SettingsPage.Home => Home(), SettingsPage.General => General(), SettingsPage.Shortcuts => Shortcuts(), SettingsPage.Capture => Capture(), SettingsPage.Recording => Recording(),
                         SettingsPage.Text => Text(), SettingsPage.Translation => Translation(), SettingsPage.Shelf => Shelf(), _ => About(),
                     },
                 ] },
@@ -147,9 +147,9 @@ public sealed partial class SettingsView : Component
             {
                 C.Language = v; L.SetLanguage(v); App.Controller.RebuildMenu();
             }),
-            Choice(L.T("Appearance"), L.T("Applies to windows. The capture tools are always dark."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
+            Choice(L.T("Appearance"), L.T("Applies to windows. The capture tools have a setting of their own."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
             Switch(L.T("Start with Windows"), null, Autostart.IsEnabled, Autostart.Set),
-            Number(L.T("Message duration (seconds)"), null, C.ToastSeconds, 0.8, 10, 0.5, v => C.ToastSeconds = v)),
+            Number(L.T("Message duration (seconds)"), L.T("0 hides everyday messages. Errors are always shown."), C.ToastSeconds, 0, 30, 0.5, v => C.ToastSeconds = v)),
         Group(L.T("Saving")),
         Card(
             Row(L.T("Folder"), ImageActions.SaveFolder, Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),
@@ -168,6 +168,8 @@ public sealed partial class SettingsView : Component
     [
         Card(
             Choice(L.T("Recognize under the pointer"), null, [(AutoSnapMode.WindowAndControls, L.T("Windows and their parts")), (AutoSnapMode.WindowOnly, L.T("Windows only")), (AutoSnapMode.Off, L.T("Nothing"))], C.AutoSnap, v => C.AutoSnap = v),
+            Switch(L.T("Dark tool bars"), null, C.DarkTools, v => C.DarkTools = v),
+            Switch(L.T("Buttons for choosing what to do"), L.T("Shown at the top until a region is chosen."), C.ShowModeBar, v => C.ShowModeBar = v),
             Switch(L.T("Magnifier"), null, C.ShowMagnifier, v => C.ShowMagnifier = v),
             Switch(L.T("Shortcut tips"), null, C.ShowShortcutTips, v => C.ShowShortcutTips = v),
             Choice(L.T("Color format"), L.T("Used when a color is copied."), [.. Enum.GetValues<ColorCopyFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ColorFormat, v => C.ColorFormat = v)),

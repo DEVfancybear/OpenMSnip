@@ -246,7 +246,7 @@ public static partial class LiveTests
                 PostMessageW(window, 0x10, 0, 0);
                 await Until("closing " + title, () => OwnWindow(title) == 0);
             }
-            SettingsView.Show(SettingsPage.Capture); await Check("OpenMSnip Settings", "settings");
+            SettingsView.Show(SettingsPage.Capture); await Check("OpenMSnip", "settings");
             HistoryView.Show(); await Check("Screenshot history", "history");
             CollageView.Show([picture, picture]); await Check("Join pictures", "collage");
             Ocr.OcrView.Show(picture); await Check("Recognized text", "ocr");

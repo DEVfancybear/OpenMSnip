@@ -9,7 +9,7 @@ public enum AppLanguage { System, English, Vietnamese }
 /// <summary>UI strings. The English text is the key; Vietnamese comes from an embedded table. Missing entries stay English.</summary>
 public static class L
 {
-    static readonly Lazy<Dictionary<string, string>> s_vietnamese = new(() => Load("vi.json"));
+    static readonly Lazy<Dictionary<string, string>> s_vietnamese = new(LoadAll);
 
     internal static IReadOnlyDictionary<string, string> Vietnamese => s_vietnamese.Value;
     public static AppLanguage Current { get; private set; } = Resolve(AppLanguage.System);
@@ -30,9 +30,16 @@ public static class L
     static AppLanguage Resolve(AppLanguage language) =>
         language != AppLanguage.System ? language : CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? AppLanguage.Vietnamese : AppLanguage.English;
 
-    static Dictionary<string, string> Load(string file)
+    /// <summary>The table is split by area: vi.json, vi.recording.json and so on. A text belongs into one of them only.</summary>
+    static Dictionary<string, string> LoadAll()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("OpenMSnip.Core.Resources." + file);
-        return stream is null ? [] : JsonSerializer.Deserialize<Dictionary<string, string>>(stream) ?? [];
+        var all = new Dictionary<string, string>();
+        var assembly = Assembly.GetExecutingAssembly();
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("OpenMSnip.Core.Resources.vi.", StringComparison.Ordinal)))
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            foreach (var (english, vietnamese) in JsonSerializer.Deserialize(stream, CoreJson.Default.DictionaryStringString)!) all[english] = vietnamese;
+        }
+        return all;
     }
 }

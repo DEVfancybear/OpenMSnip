@@ -39,7 +39,7 @@ public static class LibraryTests
             {
                 var folder = Path.Combine(root, "shelf"); Directory.CreateDirectory(folder);
                 var victim = Path.Combine(root, "photo.png"); File.WriteAllText(victim, "x");
-                File.WriteAllText(Path.Combine(folder, "index.json"), $$"""[{"id":"a","kind":"Picture","path":{{System.Text.Json.JsonSerializer.Serialize(Path.Combine(folder, "..", "photo.png"))}},"text":"","added":"2026-01-01T00:00:00"}]""");
+                File.WriteAllText(Path.Combine(folder, "index.json"), $$"""[{"id":"a","kind":"Picture","path":"{{System.Text.Json.JsonEncodedText.Encode(Path.Combine(folder, "..", "photo.png"))}}","text":"","added":"2026-01-01T00:00:00"}]""");
                 var store = new ItemStore(folder, 5); Equal(1, store.Items.Count); store.Remove(["a"]);
                 True(File.Exists(victim));
                 File.WriteAllText(Path.Combine(folder, "index.json"), "{broken"); Equal(0, new ItemStore(folder, 5).Items.Count);

@@ -49,18 +49,18 @@ public sealed class LlmClient(HttpClient http)
         {
             case TranslatorKind.OpenAiResponses:
                 var input = new JsonArray(new JsonObject { ["type"] = "input_text", ["text"] = user });
-                if (base64 is not null) input.Add(new JsonObject { ["type"] = "input_image", ["image_url"] = "data:image/png;base64," + base64 });
+                if (base64 is not null) input.Add((JsonNode)new JsonObject { ["type"] = "input_image", ["image_url"] = "data:image/png;base64," + base64 });
                 body = new JsonObject { ["model"] = model, ["instructions"] = system, ["input"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = input }), ["stream"] = stream, ["store"] = false };
                 if (temperature) body["temperature"] = 0.2;
                 return body;
             case TranslatorKind.Anthropic:
                 var content = new JsonArray();
-                if (base64 is not null) content.Add(new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = "image/png", ["data"] = base64 } });
-                content.Add(new JsonObject { ["type"] = "text", ["text"] = user });
+                if (base64 is not null) content.Add((JsonNode)new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = "image/png", ["data"] = base64 } });
+                content.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = user });
                 return new JsonObject { ["model"] = model, ["max_tokens"] = 8192, ["system"] = system, ["stream"] = stream, ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content }) };
             case TranslatorKind.Gemini:
                 var parts = new JsonArray(new JsonObject { ["text"] = user });
-                if (base64 is not null) parts.Add(new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = "image/png", ["data"] = base64 } });
+                if (base64 is not null) parts.Add((JsonNode)new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = "image/png", ["data"] = base64 } });
                 return new JsonObject { ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) }, ["contents"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = parts }) };
             default:
                 JsonNode message = base64 is null ? user : new JsonArray(new JsonObject { ["type"] = "text", ["text"] = user }, new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = "data:image/png;base64," + base64 } });

@@ -19,7 +19,7 @@ public sealed class ClipEditor : Component
     static readonly int[] s_scales = [100, 75, 50, 33];
     readonly Clip _clip;
     readonly long _length;
-    readonly Ref<Element> _view = new(), _bar = new();
+    readonly Ref<Element> _root = new(), _view = new(), _bar = new();
     readonly Bitmap?[] _thumbs = new Bitmap?[Thumbnails];
     readonly uint[] _pixels;
     // The renderer may still read the last picture, so three take turns.
@@ -62,6 +62,7 @@ public sealed class ClipEditor : Component
 
     protected override void OnMount()
     {
+        _root.Current?.Focus();
         Ui.Run("clip", LoadThumbnails);
         Play();
     }
@@ -189,12 +190,15 @@ public sealed class ClipEditor : Component
 
     void SaveAs() => Export(async () =>
     {
-        var type = new FilePickerFileType(_format == RecordingFormat.Gif ? "GIF" : "MP4");
-        type.Patterns.Add(_format == RecordingFormat.Gif ? "*.gif" : "*.mp4");
-        var options = new FilePickerOptions { Title = L.T("Save recording"), SuggestedFileName = FileName() };
+        string extension = _format == RecordingFormat.Gif ? "gif" : "mp4";
+        var type = new FilePickerFileType(extension.ToUpperInvariant());
+        type.Patterns.Add("*." + extension);
+        var options = new FilePickerOptions { Title = L.T("Save recording"), SuggestedFileName = FileName(), DefaultExtension = extension };
         options.FileTypes.Add(type);
         var picked = await Application.Current!.Platform.Files.PickSaveFileAsync(options);
-        return picked.Status == PickerStatus.Ok ? picked.Value?.Path : null;
+        if (picked.Status != PickerStatus.Ok || picked.Value?.Path is not { } path) return null;
+        // The format is chosen in this window, so a name like "clip.mp4" for a GIF gets the right extension too.
+        return Path.GetExtension(path).Equals("." + extension, StringComparison.OrdinalIgnoreCase) ? path : FilenameTemplate.UniquePath(Path.GetDirectoryName(path)!, Path.GetFileName(path) + "." + extension);
     }, path => { Toast.Show(L.T("Saved: {0}", $"{Path.GetFileName(path)} ({SizeOf(path)})")); return Task.CompletedTask; });
 
     /// <summary>The clipboard holds a file, which chat programs and folders accept.</summary>
@@ -233,12 +237,12 @@ public sealed class ClipEditor : Component
         int rate = Array.IndexOf(Rates, Rates.MinBy(r => Math.Abs(r - Fps)));
         return new Div
         {
-            Class = "clip", TabIndex = 0,
+            Class = "clip", TabIndex = 0, Ref = _root,
             OnKeyDown = e =>
             {
                 if (e.PhysicalKey == PhysicalKey.Space) { e.PreventDefault(); Play(); }
                 else if (e.PhysicalKey is PhysicalKey.ArrowLeft or PhysicalKey.ArrowRight) { e.PreventDefault(); Step(e.PhysicalKey == PhysicalKey.ArrowRight ? 1 : -1); }
-                else if (e.PhysicalKey == PhysicalKey.KeyS && e.Modifiers.Has(KeyModifiers.Control)) { e.PreventDefault(); Save(); }
+                else if (e.PhysicalKey == PhysicalKey.KeyS && e.Modifiers.Has(KeyModifiers.Control) && !e.IsRepeat) { e.PreventDefault(); if (e.Modifiers.Has(KeyModifiers.Shift)) SaveAs(); else Save(); }
             },
             Children =
             [
@@ -262,7 +266,7 @@ public sealed class ClipEditor : Component
                     Choice(s_scales.Select(s => $"{s} %"), _scale, i => { _scale = i; Invalidate(); }),
                     new Text(busy ? L.T("Exporting… {0} %", (int)(_progress * 100)) : "") { Class = "muted grow" },
                     busy ? Ui.IconButton("close", L.T("Cancel"), _ => _export?.Cancel(), css: "danger", label: L.T("Cancel")) : null,
-                    Ui.IconButton("folder", L.T("Save as…"), _ => SaveAs(), enabled: !busy, label: L.T("Save as…")),
+                    Ui.IconButton("folder", L.T("Save as…") + " (Ctrl+Shift+S)", _ => SaveAs(), enabled: !busy, label: L.T("Save as…")),
                     Ui.IconButton("save", L.T("Save") + " (Ctrl+S)", _ => Save(), enabled: !busy, label: L.T("Save")),
                     Ui.IconButton("copy", L.T("Copy the file"), _ => Copy(), enabled: !busy, css: "primary", label: L.T("Copy"))),
             ],

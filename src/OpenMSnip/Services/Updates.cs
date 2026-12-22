@@ -23,12 +23,14 @@ public static class Updater
 
     // Replaced by tests.
     internal static HttpClient Http = CreateHttp();
-    internal static string Target = AppContext.BaseDirectory.TrimEnd('\\');
+    internal static string Target = UpdateInstaller.TargetOf(Environment.ProcessPath!);
+    /// <summary>Only the native program is a whole one. A build with the .NET runtime beside it is for development.</summary>
+    internal static bool Replaceable = !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
     internal static Action<string> Install = InstallNow;
     internal static Func<bool> Busy = () => Recording.RecordingSession.IsActive || Recording.ClipEditor.IsOpen || Capture.CaptureSession.IsActive || LongShot.LongShotSession.IsActive;
 
     /// <summary>False for copies built from source and for folders that need an administrator.</summary>
-    public static bool CanInstall => Release?.Asset is not null && UpdateInstaller.CanReplace(Target);
+    public static bool CanInstall => Replaceable && Release?.Asset is not null && UpdateInstaller.CanReplace(Target);
 
     static void Set(UpdateState state, string? error = null) { (State, Error) = (state, error); Changed?.Invoke(); }
 
@@ -148,12 +150,16 @@ public static class Autostart
     const string Name = "OpenMSnip";
     // Replaced by tests.
     internal static string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    static string Command => $"\"{Environment.ProcessPath}\"";
+    static string Program => $"\"{Environment.ProcessPath}\"";
+    static string Command => $"{Program} {Startup.Background}";
 
     public static bool IsEnabled
     {
-        get { using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key); return key?.GetValue(Name) is string s && s.Equals(Command, StringComparison.OrdinalIgnoreCase); }
+        get { using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key); return key?.GetValue(Name) is string s && s.StartsWith(Program, StringComparison.OrdinalIgnoreCase); }
     }
+
+    /// <summary>Version 0.1.0 wrote the entry without the argument that keeps the window closed.</summary>
+    public static void Refresh() { if (IsEnabled) Set(true); }
 
     public static void Set(bool on)
     {

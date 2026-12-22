@@ -69,9 +69,13 @@ public sealed partial class CaptureView
 
     // ---- pointer ----
 
+    readonly ClickCounter _clicks = new();
+    (long Time, Point Place, Rect Region) _still;
+
     void PointerDown(PointerEvent e)
     {
         _root.Current?.Focus();
+        _shiftAlone = false;
         var p = _mouse = e.Position;
         _hasMouse = true;
         if (e.Button == PointerButtons.Right) { StepBack(); return; }
@@ -81,11 +85,10 @@ public sealed partial class CaptureView
         if (_eyedropper) { PickColor(); return; }
         if (_selection is { } selection)
         {
-            if (_ink.PointerDown(p, e.Modifiers, e.ClickCount)) { Refresh(); return; }
+            if (_ink.PointerDown(p, e.Modifiers, _clicks.Press(e))) { Refresh(); return; }
             if (Geometry.HitHandleOrEdge(p, selection) is { } handle) { (_drag, _handle, _initial, _anchor) = (Drag.Resize, handle, selection, p); Refresh(); return; }
             if (selection.Contains(p))
             {
-                if (e.ClickCount >= 2) { Finish(CaptureAction.Copy); return; }
                 (_drag, _initial, _anchor) = (Drag.Move, selection, p);
                 Refresh();
                 return;
@@ -103,6 +106,7 @@ public sealed partial class CaptureView
     {
         var p = e.Position;
         bool shift = e.Modifiers.Has(KeyModifiers.Shift);
+        if (DragBars(p)) return;
         var previous = _mouse;
         _mouse = p;
         if (!_hasMouse) { _hasMouse = true; Invalidate(); }
@@ -134,16 +138,26 @@ public sealed partial class CaptureView
     void PointerUp(PointerEvent e)
     {
         // The framework may leave out or predict moves, so the place of the release decides.
-        if (_drag != Drag.None || _ink.IsDragging) PointerMove(e);
+        if (_drag != Drag.None || _ink.IsDragging || _barsGrip is not null) PointerMove(e);
         _root.Current?.ReleasePointerCapture(e.PointerId);
+        if (_barsGrip is not null) { _barsGrip = null; return; }
         if (_ink.IsDragging) { _ink.PointerUp(); return; }
         var drag = _drag;
         _drag = Drag.None;
+        if (drag == Drag.Move && _selection == _initial && ClickedTwice(e.Position, _initial)) { Finish(CaptureAction.Copy); return; }
         if (drag == Drag.Pending) SetSelection(HoverRect);
         if (drag == Drag.Create && _selection is { Width: < 3 } or { Height: < 3 }) SetSelection(null);
         if (drag is Drag.Pending or Drag.Create && _selection is not null && _session.Immediate is { } action) { Finish(action); return; }
         UpdateCursor();
         Refresh();
+    }
+
+    /// <summary>Both clicks must lie in the same finished region, so that a drag or the click that chose a window never copies at once.</summary>
+    bool ClickedTwice(Point p, Rect region)
+    {
+        var last = _still;
+        _still = (Environment.TickCount64, p, region);
+        return last.Region == region && _still.Time - last.Time <= ClickCounter.Interval && Geometry.Distance(last.Place, p) <= 6;
     }
 
     void UpdateCursor()
@@ -175,7 +189,8 @@ public sealed partial class CaptureView
     /// <summary>Esc and right click undo one thing at a time and finally leave the capture.</summary>
     void StepBack()
     {
-        if (_caliper) _caliper = false;
+        if (_saveMenu) _saveMenu = false;
+        else if (_caliper) _caliper = false;
         else if (_eyedropper) _eyedropper = false;
         else if (_panel != Panel.None) _panel = Panel.None;
         else if (_ink.StepBack()) { }
@@ -184,6 +199,7 @@ public sealed partial class CaptureView
         else if (_selection is not null && _session.Immediate is null)
         {
             SetSelection(null);
+            _barsAt = null;
             _ink.Reset();
             (_backdrop, _watermark) = (BackdropStyle.None, WatermarkStyle.None);
             UpdateSnap();
@@ -195,11 +211,22 @@ public sealed partial class CaptureView
 
     // ---- keyboard ----
 
+    bool _shiftAlone;
+
+    void KeyUp(KeyEvent e)
+    {
+        if (e.PhysicalKey == PhysicalKey.Space) _space = false;
+        // Shift is also part of other shortcuts and of drags, so only a tap of its own counts.
+        if (e.PhysicalKey is PhysicalKey.ShiftLeft or PhysicalKey.ShiftRight && _shiftAlone) { _shiftAlone = false; CycleColorFormat(); }
+    }
+
     void KeyDown(KeyEvent e)
     {
+        bool isShift = e.PhysicalKey is PhysicalKey.ShiftLeft or PhysicalKey.ShiftRight;
+        _shiftAlone = isShift && (_shiftAlone || !e.IsRepeat) && _ink.Editing is null && _drag == Drag.None;
         if (_ink.Editing is not null) return;
         bool ctrl = e.Modifiers.Has(KeyModifiers.Control), shift = e.Modifiers.Has(KeyModifiers.Shift), alt = e.Modifiers.Has(KeyModifiers.Alt);
-        if (e.PhysicalKey is PhysicalKey.ShiftLeft or PhysicalKey.ShiftRight && !e.IsRepeat) { CycleColorFormat(); return; }
+        if (isShift) return;
         if (Config.HotKey(GlobalAction.Pin) is { } pin && pin.Key == e.PhysicalKey && pin.Modifiers == e.Modifiers) { Finish(CaptureAction.Pin); return; }
         if (_selection is not null && _ink.KeyDown(e)) return;
         switch (e.PhysicalKey)
@@ -223,7 +250,9 @@ public sealed partial class CaptureView
             switch (e.PhysicalKey)
             {
                 case PhysicalKey.KeyC: Finish(shift ? CaptureAction.CopyPath : CaptureAction.Copy); break;
-                case PhysicalKey.KeyS: Finish(CaptureAction.SaveAs); break;
+                case PhysicalKey.KeyS: Finish(shift ? CaptureAction.SaveAs : CaptureAction.QuickSave); break;
+                case PhysicalKey.KeyO: Finish(CaptureAction.Ocr); break;
+                case PhysicalKey.KeyB: Run(CanvasAction.TextCapsule, false, false); break;
                 case PhysicalKey.KeyA: SetSelection(Bounds); Refresh(); break;
             }
             return;

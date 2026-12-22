@@ -132,7 +132,7 @@ public sealed class CollageView : Component
                         Ui.IconButton("trash", L.T("Remove"), _ => { _items.RemoveAt(_selected); _selected = -1; Refresh(); }, enabled: _selected >= 0, css: "danger"),
                         new Div { Class = "grow" },
                         Ui.IconButton("pin", L.T("Pin to desktop"), _ => Finish(i => { Toast.Close(); App.Controller.Pins.Pin(i, Native.Displays.UnderCursor().Scale); return Task.CompletedTask; }), label: L.T("Pin")),
-                        Ui.IconButton("save", L.T("Save"), _ => Finish(ImageActions.QuickSaveAsync), label: L.T("Save")),
+                        Ui.IconButton("save", L.T("Save"), _ => Finish(image => ImageActions.QuickSaveAsync(image)), label: L.T("Save")),
                         Ui.IconButton("copy", L.T("Copy"), _ => Finish(i => ImageActions.CopyImageAsync(i, L.T("Copied {0} × {1}", i.Width, i.Height))), css: "primary", label: L.T("Copy"))),
                 ] },
                 new Div { Class = "cg-side", Children = [.. side] },
