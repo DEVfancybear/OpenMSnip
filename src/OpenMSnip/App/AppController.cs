@@ -193,7 +193,7 @@ public sealed partial class AppController(Action shutdown)
             case CaptureAction.Copy: await ImageActions.CopyImageAsync(image, L.T("Copied {0} × {1}", image.Width, image.Height)); break;
             case CaptureAction.CopyPath:
                 path = await ImageActions.QuickSaveAsync(image);
-                if (path is not null) ImageActions.CopyText(path, L.T("Saved, and its path is on the clipboard"));
+                if (path is not null) await ImageActions.CopyImageAsync(image, L.T("Saved. The picture and its path are on the clipboard"), path);
                 break;
             case CaptureAction.QuickSave: path = await ImageActions.QuickSaveAsync(image, r.Folder); break;
             case CaptureAction.SaveAs: path = await ImageActions.SaveAsAsync(image); break;

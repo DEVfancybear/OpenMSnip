@@ -62,6 +62,11 @@ static class SelectionTests
             True(!ProgramKinds.MayCopy("python", "ConsoleWindowClass")); True(ProgramKinds.IsTerminal("anything", "CASCADIA_HOSTING_WINDOW_CLASS"));
             True(ProgramKinds.MayReplaceAll("slack")); foreach (var name in new[] { "Code", "WINWORD", "EXCEL", "mstsc" }) True(!ProgramKinds.MayReplaceAll(name), name);
         });
+        Test("selection: files are listed on the clipboard as Explorer does it", () =>
+        {
+            var data = ClipboardBytes.Files(@"C:\á.png", @"D:\b.png");
+            Equal(20, BitConverter.ToInt32(data, 0)); Equal(1, BitConverter.ToInt32(data, 16)); Equal("C:\\á.png\0D:\\b.png\0\0", System.Text.Encoding.Unicode.GetString(data.AsSpan(20)));
+        });
         Test("selection: the bar is close to the text and never on it", () =>
         {
             var area = new PixelRect(0, 0, 1920, 1040);

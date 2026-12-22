@@ -26,7 +26,7 @@ public static partial class UiTests
         {
             // The clipboard is put back a moment after a text was replaced.
             for (int i = 0; i < 100 && TextReplacement.IsRunning; i++) await Task.Delay(20);
-            Toast.Close(); CloseAll();
+            SmartClipboard.Forget(); Toast.Close(); CloseAll();
             OtherPrograms.Current = others;
             (App.Config.Translators, App.Config.TranslateFrom, App.Config.TranslateTo, App.Config.TranslateSecond) = before;
         }
@@ -48,6 +48,7 @@ public static partial class UiTests
     {
         await ReplaceScenarios();
         await SelectionBarScenarios();
+        await ClipboardScenarios();
     }
 
     static async Task ReplaceScenarios()

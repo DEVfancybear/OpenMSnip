@@ -53,5 +53,6 @@
   "Sends at most 300 characters to the search engine.": "Gửi tối đa 300 ký tự đến trang tìm kiếm.",
   "They are asked for a copy, and the clipboard is put back at once. Never done in terminals, password managers and remote desktops.": "Ứng dụng sao chép giúp rồi trả lại clipboard ngay. Không bao giờ làm vậy trong cửa sổ dòng lệnh, trình quản lý mật khẩu và máy tính từ xa.",
   "Reading the selected text aloud": "Đang đọc chữ được chọn",
-  "Stop": "Dừng"
+  "Stop": "Dừng",
+  "Saved. The picture and its path are on the clipboard": "Đã lưu. Ảnh và đường dẫn đều ở trong clipboard"
 }

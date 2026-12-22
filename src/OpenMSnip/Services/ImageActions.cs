@@ -24,9 +24,10 @@ public static class ImageActions
         Toast.Show(ok ? message ?? L.T("Copied") : L.T("The clipboard is in use by another program"), ok ? ToastKind.Success : ToastKind.Error, swatch);
     });
 
-    public static async Task<bool> CopyImageAsync(Bitmap image, string? message = null)
+    /// <summary>With a path, programs that take only text get that.</summary>
+    public static async Task<bool> CopyImageAsync(Bitmap image, string? message = null, string? path = null)
     {
-        bool ok = await Platform.Clipboard.SetImageAsync(image);
+        bool ok = await SmartClipboard.CopyAsync(image, path);
         if (message is not null || !ok) Toast.Show(ok ? message! : L.T("The clipboard is in use by another program"), ok ? ToastKind.Success : ToastKind.Error);
         return ok;
     }
