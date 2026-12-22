@@ -86,7 +86,7 @@ public static class Ui
         if (label is not null) children.Add(new Text(label) { Class = "ib-label" });
         return new Div
         {
-            Class = $"ib {css}{(active ? " on" : "")}{(enabled ? "" : " off")}", AriaLabel = tip, Role = Role.Button, Children = children,
+            Class = ClassValue.Cx(css, ("ib", true), ("on", active), ("off", !enabled)), AriaLabel = tip, Role = Role.Button, Children = children,
             OnClick = e => { e.StopPropagation(); if (enabled) click(e); },
             OnPointerDown = e => e.StopPropagation(),
             OnDoubleClick = e => e.StopPropagation(),

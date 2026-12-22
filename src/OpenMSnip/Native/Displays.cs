@@ -17,7 +17,7 @@ public sealed record Display(nint Handle, string Name, PixelRect Bounds, PixelRe
     public Rect ToLocal(PixelRect r) => new((r.X - Bounds.X) / Scale, (r.Y - Bounds.Y) / Scale, r.Width / Scale, r.Height / Scale);
 }
 
-public static unsafe class Displays
+public static class Displays
 {
     /// <summary>Tests put another arrangement here. "Placed" then does what Windows does when a window arrives on a display.</summary>
     internal static IReadOnlyList<Display>? Simulated;
@@ -25,7 +25,7 @@ public static unsafe class Displays
 
     [ThreadStatic] static List<Display>? t_found;
 
-    public static IReadOnlyList<Display> All()
+    public static unsafe IReadOnlyList<Display> All()
     {
         if (Simulated is { } simulated) return simulated;
         var found = t_found = [];
@@ -35,13 +35,13 @@ public static unsafe class Displays
     }
 
     [UnmanagedCallersOnly]
-    static int OnMonitor(nint monitor, nint dc, RECT* rect, nint data)
+    static unsafe int OnMonitor(nint monitor, nint dc, RECT* rect, nint data)
     {
         if (Describe(monitor) is { } d) t_found?.Add(d);
         return 1;
     }
 
-    static Display? Describe(nint monitor)
+    static unsafe Display? Describe(nint monitor)
     {
         Win32.MONITORINFOEXW info;
         info.cbSize = (uint)sizeof(Win32.MONITORINFOEXW);

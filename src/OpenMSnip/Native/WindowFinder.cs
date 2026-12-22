@@ -6,11 +6,10 @@ namespace OpenMSnip.Native;
 public sealed record WindowInfo(nint Handle, PixelRect Bounds, string Title, IReadOnlyList<PixelRect> Children);
 
 /// <summary>Snapshot of the windows on screen, front to back, taken just before the overlay covers them.</summary>
-public static unsafe class WindowFinder
+public static class WindowFinder
 {
-
     /// <summary>True when the active program covers the whole display, taskbar included.</summary>
-    public static bool IsFullScreen(Display d)
+    public static unsafe bool IsFullScreen(Display d)
     {
         nint window = Win32.GetForegroundWindow();
         if (window == 0 || Win32.GetWindowRect(window, out var r) == 0) return false;
@@ -20,33 +19,32 @@ public static unsafe class WindowFinder
         // The desktop itself is as large as the display.
         if (name[..Math.Max(0, length)] is "Progman" or "WorkerW") return false;
         var b = r.ToPixelRect();
-        return b.X <= d.Bounds.X && b.Y <= d.Bounds.Y && b.X + b.Width >= d.Bounds.X + d.Bounds.Width && b.Y + b.Height >= d.Bounds.Y + d.Bounds.Height && Win32.GetWindowLongPtrW(window, -16) is var style && (style & 0x00C00000) != 0x00C00000;
+        bool covers = b.X <= d.Bounds.X && b.Y <= d.Bounds.Y && b.X + b.Width >= d.Bounds.X + d.Bounds.Width && b.Y + b.Height >= d.Bounds.Y + d.Bounds.Height;
+        return covers && (Win32.GetWindowLongPtrW(window, Win32.GWL_STYLE) & Win32.WS_CAPTION) != Win32.WS_CAPTION;
     }
-    sealed class Collector { public List<nint> Handles = []; }
 
     [UnmanagedCallersOnly]
     static int Collect(nint hwnd, nint data)
     {
-        ((Collector)GCHandle.FromIntPtr(data).Target!).Handles.Add(hwnd);
+        GCHandle<List<nint>>.FromIntPtr(data).Target.Add(hwnd);
         return 1;
     }
 
-    static List<nint> Enumerate(nint? parent)
+    /// <summary>The windows of the desktop, or all windows inside of another one.</summary>
+    static unsafe List<nint> Enumerate(nint? parent)
     {
-        var collector = new Collector();
-        var handle = GCHandle.Alloc(collector);
-        try
-        {
-            if (parent is { } p) Win32.EnumChildWindows(p, &Collect, GCHandle.ToIntPtr(handle)); else Win32.EnumWindows(&Collect, GCHandle.ToIntPtr(handle));
-        }
-        finally { handle.Free(); }
-        return collector.Handles;
+        List<nint> found = [with(capacity: 256)];
+        // SAFETY: Windows calls back only until these functions return, and the handle keeps the list alive for that long.
+        using var handle = new GCHandle<List<nint>>(found);
+        nint data = GCHandle<List<nint>>.ToIntPtr(handle);
+        if (parent is { } p) Win32.EnumChildWindows(p, &Collect, data); else Win32.EnumWindows(&Collect, data);
+        return found;
     }
 
     public static List<WindowInfo> Snapshot(bool includeChildren)
     {
         uint self = (uint)Environment.ProcessId;
-        var result = new List<WindowInfo>();
+        List<WindowInfo> result = [with(capacity: 32)];
         foreach (nint hwnd in Enumerate(null))
         {
             if (Win32.IsWindowVisible(hwnd) == 0 || Win32.IsIconic(hwnd) != 0 || Win32.IsCloaked(hwnd)) continue;
@@ -58,13 +56,19 @@ public static unsafe class WindowFinder
             var cls = Win32.ClassName(hwnd);
             if (pid == self && cls.Contains("Tray", StringComparison.OrdinalIgnoreCase)) continue;
             if (cls is "Progman" or "WorkerW") continue;
-            var children = new List<PixelRect>();
-            if (includeChildren)
-                foreach (nint child in Enumerate(hwnd).Take(600))
-                    if (Win32.IsWindowVisible(child) != 0 && Win32.GetWindowRect(child, out var r) != 0 && r.Right - r.Left > 12 && r.Bottom - r.Top > 12)
-                        children.Add(Intersect(r.ToPixelRect(), frame));
-            result.Add(new WindowInfo(hwnd, frame, Win32.WindowText(hwnd), [.. children.Where(c => c.Width > 12 && c.Height > 12)]));
+            result.Add(new WindowInfo(hwnd, frame, Win32.WindowText(hwnd), includeChildren ? Children(hwnd, frame) : []));
         }
+        return result;
+    }
+
+    /// <summary>The visible parts of a window that are large enough to point at. Programs with thousands of them are cut off.</summary>
+    static List<PixelRect> Children(nint window, PixelRect frame)
+    {
+        List<PixelRect> result = [];
+        var all = CollectionsMarshal.AsSpan(Enumerate(window));
+        foreach (nint child in all[..Math.Min(all.Length, 600)])
+            if (Win32.IsWindowVisible(child) != 0 && Win32.GetWindowRect(child, out var r) != 0 && Intersect(r.ToPixelRect(), frame) is { Width: > 12, Height: > 12 } part)
+                result.Add(part);
         return result;
     }
 

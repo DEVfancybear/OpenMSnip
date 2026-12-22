@@ -27,19 +27,20 @@ public static class ColorFormats
     public static bool TryParse(string? text, out Rgb color)
     {
         color = default;
-        text = text?.Trim();
-        if (string.IsNullOrEmpty(text) || text.Length > 40) return false;
-        if (text[0] == '#')
+        var s = text.AsSpan().Trim();
+        if (s.IsEmpty || s.Length > 40) return false;
+        if (s[0] == '#')
         {
-            var hex = text[1..];
-            if (hex.Length == 3) hex = string.Concat(hex.Select(c => new string(c, 2)));
-            if (hex.Length != 6 || !int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int v)) return false;
-            color = new Rgb((byte)(v >> 16), (byte)(v >> 8), (byte)v);
+            var hex = s[1..];
+            if (hex.Length is not (3 or 6) || !int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int v)) return false;
+            // "#f80" stands for "#ff8800".
+            color = hex.Length == 3 ? new Rgb((byte)((v >> 8) * 17), (byte)((v >> 4 & 15) * 17), (byte)((v & 15) * 17)) : new Rgb((byte)(v >> 16), (byte)(v >> 8), (byte)v);
             return true;
         }
-        if (!text.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) || !text.EndsWith(')')) return false;
-        var parts = text[4..^1].Split(',', StringSplitOptions.TrimEntries);
-        if (parts.Length != 3 || !byte.TryParse(parts[0], out byte r) || !byte.TryParse(parts[1], out byte g) || !byte.TryParse(parts[2], out byte b)) return false;
+        if (!s.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) || s[^1] != ')') return false;
+        s = s[4..^1];
+        Span<Range> parts = stackalloc Range[4];
+        if (s.Split(parts, ',') != 3 || !byte.TryParse(s[parts[0]], out byte r) || !byte.TryParse(s[parts[1]], out byte g) || !byte.TryParse(s[parts[2]], out byte b)) return false;
         color = new Rgb(r, g, b);
         return true;
     }

@@ -10,10 +10,10 @@ public struct RECT
     public readonly AwAUI.PixelRect ToPixelRect() => new(Left, Top, Right - Left, Bottom - Top);
 }
 
-public static unsafe partial class Win32
+public static partial class Win32
 {
     [StructLayout(LayoutKind.Sequential)]
-    public struct MONITORINFOEXW { public uint cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; public fixed char szDevice[32]; }
+    public unsafe struct MONITORINFOEXW { public uint cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; public fixed char szDevice[32]; }
     [StructLayout(LayoutKind.Sequential)]
     public struct BITMAPINFO
     {
@@ -32,30 +32,30 @@ public static unsafe partial class Win32
 
     public const uint SRCCOPY = 0x00CC0020, CAPTUREBLT = 0x40000000;
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
-    public const nint WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
+    public const nint WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000, WS_CAPTION = 0x00C00000;
     public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
     public const uint WDA_NONE = 0, WDA_EXCLUDEFROMCAPTURE = 0x11;
     public static readonly nint HWND_TOPMOST = -1, HWND_NOTOPMOST = -2;
 
-    [LibraryImport("user32.dll")] public static partial int EnumDisplayMonitors(nint hdc, nint clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint data);
-    [LibraryImport("user32.dll")] public static partial int GetMonitorInfoW(nint monitor, MONITORINFOEXW* info);
+    [LibraryImport("user32.dll")] public static unsafe partial int EnumDisplayMonitors(nint hdc, nint clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint data);
+    [LibraryImport("user32.dll")] public static unsafe partial int GetMonitorInfoW(nint monitor, MONITORINFOEXW* info);
     [LibraryImport("user32.dll")] public static partial nint MonitorFromPoint(POINT pt, uint flags);
     [LibraryImport("shcore.dll")] public static partial int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
     [LibraryImport("user32.dll")] public static partial nint GetDC(nint hwnd);
     [LibraryImport("user32.dll")] public static partial int ReleaseDC(nint hwnd, nint dc);
     [LibraryImport("gdi32.dll")] public static partial nint CreateCompatibleDC(nint dc);
-    [LibraryImport("gdi32.dll")] public static partial nint CreateDIBSection(nint dc, BITMAPINFO* info, uint usage, out nint bits, nint section, uint offset);
+    [LibraryImport("gdi32.dll")] public static unsafe partial nint CreateDIBSection(nint dc, BITMAPINFO* info, uint usage, out nint bits, nint section, uint offset);
     [LibraryImport("gdi32.dll")] public static partial nint SelectObject(nint dc, nint obj);
     [LibraryImport("gdi32.dll")] public static partial int DeleteObject(nint obj);
     [LibraryImport("gdi32.dll")] public static partial int DeleteDC(nint dc);
     [LibraryImport("gdi32.dll", SetLastError = true)] public static partial int BitBlt(nint dst, int x, int y, int w, int h, nint src, int sx, int sy, uint rop);
     [LibraryImport("user32.dll")] public static partial int GetCursorPos(out POINT p);
     [LibraryImport("user32.dll")] public static partial int SetCursorPos(int x, int y);
-    [LibraryImport("user32.dll")] public static partial int GetCursorInfo(CURSORINFO* info);
+    [LibraryImport("user32.dll")] public static unsafe partial int GetCursorInfo(CURSORINFO* info);
     [LibraryImport("user32.dll")] public static partial int GetIconInfo(nint icon, out ICONINFO info);
     [LibraryImport("user32.dll")] public static partial int DrawIconEx(nint dc, int x, int y, nint icon, int w, int h, uint step, nint brush, uint flags);
-    [LibraryImport("user32.dll")] public static partial int EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint data);
-    [LibraryImport("user32.dll")] public static partial int EnumChildWindows(nint parent, delegate* unmanaged<nint, nint, int> callback, nint data);
+    [LibraryImport("user32.dll")] public static unsafe partial int EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint data);
+    [LibraryImport("user32.dll")] public static unsafe partial int EnumChildWindows(nint parent, delegate* unmanaged<nint, nint, int> callback, nint data);
     [LibraryImport("user32.dll")] public static partial int IsWindowVisible(nint hwnd);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string? className, string? title);
     [LibraryImport("user32.dll")] public static partial int IsIconic(nint hwnd);
@@ -63,9 +63,9 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
     [LibraryImport("user32.dll")] public static partial nint GetWindowLongPtrW(nint hwnd, int index);
     [LibraryImport("user32.dll")] public static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
-    [LibraryImport("user32.dll")] public static partial int GetWindowTextW(nint hwnd, char* text, int max);
-    [LibraryImport("user32.dll")] public static partial int GetClassNameW(nint hwnd, char* text, int max);
-    [LibraryImport("dwmapi.dll")] public static partial int DwmGetWindowAttribute(nint hwnd, uint attribute, void* value, uint size);
+    [LibraryImport("user32.dll")] public static unsafe partial int GetWindowTextW(nint hwnd, char* text, int max);
+    [LibraryImport("user32.dll")] public static unsafe partial int GetClassNameW(nint hwnd, char* text, int max);
+    [LibraryImport("dwmapi.dll")] public static unsafe partial int DwmGetWindowAttribute(nint hwnd, uint attribute, void* value, uint size);
     [LibraryImport("user32.dll", SetLastError = true)] public static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [LibraryImport("user32.dll")] public static partial int SetForegroundWindow(nint hwnd);
     [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();
@@ -73,40 +73,40 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial nint GetAncestor(nint hwnd, uint flags);
     [LibraryImport("user32.dll")] public static partial int SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [LibraryImport("user32.dll")] public static partial int SetWindowDisplayAffinity(nint hwnd, uint affinity);
-    [LibraryImport("user32.dll")] public static partial uint SendInput(uint count, INPUT* inputs, int size);
+    [LibraryImport("user32.dll")] public static unsafe partial uint SendInput(uint count, INPUT* inputs, int size);
     [LibraryImport("user32.dll")] public static partial short GetAsyncKeyState(int vk);
     [LibraryImport("user32.dll")] public static partial uint GetClipboardSequenceNumber();
-    [LibraryImport("user32.dll", SetLastError = true)] public static partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nuint, nint, nint> proc, nint module, uint thread);
+    [LibraryImport("user32.dll", SetLastError = true)] public static unsafe partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nuint, nint, nint> proc, nint module, uint thread);
     [LibraryImport("user32.dll")] public static partial int UnhookWindowsHookEx(nint hook);
     [LibraryImport("user32.dll")] public static partial nint CallNextHookEx(nint hook, int code, nuint w, nint l);
-    [LibraryImport("user32.dll")] public static partial int GetMessageW(MSG* msg, nint hwnd, uint min, uint max);
+    [LibraryImport("user32.dll")] public static unsafe partial int GetMessageW(MSG* msg, nint hwnd, uint min, uint max);
     [LibraryImport("user32.dll")] public static partial int PostThreadMessageW(uint thread, uint msg, nuint w, nint l);
     [LibraryImport("kernel32.dll")] public static partial uint GetCurrentThreadId();
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
-    [LibraryImport("user32.dll")] public static partial int GetKeyNameTextW(int lParam, char* text, int size);
+    [LibraryImport("user32.dll")] public static unsafe partial int GetKeyNameTextW(int lParam, char* text, int size);
     [LibraryImport("winmm.dll")] public static partial uint timeBeginPeriod(uint ms);
     [LibraryImport("winmm.dll")] public static partial uint timeEndPeriod(uint ms);
 
-    public static AwAUI.PixelRect? ExtendedFrame(nint hwnd)
+    public static unsafe AwAUI.PixelRect? ExtendedFrame(nint hwnd)
     {
         RECT r;
         if (DwmGetWindowAttribute(hwnd, 9, &r, (uint)sizeof(RECT)) != 0 && GetWindowRect(hwnd, out r) == 0) return null;
         return r.ToPixelRect();
     }
 
-    public static bool IsCloaked(nint hwnd)
+    public static unsafe bool IsCloaked(nint hwnd)
     {
         int cloaked = 0;
         return DwmGetWindowAttribute(hwnd, 14, &cloaked, 4) == 0 && cloaked != 0;
     }
 
-    public static string WindowText(nint hwnd)
+    public static unsafe string WindowText(nint hwnd)
     {
         char* buffer = stackalloc char[256];
         return new string(buffer, 0, GetWindowTextW(hwnd, buffer, 256));
     }
 
-    public static string ClassName(nint hwnd)
+    public static unsafe string ClassName(nint hwnd)
     {
         char* buffer = stackalloc char[256];
         return new string(buffer, 0, GetClassNameW(hwnd, buffer, 256));

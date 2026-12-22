@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using AwAUI;
 using AwAUI.Graphics;
+using AwAUI.Headless;
 using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Capture;
@@ -59,6 +60,9 @@ public static partial class UiTests
         throw new AssertException("timed out waiting for " + what);
     }
 
+    /// <summary>Waits for the text in the window, which can take a while on a busy computer.</summary>
+    static Task Recognized(HeadlessWindow w) => WaitFor(() => Tree(w).Any(e => e.TextContent is { } t && t.EndsWith(" characters") && t != "0 characters"), "the recognized text", 20);
+
     static Bitmap Article() => Pixels.Render(new PixelSize(620, 300), 1, dc =>
     {
         TextRendering.Layout("Release notes for March", 22, Color.Parse("#1d4ed8"), bold: true).Paint(dc, new Point(24, 18));
@@ -83,7 +87,7 @@ public static partial class UiTests
             True(text.Contains("Release notes for March"), text); True(text.Contains("uses less memory on small computers. It also fixes several problems"), text); True(text.Contains("Download now"), text);
             OcrView.Show(Article());
             var w = Newest;
-            await Frames(1200);
+            await Recognized(w);
             Save(w, "ocr-window");
             await Drag(w, new Point(70, 138), new Point(300, 160));
             Save(w, "ocr-selection");
@@ -93,7 +97,7 @@ public static partial class UiTests
         {
             OcrView.Show(QrEncoder.Draw(QrEncoder.Encode("https://example.org/hello"), 6));
             var w = Newest;
-            await Frames(1200);
+            await Recognized(w);
             Save(w, "ocr-code");
             CloseAll();
         });

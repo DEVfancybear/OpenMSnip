@@ -65,14 +65,15 @@ public static partial class LiveTests
         try
         {
             nint edit = Wait("its name field", () => Child(dialog, "Edit", _ => true));
-            nint types = Wait("its list of types", () => Child(dialog, "ComboBox", c => { Console.WriteLine($"     list {c:x}: {SendMessageW(c, 0x146, 0, 0)} entries, edit {Child(c, "Edit", _ => true):x}, style {GetWindowLongW(c, -16):x}"); return SendMessageW(c, 0x146, 0, 0) == 4 && Child(c, "Edit", _ => true) == 0; }));
+            nint types = Wait("its list of types", () => Child(dialog, "ComboBox", c => SendMessageW(c, 0x146, 0, 0) == 4 && Child(c, "Edit", _ => true) == 0));
             Thread.Sleep(400);
             if (type > 0)
             {
-                for (int i = 0; i < type; i++) { PostMessageW(types, 0x100, 0x28, 1); PostMessageW(types, 0x101, 0x28, 1); }
+                // What a click in the open list does: the entry is chosen, and the dialog hears about it (CBN_SELENDOK, CBN_SELCHANGE).
+                SendMessageW(types, 0x14E, type, 0);
+                foreach (int message in (int[])[9, 1]) SendMessageW(GetParent(types), 0x111, message << 16 | GetDlgCtrlID(types), types);
                 Wait("the chosen type", () => SendMessageW(types, 0x147, 0, 0) == type ? 1 : 0);
                 Thread.Sleep(250);
-                Console.WriteLine("     the dialog proposes " + Read(edit));
             }
             if (into is not null) name = Path.Combine(into, Read(edit));
             if (name is { Length: > 0 })
@@ -109,6 +110,7 @@ public static partial class LiveTests
     static unsafe string ClassOf(nint window) { char* text = stackalloc char[128]; return new string(text, 0, Win32.GetClassNameW(window, text, 128)); }
     static unsafe string Read(nint edit) { char* text = stackalloc char[512]; return new string(text, 0, (int)SendMessageW(edit, 0x0D, 512, (nint)text)); }
 
-    [DllImport("user32.dll")] static extern int GetWindowLongW(nint window, int index);
+    [DllImport("user32.dll")] static extern nint GetParent(nint window);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(nint window);
     [DllImport("user32.dll")] static extern bool IsWindow(nint window);
 }

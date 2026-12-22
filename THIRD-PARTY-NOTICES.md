@@ -8,7 +8,8 @@ OpenMSnip is a port of MSnip, <https://github.com/xy-tuoren/MSnip>, under the Po
 
 ## AwAUI
 
-<https://github.com/AwAUI/AwAUI>, used as NuGet packages.
+<https://github.com/AwAUI/AwAUI>, used as NuGet packages. The skills in `.agents/skills` and the section "AwAUI Coding & Performance
+Guardrails" of `AGENTS.md` come from the same project; `csharp-15` is an English translation.
 
 ```text
 MIT License
