@@ -64,6 +64,7 @@ public sealed class PinWindow
 
     void UpdateInput()
     {
+        Window.SetClickThrough(_clickThrough);
         if (_clickThrough) { Window.InputRegion = WindowInputRegion.Empty; return; }
         if (_view.Editing) { Window.InputRegion = null; return; }
         float s = DisplayScale;

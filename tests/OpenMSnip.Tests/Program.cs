@@ -4,11 +4,18 @@ using OpenMSnip.Tests;
 // Arguments: an optional name filter, and "--out <folder>" to keep the rendered screens.
 int outIndex = Array.IndexOf(args, "--out");
 T.Output = outIndex >= 0 ? args[outIndex + 1] : null;
-T.Filter = args.Where((a, i) => i != outIndex && (outIndex < 0 || i != outIndex + 1)).FirstOrDefault();
+bool live = args.Contains("--live");
+T.Filter = args.Where((a, i) => i != outIndex && (outIndex < 0 || i != outIndex + 1) && a != "--live").FirstOrDefault();
 
 if (args is ["--icon", var iconPath]) { IconFile.Write(iconPath); return 0; }
 
 var clock = Stopwatch.StartNew();
+if (live)
+{
+    await LiveTests.RunAsync();
+    Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
+    return T.Failed == 0 ? 0 : 1;
+}
 CoreTests.Run();
 ScrollTests.Run();
 TextTests.Run();

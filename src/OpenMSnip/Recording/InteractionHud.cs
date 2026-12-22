@@ -35,9 +35,11 @@ public sealed class InteractionHud : IDisposable
             Title = "OpenMSnip Recording", Decorations = WindowDecorations.None, TransparentBackground = true, Topmost = true, ShowInTaskbar = false, ShowActivated = false, CanActivate = false,
             Resizable = false, InputRegion = WindowInputRegion.Empty, CornerPreference = WindowCornerPreference.None,
             Size = new Size(region.Width / display.Scale, region.Height / display.Scale), Position = new Point(region.X / display.Scale, region.Y / display.Scale),
-        }) { Content = new DrawingSurface(Paint) { Ref = _surface, Style = "width:100%;height:100%" } };
+        }) { Content = new DrawingSurface(Paint) { Ref = _surface, Style = "position:absolute;left:0;top:0;right:0;bottom:0" } };
         _window.Show();
         _window.SetPhysicalBounds(region);
+        // The recorded program stays usable. The window itself is recorded on purpose.
+        _window.SetClickThrough();
     }
 
     public void Countdown(string text) { _countdown = text; Repaint(); }

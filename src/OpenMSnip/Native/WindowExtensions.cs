@@ -24,6 +24,21 @@ public static unsafe class WindowExtensions
     public static bool ExcludeFromCapture(this Window w, bool exclude = true) =>
         Win32.SetWindowDisplayAffinity(w.Hwnd(), exclude ? Win32.WDA_EXCLUDEFROMCAPTURE : Win32.WDA_NONE) != 0;
 
+
+    /// <summary>
+    /// Lets the mouse reach the windows below, also those of other programs. The framework's InputRegion does nothing on
+    /// Windows, and WS_EX_TRANSPARENT works across processes only together with WS_EX_LAYERED.
+    /// </summary>
+    public static void SetClickThrough(this Window w, bool on = true)
+    {
+        nint hwnd = w.Hwnd();
+        if (hwnd == 0) return;
+        const nint both = Win32.WS_EX_TRANSPARENT | Win32.WS_EX_LAYERED;
+        nint style = Win32.GetWindowLongPtrW(hwnd, Win32.GWL_EXSTYLE);
+        Win32.SetWindowLongPtrW(hwnd, Win32.GWL_EXSTYLE, on ? style | both : style & ~both);
+        // A layered window stays invisible until it gets an opacity.
+        if (on) Win32.SetLayeredWindowAttributes(hwnd, 0, 255, 2);
+    }
     /// <summary>
     /// Takes the keyboard focus. Windows blocks a background process from doing so; a synthetic key press marks the
     /// process as the last one to receive input, which lifts the block.

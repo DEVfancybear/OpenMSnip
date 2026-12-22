@@ -27,6 +27,8 @@ public sealed class LongShotSession
     bool _closed, _auto;
 
     public static bool IsActive => s_current is not null;
+    internal static LongShotSession? Current => s_current;
+    internal PixelRect Region => _region;
     public bool AutoScrolling => _auto;
     public bool Horizontal => _stitcher.Horizontal;
 
@@ -185,10 +187,11 @@ public static class RegionFrame
             {
                 float inset = pad / display.Scale - 1;
                 c.DrawingContext.StrokeRect(c.ContentBox.Inflate(-inset), tone, new Stroke(2));
-            }) { Style = "width:100%;height:100%" },
+            }) { Style = "position:absolute;left:0;top:0;right:0;bottom:0" },
         };
         window.Show();
         window.SetPhysicalBounds(bounds);
+        window.SetClickThrough();
         window.ExcludeFromCapture();
         return window;
     }

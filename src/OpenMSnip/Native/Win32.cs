@@ -70,6 +70,7 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();
     [LibraryImport("user32.dll")] public static partial nint WindowFromPoint(POINT p);
     [LibraryImport("user32.dll")] public static partial nint GetAncestor(nint hwnd, uint flags);
+    [LibraryImport("user32.dll")] public static partial int SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [LibraryImport("user32.dll")] public static partial int SetWindowDisplayAffinity(nint hwnd, uint affinity);
     [LibraryImport("user32.dll")] public static partial uint SendInput(uint count, INPUT* inputs, int size);
     [LibraryImport("user32.dll")] public static partial short GetAsyncKeyState(int vk);

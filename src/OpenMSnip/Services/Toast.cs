@@ -32,6 +32,7 @@ public static class Toast
         window.Show();
         int w = (int)(width * display.Scale), h = (int)(height * display.Scale);
         window.SetPhysicalBounds(new PixelRect(display.WorkArea.X + (display.WorkArea.Width - w) / 2, display.WorkArea.Y + display.WorkArea.Height - h - (int)(56 * display.Scale), w, h));
+        window.SetClickThrough();
         window.ExcludeFromCapture();
         if (kind == ToastKind.Busy) return;
         Ui.After((int)((seconds ?? App.Config.ToastSeconds) * 1000), () => { if (s_version == version) Close(); });

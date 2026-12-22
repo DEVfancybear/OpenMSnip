@@ -133,6 +133,8 @@ public sealed partial class CaptureView
 
     void PointerUp(PointerEvent e)
     {
+        // The framework may leave out or predict moves, so the place of the release decides.
+        if (_drag != Drag.None || _ink.IsDragging) PointerMove(e);
         _root.Current?.ReleasePointerCapture(e.PointerId);
         if (_ink.IsDragging) { _ink.PointerUp(); return; }
         var drag = _drag;

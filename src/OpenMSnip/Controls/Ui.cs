@@ -28,7 +28,13 @@ public static class Ui
     public static void Initialize(PlatformBackend platform) => s_context = new UiContext(platform.Dispatcher);
 
     /// <summary>Call on the UI thread before any window exists.</summary>
-    public static void Attach() { SynchronizationContext.SetSynchronizationContext(s_context); Post(static () => { }); }
+    public static void Attach()
+    {
+        SynchronizationContext.SetSynchronizationContext(s_context);
+        Post(static () => { });
+        // The default theme paints the root of every window, which would fill the see-through ones. Tool windows have a background of their own.
+        Application.Current!.AddStyleSheet(AwAUI.Css.StyleSheet.Parse("root { background-color: transparent; }"));
+    }
 
     public static void Post(Action action) => s_context!.Post(_ => Guard("ui", action), null);
     public static Task<T> Call<T>(Func<T> function)
