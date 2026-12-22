@@ -70,6 +70,10 @@ public static class Toast
 
         protected override string GlobalStyleSheet => Theme.Css + """
             .toast { width: 100%; height: 100%; padding: 0 14px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 9px; border-radius: 12px; }
+            .toast-icon { color: #4ade80; }
+            .toast-icon.quiet { color: #7db2ff; }
+            .toast-icon.error { color: #f87171; }
+            .toast-swatch { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #ffffff66; }
             .toast-text { font-size: 13px; max-width: 520px; }
             .toast-detail { font-size: 11.500px; max-width: 520px; color: #aab3c4; }
             .toast-button { height: 30px; padding: 0 13px; border-radius: 7px; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: #ffffff; background-color: #0c6ef3; cursor: pointer; flex-shrink: 0; }
@@ -77,13 +81,14 @@ public static class Toast
             """;
         protected override Node Build()
         {
-            var (icon, color) = kind switch { ToastKind.Error => ("close", "#f87171"), ToastKind.Info => ("info", "#7db2ff"), ToastKind.Busy => ("retry", "#7db2ff"), _ => ("check", "#4ade80") };
+            var icon = kind switch { ToastKind.Error => "close", ToastKind.Info => "info", ToastKind.Busy => "retry", _ => "check" };
             return new Div
             {
                 Class = "root", OnPointerEnter = _ => Hovered = true, OnPointerLeave = _ => Hovered = false, Children = [new Div { Class = "panel toast", Children =
                 [
-                    new Div { Style = $"color:{color}", Children = [Icons.Get(icon)] },
-                    .. swatch is { } c ? [new Div { Style = $"width:16px;height:16px;border-radius:4px;border:1px solid #ffffff66;background-color:{c.Format(ColorCopyFormat.Hex)}" }] : Array.Empty<Node>(),
+                    new Div { Class = ClassValue.Cx("toast-icon", ("error", kind == ToastKind.Error), ("quiet", kind is ToastKind.Info or ToastKind.Busy)), Children = [Icons.Get(icon)] },
+                    // Only the colour itself cannot be a class.
+                    .. swatch is { } c ? [new Div { Class = "toast-swatch", Style = $"background-color:{c.Format(ColorCopyFormat.Hex)}" }] : Array.Empty<Node>(),
                     detail is null ? new Text(message) { Class = "toast-text" } : new Div { Children = [new Text(message) { Class = "toast-text" }, new Text(detail) { Class = "toast-detail" }] },
                     .. actions.Select(a => new Div { Class = "toast-button", Role = Role.Button, AriaLabel = a.Label, Children = [new Text(a.Label)], OnClick = _ => { Close(); a.Run(); } }),
                     .. actions.Length > 0 ? [Ui.IconButton("close", L.T("Close"), _ => Close())] : Array.Empty<Node>(),

@@ -65,12 +65,12 @@ public static partial class UiTests
             App.Controller.AddTextToShelf("Added by mistake"); await Says("Added to the shelf"); await Push(MessageWindow!, "Undo"); True(Library.Shelf.Items.All(i => i.Text != "Added by mistake")); Equal(before, Library.Shelf.Items.Count);
             App.Controller.AddToShelf(Article()); await Says("Added to the shelf"); Equal(before + 1, Library.Shelf.Items.Count); await Push(MessageWindow!, "Undo"); Equal(before, Library.Shelf.Items.Count);
         });
-        await TestAsync("ui selection: messages are at the bottom, but a picked colour is told beside the pointer", () =>
+        await TestAsync("ui selection: messages are at the bottom, but a picked colour is told beside the pointer", async () =>
         {
             var display = new Display(1, "test", new PixelRect(0, 0, 3840, 2160), new PixelRect(0, 0, 3840, 2080), 2, true);
             Equal(new PixelRect(1720, 1868, 400, 100), Toast.Place(display, 400, 100, null)); Equal(new PixelRect(800, 880, 400, 100), Toast.Place(display, 400, 100, (1000, 1000)));
             var corner = Toast.Place(display, 400, 100, (3830, 4)); True(corner.X + corner.Width <= 3840 && corner.Y > 4, corner.ToString());
-            return Task.CompletedTask;
+            Toast.Show("Color #3B82F6 copied", swatch: new Rgb(59, 130, 246)); await Says("Color #3B82F6"); Save(MessageWindow!, "message-color"); Toast.Show("Just so you know", ToastKind.Info); await Frames(); Save(MessageWindow!, "message-info"); Toast.Close();
         });
         await TestAsync("ui selection: only links that cannot start a program are opened", () => WithOpener(opened =>
         {

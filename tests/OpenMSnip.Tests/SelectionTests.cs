@@ -62,6 +62,13 @@ static class SelectionTests
             True(!ProgramKinds.MayCopy("python", "ConsoleWindowClass")); True(ProgramKinds.IsTerminal("anything", "CASCADIA_HOSTING_WINDOW_CLASS"));
             True(ProgramKinds.MayReplaceAll("slack")); foreach (var name in new[] { "Code", "WINWORD", "EXCEL", "mstsc" }) True(!ProgramKinds.MayReplaceAll(name), name);
         });
+        Test("selection: settings from version 0.1.0 keep the buttons and the card that were chosen", () =>
+        {
+            var old = AppConfig.Parse("""{"selectionBarEnabled":false,"selectionBarActions":["Translate","Search","Copy"],"quickAccess":"SaveAndCapture","toastSeconds":2}""");
+            True(!old.SelectionBarEnabled); Equal("Translate|Search|Copy", string.Join('|', old.SelectionBarActions)); Equal(QuickAccessMode.SaveAndCapture, old.QuickAccess);
+            // What did not exist then has its usual value.
+            True(old.SelectionBarCopies && old.SmartPaste); Equal(QuickAccessMode.SaveOnly, AppConfig.Parse("{}").QuickAccess);
+        });
         Test("selection: files are listed on the clipboard as Explorer does it", () =>
         {
             var data = ClipboardBytes.Files(@"C:\á.png", @"D:\b.png");
