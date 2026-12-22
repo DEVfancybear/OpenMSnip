@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using AwAUI;
 
@@ -18,7 +19,17 @@ public sealed record OcrPage(IReadOnlyList<OcrLine> Lines, float Width, float He
 /// <summary>Turns recognized lines into text: reading order, columns, paragraphs, indentation and tables.</summary>
 public static class OcrText
 {
+    static readonly SearchValues<char> s_bullets = SearchValues.Create("-*•·●○▪■◆→"), s_ends = SearchValues.Create(".!?:;。！？：；"), s_afterNumber = SearchValues.Create(".)、）");
+
     public static bool IsCjk(char c) => c is >= '\u3040' and <= '\u30ff' or >= '\u3400' and <= '\u9fff' or >= '\uf900' and <= '\ufaff' or >= '\u3000' and <= '\u303f' or >= '\uff00' and <= '\uffef';
+
+    /// <summary>The width of a text in half-width characters.</summary>
+    static int Columns(string text)
+    {
+        int columns = text.Length;
+        foreach (char c in text) if (IsCjk(c)) columns++;
+        return columns;
+    }
 
     /// <summary>Joins words with a space, except between CJK characters, where the recognizer splits every character.</summary>
     public static string Join(IEnumerable<string> words)
@@ -38,17 +49,24 @@ public static class OcrText
     /// <summary>Lines sorted top to bottom; pieces at the same height form one row from left to right.</summary>
     public static List<List<OcrLine>> Rows(IEnumerable<OcrLine> lines)
     {
-        var rows = new List<List<OcrLine>>();
+        List<List<OcrLine>> rows = [];
+        // The sums of the edges in the last row.
+        double tops = 0, bottoms = 0;
         foreach (var line in lines.OrderBy(l => l.Bounds.Center.Y))
         {
-            var row = rows.LastOrDefault();
-            if (row is not null)
+            if (rows is [.., var row])
             {
-                float top = row.Average(l => l.Bounds.Y), bottom = row.Average(l => l.Bounds.Bottom);
+                float top = (float)(tops / row.Count), bottom = (float)(bottoms / row.Count);
                 float overlap = MathF.Min(bottom, line.Bounds.Bottom) - MathF.Max(top, line.Bounds.Y);
-                if (overlap > 0.5f * MathF.Min(bottom - top, line.Bounds.Height)) { row.Add(line); continue; }
+                if (overlap > 0.5f * MathF.Min(bottom - top, line.Bounds.Height))
+                {
+                    row.Add(line);
+                    (tops, bottoms) = (tops + line.Bounds.Y, bottoms + line.Bounds.Bottom);
+                    continue;
+                }
             }
             rows.Add([line]);
+            (tops, bottoms) = (line.Bounds.Y, line.Bounds.Bottom);
         }
         foreach (var row in rows) row.Sort((a, b) => a.Bounds.X.CompareTo(b.Bounds.X));
         return rows;
@@ -60,11 +78,14 @@ public static class OcrText
         if (lines.Count < 8) return null;
         float left = lines.Min(l => l.Bounds.X), right = lines.Max(l => l.Bounds.Right), height = lines.Average(l => l.Bounds.Height);
         float best = 0, at = 0;
-        var edges = lines.Select(l => l.Bounds.Right).Where(x => x > left + (right - left) * 0.25f && x < left + (right - left) * 0.75f).Distinct();
-        foreach (float x in edges)
+        edges: foreach (var edge in lines)
         {
-            float next = lines.Where(l => l.Bounds.X >= x).Select(l => l.Bounds.X).DefaultIfEmpty(x).Min();
-            if (next - x > best && !lines.Any(l => l.Bounds.X < next - 1 && l.Bounds.Right > x + 1)) (best, at) = (next - x, (x + next) / 2);
+            float x = edge.Bounds.Right, next = float.MaxValue;
+            if (x <= left + (right - left) * 0.25f || x >= left + (right - left) * 0.75f) continue;
+            foreach (var l in lines) if (l.Bounds.X >= x) next = MathF.Min(next, l.Bounds.X);
+            if (next == float.MaxValue || next - x <= best) continue;
+            foreach (var l in lines) if (l.Bounds.X < next - 1 && l.Bounds.Right > x + 1) continue edges;
+            (best, at) = (next - x, (x + next) / 2);
         }
         if (best < height * 1.2f) return null;
         var a = lines.Where(l => l.Bounds.Center.X < at).ToList();
@@ -83,7 +104,7 @@ public static class OcrText
             return PreserveLines(page with { Lines = columns.Left }) + "\n\n" + PreserveLines(page with { Lines = columns.Right });
         var rows = Rows(page.Lines);
         float left = page.Lines.Min(l => l.Bounds.X);
-        float unit = MathF.Max(1, page.Lines.Sum(l => l.Bounds.Width) / Math.Max(1, page.Lines.Sum(l => l.Text.Sum(c => IsCjk(c) ? 2 : 1))));
+        float unit = MathF.Max(1, page.Lines.Sum(l => l.Bounds.Width) / Math.Max(1, page.Lines.Sum(l => Columns(l.Text))));
         var sb = new StringBuilder();
         foreach (var row in rows)
         {
@@ -127,7 +148,6 @@ public static class OcrText
             previous = Columns(line);
         }
         return string.Join("\n", paragraphs);
-        static int Columns(string s) => s.Sum(c => IsCjk(c) ? 2 : 1);
     }
 
     /// <summary>Groups lines that belong to one paragraph. Used for reading and for translation in place.</summary>
@@ -161,16 +181,16 @@ public static class OcrText
         return !(EndsSentence(previous.Text) && previous.Bounds.Right < right - h * 2);
     }
 
-    static bool EndsSentence(string s) => s.TrimEnd() is { Length: > 0 } t && t[^1] is '.' or '!' or '?' or ':' or ';' or '。' or '！' or '？' or '：' or '；';
+    static bool EndsSentence(string s) => s.AsSpan().TrimEnd() is [.., var last] && s_ends.Contains(last);
 
-    static bool StartsList(string s)
+    static bool StartsList(string text)
     {
-        s = s.TrimStart();
+        var s = text.AsSpan().TrimStart();
         if (s.Length < 2) return false;
-        if ("-*•·●○▪■◆→".Contains(s[0])) return true;
+        if (s_bullets.Contains(s[0])) return true;
         int i = 0;
         while (i < s.Length && i < 3 && char.IsDigit(s[i])) i++;
-        return i > 0 && i < s.Length && s[i] is '.' or ')' or '、' or '）' && (i + 1 >= s.Length || !char.IsDigit(s[i + 1]));
+        return i > 0 && i < s.Length && s_afterNumber.Contains(s[i]) && (i + 1 >= s.Length || !char.IsDigit(s[i + 1]));
     }
 
     /// <summary>The table of a page, see <see cref="OcrTable.Find"/>.</summary>

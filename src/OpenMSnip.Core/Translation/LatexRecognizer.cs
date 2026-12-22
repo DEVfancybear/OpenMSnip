@@ -86,6 +86,8 @@ public sealed class LatexRecognizer(HttpClient http)
     /// <summary>Removes code fences and outer math delimiters.</summary>
     public static string Clean(string? text) => Bare(text) is { Length: > 0 } s ? s : throw new ServiceException(L.T("No formula was found"));
 
+    static readonly (string Open, string Close)[] s_delimiters = [("$$", "$$"), (@"\[", @"\]"), (@"\(", @"\)"), ("$", "$")];
+
     static string Bare(string? text)
     {
         var s = (text ?? "").Trim();
@@ -96,7 +98,7 @@ public sealed class LatexRecognizer(HttpClient http)
             if (s.EndsWith("```")) s = s[..^3];
             s = s.Trim();
         }
-        foreach (var (open, close) in ((string, string)[])[("$$", "$$"), (@"\[", @"\]"), (@"\(", @"\)"), ("$", "$")])
+        foreach (var (open, close) in s_delimiters)
             if (s.Length > open.Length + close.Length && s.StartsWith(open) && s.EndsWith(close) && !s[open.Length..^close.Length].Contains(open)) { s = s[open.Length..^close.Length].Trim(); break; }
         return s;
     }

@@ -42,12 +42,12 @@ public static class OcrService
         // The engine reads small screen text much better when it is enlarged.
         float zoom = Math.Max(image.Width, Math.Min(image.Height, 2400)) <= 2000 ? 2 : 1;
         const int tile = 2400, overlap = 160;
-        var lines = new List<OcrLine>();
+        List<OcrLine> lines = [];
         for (int y = 0; ; y += tile - overlap)
         {
             int h = Math.Min(tile, image.Height - y);
-            var part = image.Height <= tile ? image : image.Crop(new PixelRect(0, y, image.Width, h));
-            foreach (var line in await RecognizeTile(engine, part, zoom))
+            using var part = image.Height <= tile ? null : image.Crop(new PixelRect(0, y, image.Width, h));
+            foreach (var line in await RecognizeTile(engine, part ?? image, zoom))
             {
                 var moved = new OcrLine([.. line.Words.Select(w => w with { Bounds = w.Bounds.Offset(0, y) })], line.Bounds.Offset(0, y));
                 // Lines cut by a tile edge are read completely in the neighbouring tile.
@@ -78,7 +78,8 @@ public static class OcrService
             int x = Math.Max(0, (int)cell.X), y = Math.Max(0, (int)cell.Y);
             var place = new PixelRect(x, y, Math.Min(image.Width, (int)cell.Right) - x, Math.Min(image.Height, (int)cell.Bottom) - y);
             if (place.Width < 4 || place.Height < 4 || !OcrTable.HasInk(image, place)) continue;
-            foreach (var line in await RecognizeTile(engine, image.Crop(place), 3))
+            using var part = image.Crop(place);
+            foreach (var line in await RecognizeTile(engine, part, 3))
                 lines.Add(new OcrLine([.. line.Words.Select(w => w with { Bounds = w.Bounds.Offset(x, y) })], line.Bounds.Offset(x, y)));
         }
     }
@@ -141,14 +142,20 @@ public static class OcrService
         var prepared = await Task.Run(() =>
         {
             var corner = image.Sample(1, 1);
-            return ImageActions.OpaqueBgra(Pixels.Render(new PixelSize(w + border * 2, h + border * 2), 1, dc => dc.DrawImage(image, new Rect(border, border, w, h), ImageSampling.Linear), corner.ToColor()));
+            using var enlarged = Pixels.Render(new PixelSize(w + border * 2, h + border * 2), 1, dc => dc.DrawImage(image, new Rect(border, border, w, h), ImageSampling.Linear), corner.ToColor());
+            return ImageActions.OpaqueBgra(enlarged);
         });
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(prepared.AsBuffer(), BitmapPixelFormat.Bgra8, w + border * 2, h + border * 2, BitmapAlphaMode.Ignore);
         var result = await engine.RecognizeAsync(bitmap);
-        var lines = new List<OcrLine>();
+        List<OcrLine> lines = [with(capacity: result.Lines.Count)];
         foreach (var line in result.Lines)
         {
-            var words = line.Words.Select(word => new OcrWord(word.Text, new Rect(((float)word.BoundingRect.X - border) / zoom, ((float)word.BoundingRect.Y - border) / zoom, (float)word.BoundingRect.Width / zoom, (float)word.BoundingRect.Height / zoom))).ToList();
+            List<OcrWord> words = [with(capacity: line.Words.Count)];
+            foreach (var word in line.Words)
+            {
+                var box = word.BoundingRect;
+                words.Add(new OcrWord(word.Text, new Rect(((float)box.X - border) / zoom, ((float)box.Y - border) / zoom, (float)box.Width / zoom, (float)box.Height / zoom)));
+            }
             if (words.Count > 0) lines.Add(new OcrLine(words, words.Select(x => x.Bounds).Aggregate(OcrText.Union)));
         }
         return lines;
