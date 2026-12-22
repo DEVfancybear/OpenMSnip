@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using AwAUI;
 using AwAUI.Graphics;
@@ -42,24 +43,37 @@ public static class Pixels
 
     public static Bitmap Clone(this Bitmap b) => b.Crop(b.Full());
 
-    static Bitmap Remap(Bitmap b, int width, int height, Func<int, int, (int X, int Y)> source)
+    static Span<uint> Row(Bitmap b, int y) => MemoryMarshal.Cast<byte, uint>(b.GetRow(y))[..b.Width];
+
+    public static Bitmap RotateClockwise(this Bitmap b) => Rotate(b, clockwise: true);
+    public static Bitmap RotateCounterClockwise(this Bitmap b) => Rotate(b, clockwise: false);
+
+    /// <summary>Works in small squares, because walking down whole columns would miss the processor cache at every pixel.</summary>
+    static unsafe Bitmap Rotate(Bitmap b, bool clockwise)
     {
-        var result = new Bitmap(new PixelSize(width, height), b.Format);
-        for (int y = 0; y < height; y++)
-        {
-            var row = MemoryMarshal.Cast<byte, uint>(result.GetRow(y)[..(width * 4)]);
-            for (int x = 0; x < width; x++)
-            {
-                var (sx, sy) = source(x, y);
-                row[x] = MemoryMarshal.Cast<byte, uint>(b.GetRow(sy))[sx];
-            }
-        }
+        const int tile = 32;
+        int w = b.Width, h = b.Height;
+        var result = new Bitmap(new PixelSize(h, w), b.Format);
+        byte* target = (byte*)result.Address;
+        long stride = result.RowBytes;
+        for (int ty = 0; ty < h; ty += tile)
+            for (int tx = 0; tx < w; tx += tile)
+                for (int y = ty; y < Math.Min(h, ty + tile); y++)
+                {
+                    var source = Row(b, y);
+                    int column = clockwise ? h - 1 - y : y;
+                    // SAFETY: x < w is a row of the result, and the column is less than its width h.
+                    for (int x = tx; x < Math.Min(w, tx + tile); x++) ((uint*)(target + (clockwise ? x : w - 1 - x) * stride))[column] = source[x];
+                }
         return result;
     }
 
-    public static Bitmap RotateClockwise(this Bitmap b) => Remap(b, b.Height, b.Width, (x, y) => (y, b.Height - 1 - x));
-    public static Bitmap RotateCounterClockwise(this Bitmap b) => Remap(b, b.Height, b.Width, (x, y) => (b.Width - 1 - y, x));
-    public static Bitmap FlipHorizontal(this Bitmap b) => Remap(b, b.Width, b.Height, (x, y) => (b.Width - 1 - x, y));
+    public static Bitmap FlipHorizontal(this Bitmap b)
+    {
+        var result = b.Clone();
+        for (int y = 0; y < b.Height; y++) Row(result, y).Reverse();
+        return result;
+    }
 
     /// <summary>High-quality resize through the software renderer.</summary>
     public static Bitmap Resize(this Bitmap b, int width, int height) =>
@@ -75,9 +89,8 @@ public static class Pixels
         draw(dc);
         target.Render(dc.Finish(), new RenderOptions(background ?? Color.Transparent));
         var result = new Bitmap(size, PixelFormat.Rgba8888);
-        var pixels = new byte[size.Width * size.Height * 4];
-        target.ReadPixels(new PixelRect(0, 0, size.Width, size.Height), pixels, PixelFormat.Rgba8888);
-        for (int y = 0; y < size.Height; y++) pixels.AsSpan(y * size.Width * 4, size.Width * 4).CopyTo(result.GetRow(y));
+        // SAFETY: a bitmap that owns its memory has rows without padding. A copy in between would be 8 MB for a whole screen.
+        unsafe { target.ReadPixels(new PixelRect(0, 0, size.Width, size.Height), new Span<byte>((void*)result.Address, checked(result.RowBytes * size.Height)), PixelFormat.Rgba8888); }
         return result;
     }
 
@@ -145,25 +158,27 @@ public static class Pixels
         nint address = b.Address;
         Parallel.For(0, lines, line =>
         {
-            unsafe
-            {
-                byte* p = (byte*)address + (horizontal ? (long)line * stride : line * 4L);
-                long step = horizontal ? 4 : stride;
-                var copy = new byte[length * 3];
-                for (int i = 0; i < length; i++) for (int c = 0; c < 3; c++) copy[i * 3 + c] = p[i * step + c];
-                int window = radius * 2 + 1;
-                for (int c = 0; c < 3; c++)
-                {
-                    int sum = 0;
-                    for (int k = -radius; k <= radius; k++) sum += copy[Math.Clamp(k, 0, length - 1) * 3 + c];
-                    for (int i = 0; i < length; i++)
-                    {
-                        p[i * step + c] = (byte)(sum / window);
-                        sum += copy[Math.Min(length - 1, i + radius + 1) * 3 + c] - copy[Math.Max(0, i - radius) * 3 + c];
-                    }
-                }
-            }
+            var rented = ArrayPool<byte>.Shared.Rent(length * 3);
+            // SAFETY: every thread writes to a row or column of its own, and the bitmap is not freed before the loop has ended.
+            unsafe { BoxLine((byte*)address + (horizontal ? (long)line * stride : line * 4L), horizontal ? 4 : stride, rented.AsSpan(0, length * 3), radius); }
+            ArrayPool<byte>.Shared.Return(rented);
         });
+    }
+
+    static unsafe void BoxLine(byte* p, long step, Span<byte> copy, int radius)
+    {
+        int length = copy.Length / 3, window = radius * 2 + 1;
+        for (int i = 0; i < length; i++) for (int c = 0; c < 3; c++) copy[i * 3 + c] = p[i * step + c];
+        for (int c = 0; c < 3; c++)
+        {
+            int sum = 0;
+            for (int k = -radius; k <= radius; k++) sum += copy[Math.Clamp(k, 0, length - 1) * 3 + c];
+            for (int i = 0; i < length; i++)
+            {
+                p[i * step + c] = (byte)(sum / window);
+                sum += copy[Math.Min(length - 1, i + radius + 1) * 3 + c] - copy[Math.Max(0, i - radius) * 3 + c];
+            }
+        }
     }
 }
 

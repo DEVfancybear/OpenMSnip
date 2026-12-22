@@ -1,0 +1,124 @@
+using AwAUI;
+using AwAUI.Platform;
+
+using OpenMSnip.Capture;
+using OpenMSnip.Core;
+using OpenMSnip.Native;
+using OpenMSnip.Services;
+using static OpenMSnip.Tests.T;
+
+namespace OpenMSnip.Tests;
+
+/// <summary>Shortcuts pressed the way a keyboard does it: through the input of Windows, not as messages to a window.</summary>
+public static partial class LiveTests
+{
+    const ushort Ctrl = 0x11, Alt = 0x12, Shift = 0x10;
+
+    /// <summary>Presses the keys one after the other, holds them together and releases them.</summary>
+    static async Task Press(params ushort[] keys)
+    {
+        foreach (var key in keys) { Send(key, up: false); await Task.Delay(15); }
+        foreach (var key in keys.Reverse()) { Send(key, up: true); await Task.Delay(15); }
+        await Task.Delay(120);
+
+        static unsafe void Send(ushort key, bool up)
+        {
+            var i = new Win32.INPUT { type = 1 };
+            i.u.ki.wVk = key; i.u.ki.wScan = (ushort)MapVirtualKeyW(key, 0); i.u.ki.dwFlags = up ? 2u : 0;
+            Win32.SendInput(1, &i, sizeof(Win32.INPUT));
+        }
+    }
+
+    /// <summary>Keys go to whoever is in front, so nothing is pressed while that is another program.</summary>
+    static async Task PressIn(nint window, params ushort[] keys)
+    {
+        True(Win32.GetForegroundWindow() == window, "another window is in front");
+        await Press(keys);
+    }
+
+    static async Task KeyTests()
+    {
+        var region = Target.Region(20, 12, 620, 400);
+        await Live("live mouse: every global shortcut reaches its function", async () =>
+        {
+            var pressed = new List<GlobalAction>();
+            var actions = Enum.GetValues<GlobalAction>();
+            // Combinations that no other program has, on the keys F1 to F12 and then the digits.
+            for (int i = 0; i < actions.Length; i++)
+                App.Config.HotKeys[actions[i]] = new KeyCombo(i < 12 ? (PhysicalKey)((int)PhysicalKey.F1 + i) : (PhysicalKey)((int)PhysicalKey.Digit1 + i - 12), KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift);
+            App.Config.HotKeysEnabled = true;
+            AppController.Started = pressed.Add;
+            try
+            {
+                App.Controller.RegisterHotKeys();
+                Equal("", string.Join(", ", App.Controller.FailedHotKeys), "shortcuts that Windows refused");
+                for (int i = 0; i < actions.Length; i++) await Press(Ctrl, Alt, Shift, (ushort)(i < 12 ? 0x70 + i : 0x31 + i - 12));
+                Equal(string.Join(", ", actions), string.Join(", ", pressed));
+                App.Config.HotKeysEnabled = false; App.Controller.RegisterHotKeys(); pressed.Clear();
+                await Press(Ctrl, Alt, Shift, 0x70);
+                Equal(0, pressed.Count, "shortcuts that are turned off");
+            }
+            finally { AppController.Started = null; App.Config.HotKeys.Clear(); App.Config.HotKeysEnabled = false; App.Controller.RegisterHotKeys(); }
+        });
+        await Live("live mouse: a capture from the first key to the last", async () =>
+        {
+            await Target.Set();
+            using var expected = ScreenCapture.Capture(region);
+            App.Config.HotKeys[GlobalAction.Capture] = new KeyCombo(PhysicalKey.F9, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift);
+            App.Config.HotKeysEnabled = true;
+            App.Controller.RegisterHotKeys();
+            try
+            {
+                async Task<nint> Capture()
+                {
+                    await Press(Ctrl, Alt, Shift, 0x78);
+                    nint overlay = await Until("the overlay", () => OwnWindow("OpenMSnip Capture"));
+                    await Until("the keyboard for the overlay", () => Win32.GetForegroundWindow() == overlay);
+                    await PostDrag(overlay, region);
+                    return overlay;
+                }
+
+                // A mark is drawn, undone, brought back and undone again: the picture is the untouched one.
+                nint window = await Capture();
+                uint before = Win32.GetClipboardSequenceNumber();
+                await PressIn(window, (ushort)'R');
+                await PostDrag(window, new PixelRect(region.X + 300, region.Y + 200, 200, 120));
+                await PressIn(window, Ctrl, (ushort)'Z'); await PressIn(window, Ctrl, (ushort)'Y'); await PressIn(window, Ctrl, (ushort)'Z');
+                await PressIn(window, Ctrl, (ushort)'C');
+                using (var copied = await ClipboardImage(before)) Equal(0.0, Difference(expected, copied), "Ctrl+Z, Ctrl+Y, Ctrl+C");
+
+                App.Config.FilenameTemplate = "typed";
+                window = await Capture();
+                await PressIn(window, Ctrl, (ushort)'S');
+                var path = Path.Combine(ImageActions.SaveFolder, "typed.png");
+                await Until("the file of Ctrl+S", () => File.Exists(path) && UiTests.Unlocked(path));
+                await UiTests.CheckSaved(path, expected, ExportFormat.Png);
+
+                window = await Capture();
+                // The dialog keeps the thread of the windows until it closes, so somebody else has to press Esc.
+                var title = L.T("Save screenshot");
+                var person = Task.Run(async () =>
+                {
+                    nint dialog = await Until("the dialog of Ctrl+Shift+S", () => OwnWindow(title));
+                    await Until("the keyboard for the dialog", () => Win32.GetForegroundWindow() == dialog);
+                    await PressIn(dialog, 27);
+                    await Until("the end of the dialog", () => OwnWindow(title) == 0);
+                });
+                await PressIn(window, Ctrl, Shift, (ushort)'S');
+                await person;
+                await Until("the end of the capture", () => !CaptureSession.IsActive || OwnWindow("OpenMSnip Capture") != 0);
+                CaptureSession.CancelCurrent();
+
+                // Esc goes back one step at a time, and with Enter the picture is copied.
+                window = await Capture();
+                await PressIn(window, 27); True(CaptureSession.IsActive, "the first Esc only gives up the region");
+                await PressIn(window, 27); await Until("the end of the capture", () => !CaptureSession.IsActive);
+                window = await Capture();
+                before = Win32.GetClipboardSequenceNumber();
+                await PressIn(window, 13);
+                using (var copied = await ClipboardImage(before)) Equal(0.0, Difference(expected, copied), "Enter");
+            }
+            finally { CaptureSession.CancelCurrent(); App.Config.FilenameTemplate = FilenameTemplate.Default; App.Config.HotKeys.Clear(); App.Config.HotKeysEnabled = false; App.Controller.RegisterHotKeys(); }
+        });
+    }
+}

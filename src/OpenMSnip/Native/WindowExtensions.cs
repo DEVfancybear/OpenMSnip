@@ -1,10 +1,9 @@
-using System.Runtime.InteropServices;
 using AwAUI;
 using AwAUI.UI;
 
 namespace OpenMSnip.Native;
 
-public static unsafe class WindowExtensions
+public static class WindowExtensions
 {
     public static nint Hwnd(this Window w) => w.TryGetPlatformHandle() is { } h ? h.Handle : 0;
 
@@ -67,7 +66,7 @@ public static unsafe class WindowExtensions
     /// Takes the keyboard focus. Windows blocks a background process from doing so; a synthetic key press marks the
     /// process as the last one to receive input, which lifts the block.
     /// </summary>
-    public static void ForceForeground(this Window w)
+    public static unsafe void ForceForeground(this Window w)
     {
         nint hwnd = w.Hwnd();
         if (hwnd == 0 || Win32.GetForegroundWindow() == hwnd) return;

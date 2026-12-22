@@ -61,6 +61,7 @@ public static partial class LiveTests
                 await Task.Delay(600);
                 await ScreenTests();
                 await SaveTests();
+                await KeyTests();
                 await DisplayTests();
                 await OtherTests();
             }
