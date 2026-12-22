@@ -24,6 +24,7 @@ public sealed partial class AppController
     {
         // Takes effect with the next picture: a number that is still being typed must not delete anything.
         Shelf.Library.History.Limit = App.Config.HistoryLimit;
+        _shelf?.Apply();
         if (App.Config.SelectionBarEnabled != _selectionBar is not null)
         {
             if (_selectionBar is null) _selectionBar = new Translation.SelectionBar();
@@ -123,8 +124,16 @@ public sealed partial class AppController
     Shelf.ShelfWindow? _shelf;
 
     void ToggleShelf() => _shelf?.Toggle();
-    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image); Toast.Show(L.T("Added to the shelf")); });
+    public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.KeepAsync(image); _shelf?.Arrived(); });
     public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); Toast.Show(L.T("Added to the shelf")); }
+
+    /// <summary>A finished recording is on the shelf by itself, as a screenshot is.</summary>
+    public void RecordingSaved(string path)
+    {
+        if (!App.Config.AutoAddToShelf) return;
+        Shelf.Library.Shelf.AddFile(path, keep: false);
+        _shelf?.Arrived();
+    }
 
     /// <summary>Keeps every finished picture in the history and offers the next step.</summary>
     void OnImageProduced(Bitmap image, CaptureResult? result, string? path) => Ui.Run("history", async () =>
@@ -132,7 +141,7 @@ public sealed partial class AppController
         bool copied = result?.Action is null or CaptureAction.Copy, saved = path is not null;
         if (App.Config.QuickAccess == QuickAccessMode.SaveAndCapture && (copied || saved) || App.Config.QuickAccess == QuickAccessMode.SaveOnly && saved)
             Shelf.QuickCard.Show(image, (result?.Display ?? Displays.UnderCursor()).Scale, path);
-        if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf) await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image);
+        if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf && await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image)) _shelf?.Arrived();
         if (App.Config.HistoryLimit > 0) await Shelf.Library.AddPictureAsync(Shelf.Library.History, image);
     });
 }

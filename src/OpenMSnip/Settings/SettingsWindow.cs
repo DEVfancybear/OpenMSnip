@@ -226,8 +226,8 @@ public sealed partial class SettingsView : Component
     IEnumerable<Node> Shelf() =>
     [
         Card(
-            Choice(L.T("Open the shelf"), L.T("The shelf holds pictures, files and text for later, at the top of the screen."), [(ShelfTrigger.TopEdgeHover, L.T("Pointer at the top edge")), (ShelfTrigger.ManualOnly, L.T("Shortcut only"))], C.ShelfTrigger, v => C.ShelfTrigger = v),
-            Switch(L.T("Add new screenshots to the shelf"), null, C.AutoAddToShelf, v => C.AutoAddToShelf = v),
+            Choice(L.T("Open the shelf"), L.T("The shelf holds pictures, files and text for later, at the top of the screen."), [(ShelfTrigger.TopEdgeHover, L.T("Pointer at the top edge")), (ShelfTrigger.ManualOnly, L.T("Shortcut only")), (ShelfTrigger.AlwaysShown, L.T("Always shown"))], C.ShelfTrigger, v => C.ShelfTrigger = v),
+            Switch(L.T("Add new screenshots to the shelf"), L.T("Finished recordings too."), C.AutoAddToShelf, v => C.AutoAddToShelf = v),
             Choice(L.T("Preview after a screenshot"), L.T("A small card in the corner with quick actions."), [(QuickAccessMode.SaveAndCapture, L.T("After copying and saving")), (QuickAccessMode.SaveOnly, L.T("After saving")), (QuickAccessMode.Off, L.T("Off"))], C.QuickAccess, v => C.QuickAccess = v)),
         Group(L.T("Pins")),
         PinGlow(),

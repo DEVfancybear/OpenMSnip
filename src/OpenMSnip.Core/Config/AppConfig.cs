@@ -9,7 +9,7 @@ public enum RecordingFormat { Gif, Mp4 }
 public enum OcrPresentation { Auto, SilentCopy, DualPane }
 public enum AppearanceMode { System, Light, Dark }
 public enum QuickAccessMode { Off, SaveOnly, SaveAndCapture }
-public enum ShelfTrigger { TopEdgeHover, ManualOnly }
+public enum ShelfTrigger { TopEdgeHover, ManualOnly, AlwaysShown }
 public enum SearchEngine { Bing, Google, Baidu }
 public enum TranslateWindowPlacement { FollowCursor, ScreenCenter, RememberLast }
 

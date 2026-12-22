@@ -46,6 +46,40 @@ public static class LibraryTests
             }
             finally { Directory.Delete(root, true); }
         });
+        Test("library: pictures added by hand stay, the same picture is there once", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-store").FullName;
+            try
+            {
+                byte[] Png(int n) => PngCodec.Encode(Solid(4 + n, 4, "#102030"));
+                ItemStore Open() => new(Path.Combine(root, "shelf"), 5) { Unique = true, KeptPictures = 2 };
+                var store = Open();
+                var kept = store.AddPicture(Png(0), keep: true)!; store.AddText("note");
+                for (int i = 1; i < 9; i++) store.AddPicture(Png(i));
+                Equal(5, store.Items.Count); True(store.Items.Any(i => i.Id == kept.Id) && store.Items.Any(i => i.Text == "note"), "pictures that come by themselves do not push it out"); True(File.Exists(kept.Path));
+                Equal(4, Directory.GetFiles(Path.Combine(root, "shelf"), "*.png").Length, "the others are deleted");
+                Equal(kept.Id, store.AddPicture(Png(0))!.Id); Equal(5, store.Items.Count); Equal(kept.Id, store.Items[0].Id, "it moves to the front"); True(store.Items[0].Kept);
+                var second = store.Items.First(i => i.Kind == ItemKind.Picture && !i.Kept); Equal(second.Id, store.AddPicture(File.ReadAllBytes(second.Path), keep: true)!.Id, "a picture from before is kept now"); True(store.Items[0].Kept);
+                True(store.IsFull && store.AddPicture(Png(20), keep: true) is null, "two are the limit here"); True(store.AddPicture(Png(21)) is not null, "others still come");
+                store.Remove([kept.Id]); True(!store.IsFull && store.AddPicture(Png(20), keep: true) is not null);
+                var again = Open(); Equal(store.Items.Count(i => i.Kept), again.Items.Count(i => i.Kept), "it is remembered");
+                File.Delete(again.Items.First(i => i.Kind == ItemKind.Picture).Path); int count = again.Items.Count, told = 0; again.Changed += () => told++; again.Refresh(); again.Refresh(); Equal((count - 1, 1), (again.Items.Count, told), "missing files disappear");
+            }
+            finally { Directory.Delete(root, true); }
+        });
+        Test("library: the shelf knows when it is wanted", () =>
+        {
+            var watch = new ShelfWatch();
+            bool Rest(int from, int ms, ShelfMoment m, bool empty = false) { bool open = false; for (int t = 0; t <= ms; t += 10) open |= watch.ShouldOpen(m with { Time = from + t }, empty); watch.ShouldOpen(new ShelfMoment(from + ms), empty); return open; }
+            var edge = new ShelfMoment(0, AtEdge: true, AtTop: true);
+            True(!Rest(0, 540, edge) && Rest(1000, 550, edge)); True(!Rest(2000, 70, edge with { Alt = true }) && Rest(3000, 80, edge with { Alt = true }));
+            True(!Rest(4000, 900, edge, empty: true) && Rest(5000, 80, edge with { Alt = true }, empty: true)); True(!Rest(6000, 900, edge with { Held = true })); True(Rest(7000, 80, edge with { Held = true, Carrying = true }, empty: true));
+            watch.ShouldOpen(edge with { Time = 8000, Clicked = true }, false); True(!Rest(8010, 1100, edge)); True(Rest(9200, 550, edge));
+            watch.Opened(10_000, byHand: false); True(!watch.ShouldClose(new ShelfMoment(10_490)) && watch.ShouldClose(new ShelfMoment(10_500)));
+            True(!watch.ShouldClose(new ShelfMoment(11_000, Near: true)) && !watch.ShouldClose(new ShelfMoment(11_490)) && watch.ShouldClose(new ShelfMoment(11_500)));
+            watch.Opened(12_000, byHand: true); True(!watch.ShouldClose(new ShelfMoment(20_000)), "it waits for the pointer"); True(!watch.ShouldClose(new ShelfMoment(21_000, Near: true, Inside: true)) && watch.ShouldClose(new ShelfMoment(21_500)));
+            watch.Opened(22_000, byHand: true); True(watch.ShouldClose(new ShelfMoment(22_010, Escape: true))); True(watch.ShouldClose(new ShelfMoment(22_020, AtTop: true, Clicked: true))); True(!watch.ShouldClose(new ShelfMoment(22_030, Clicked: true)));
+        });
         Test("library: collage layouts", () =>
         {
             PixelSize[] sizes = [new(200, 100), new(100, 200), new(100, 100)];

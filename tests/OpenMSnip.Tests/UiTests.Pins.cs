@@ -97,6 +97,7 @@ public static partial class UiTests
 
     static async Task PinsScenarios()
     {
+        await ShelfScenarios();
         await TestAsync("ui pins: a bar with buttons appears on the pin and goes away again", () => OnDesk(async () =>
         {
             var pin = PinAt(600, 400);
@@ -310,6 +311,14 @@ public static partial class UiTests
             await ChooseFromMenu("Show where text is", "Text in the picture"); Save(PinWindow, "pin-text-places"); True(!Same(pin.Content.Image, PinWindow.Framebuffer!.Crop(new PixelRect(14, 14, 620, 300))), "the places are marked");
             await ChooseFromMenu("Show where text is", "Text in the picture"); Reach(PinWindow, RawPointerEventType.Leave, 100, 100); await Frames(100); True(Same(pin.Content.Image, PinWindow.Framebuffer!.Crop(new PixelRect(14, 14, 620, 300))), "the picture is untouched again");
             await Haul(PinWindow, (300, 234), (400, 334), Alt); Equal((300, 300), (pin.ImageBounds.X, pin.ImageBounds.Y), "Alt moves the pin at its text");
+            // Vietnamese numbers have a comma, which a style sheet does not understand.
+            var culture = System.Globalization.CultureInfo.CurrentCulture; System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+            try
+            {
+                pin.MoveTo(100, 100); pin.SetZoom(1.37f); var r = pin.ImageBounds; int At(int v) => (int)(v * 1.37f); await Frames(100);
+                await Haul(PinWindow, (r.X + At(26), r.Y + At(34)), (r.X + At(300), r.Y + At(34))); await Stroke(PinWindow, PhysicalKey.KeyC, Ctrl); Equal("Release notes for March", await Copied(), "the text lies on the picture at 137%");
+            }
+            finally { System.Globalization.CultureInfo.DefaultThreadCurrentCulture = culture; }
         }));
         await TestAsync("ui pins: new pins stand one beside the other, and the oldest one makes room", () => OnDesk(async () =>
         {

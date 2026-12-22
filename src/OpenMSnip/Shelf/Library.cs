@@ -6,6 +6,7 @@ using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
+using OpenMSnip.Pictures;
 using OpenMSnip.Services;
 
 namespace OpenMSnip.Shelf;
@@ -13,49 +14,114 @@ namespace OpenMSnip.Shelf;
 /// <summary>The shelf and the history of this user, with thumbnails and the actions that both windows share.</summary>
 public static class Library
 {
-    static readonly Lazy<ItemStore> s_shelf = new(() => new ItemStore(Path.Combine(AppConfig.Directory, "shelf"), 60));
-    static readonly Lazy<ItemStore> s_history = new(() => new ItemStore(Path.Combine(AppConfig.Directory, "history"), App.Config.HistoryLimit));
-    static readonly ConcurrentDictionary<string, Task<Bitmap?>> s_thumbs = new();
-    static readonly string[] s_pictures = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff"];
+    /// <summary>A small picture for a card. The size is that of the original, which only pictures have.</summary>
+    sealed record Miniature(Bitmap Picture, PixelSize? Size);
+
+    static readonly Lazy<ItemStore> s_shelf = new(() => Watched(new ItemStore(Path.Combine(AppConfig.Directory, "shelf"), 60) { Unique = true, KeptPictures = 24 }));
+    static readonly Lazy<ItemStore> s_history = new(() => Watched(new ItemStore(Path.Combine(AppConfig.Directory, "history"), App.Config.HistoryLimit)));
+    static readonly ConcurrentDictionary<string, Task<Miniature?>> s_previews = new(StringComparer.OrdinalIgnoreCase);
+    static readonly string[] s_pictures = [".png", ".jpg", ".jpeg", ".jfif", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".heic", ".heif", ".avif"];
 
     public static ItemStore Shelf => s_shelf.Value;
     public static ItemStore History => s_history.Value;
 
-    public static bool IsPicture(StoredItem i) => i.Kind == ItemKind.Picture || i.Kind == ItemKind.File && s_pictures.Contains(Path.GetExtension(i.Path).ToLowerInvariant());
+    /// <summary>Previews of items that are gone would stay in memory for good.</summary>
+    static ItemStore Watched(ItemStore store)
+    {
+        store.Changed += () =>
+        {
+            var known = new[] { s_shelf, s_history }.Where(s => s.IsValueCreated).SelectMany(s => s.Value.Items).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in s_previews.Keys) if (!known.Contains(path)) s_previews.TryRemove(path, out _);
+        };
+        return store;
+    }
 
-    /// <summary>Returns the thumbnail when it is ready and calls back once otherwise.</summary>
+    public static bool IsPicturePath(string path) => s_pictures.Contains(Path.GetExtension(path).ToLowerInvariant());
+    public static bool IsPicture(StoredItem i) => i.Kind == ItemKind.Picture || i.Kind == ItemKind.File && IsPicturePath(i.Path);
+
+    /// <summary>Returns the thumbnail when it is ready and calls back once otherwise. Other files get the preview or the icon that Explorer shows.</summary>
     public static Bitmap? Thumbnail(StoredItem item, Action ready)
     {
-        if (!IsPicture(item)) return null;
-        var task = s_thumbs.GetOrAdd(item.Path, path => Task.Run(async () =>
-        {
-            if (await ImageActions.LoadAsync(path) is not { } image) return null;
-            float scale = Math.Min(1, 320f / Math.Max(image.Width, image.Height));
-            return scale == 1 ? image : image.Resize(Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale)));
-        }));
-        if (task.IsCompleted) return task.IsCompletedSuccessfully ? task.Result : null;
+        if (item.Kind == ItemKind.Text) return null;
+        bool picture = IsPicture(item);
+        var task = s_previews.GetOrAdd(item.Path, path => Task.Run(() => PreviewAsync(path, picture)));
+        if (task.IsCompleted) return task.IsCompletedSuccessfully ? task.Result?.Picture : null;
         task.ContinueWith(_ => Ui.Post(ready), TaskScheduler.Default);
         return null;
     }
 
-    public static async Task AddPictureAsync(ItemStore store, Bitmap image)
+    /// <summary>Known as soon as the thumbnail is.</summary>
+    public static PixelSize? SizeOf(StoredItem item) => s_previews.TryGetValue(item.Path, out var task) && task.IsCompletedSuccessfully ? task.Result?.Size : null;
+
+    static async Task<Miniature?> PreviewAsync(string path, bool picture)
+    {
+        if (picture && await ImageActions.LoadAsync(path) is { } image)
+        {
+            float scale = Math.Min(1, 320f / Math.Max(image.Width, image.Height));
+            if (scale == 1) return new Miniature(image, image.Size);
+            using (image) return new Miniature(image.Resize(Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale))), image.Size);
+        }
+        return await WindowsPictures.PreviewAsync(path) is { } preview ? new Miniature(preview, null) : null;
+    }
+
+    /// <param name="keep">Added by hand, so that pictures which come by themselves do not push it out.</param>
+    /// <returns>False when the picture was not added.</returns>
+    public static async Task<bool> AddPictureAsync(ItemStore store, Bitmap image, bool keep = false)
     {
         var png = await Task.Run(() => PngCodec.Encode(image));
-        await Task.Run(() => store.AddPicture(png));
+        return await Task.Run(() => store.AddPicture(png, keep)) is not null;
     }
+
+    /// <summary>Puts a picture on the shelf because the user asked for it, and says what became of it.</summary>
+    public static async Task KeepAsync(Bitmap image)
+    {
+        if (await AddPictureAsync(Shelf, image, keep: true)) Toast.Show(L.T("Added to the shelf"));
+        else if (Shelf.IsFull) Toast.Show(L.T("The shelf is full. Remove a picture first"), ToastKind.Error);
+        else Toast.Show(L.T("Could not add the picture to the shelf"), ToastKind.Error);
+    }
+
+    static bool IsAnimation(string path) => Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase);
 
     public static void Copy(StoredItem item) => Ui.Run("library", async () =>
     {
         if (item.Kind == ItemKind.Text) ImageActions.CopyText(item.Text);
-        else if (IsPicture(item) && await ImageActions.LoadAsync(item.Path) is { } image) await ImageActions.CopyImageAsync(image, L.T("Copied {0} × {1}", image.Width, image.Height));
-        else if (await ImageActions.CopyFilesAsync([item.Path])) Toast.Show(L.T("Copied the file"));
+        // As a picture an animation would stand still.
+        else if (IsPicture(item) && !IsAnimation(item.Path) && await ImageActions.LoadAsync(item.Path) is { } image) await ImageActions.CopyImageAsync(image, L.T("Copied {0} × {1}", image.Width, image.Height));
+        else await CopyFileAsync(item);
     });
+
+    public static async Task CopyFileAsync(StoredItem item)
+    {
+        if (await ImageActions.CopyFilesAsync([item.Path])) Toast.Show(L.T("Copied the file"));
+        else Toast.Show(L.T("The file does not exist any more"), ToastKind.Error);
+    }
 
     public static void Pin(StoredItem item, float scale) => Ui.Run("library", async () =>
     {
         if (item.Kind == ItemKind.Text) App.Controller.Pins.PinText(item.Text);
-        else if (IsPicture(item) && await ImageActions.LoadAsync(item.Path) is { } image) App.Controller.Pins.Pin(image, scale);
-        else Toast.Show(L.T("Only pictures and text can be pinned"), ToastKind.Info);
+        else if (!IsPicture(item) || await App.Controller.Pins.PinFileAsync(item.Path) is null) Toast.Show(L.T("Only pictures and text can be pinned"), ToastKind.Info);
+    });
+
+    /// <summary>Loads a picture for a command; without a picture there is only a message.</summary>
+    public static void With(StoredItem item, Action<Bitmap> action) => Ui.Run("library", async () =>
+    {
+        if (await ImageActions.LoadAsync(item.Path) is { } image) action(image);
+        else Toast.Show(L.T("This picture cannot be opened"), ToastKind.Error);
+    });
+
+    /// <summary>The viewer pages through all pictures of the list.</summary>
+    public static void Preview(IReadOnlyList<StoredItem> items, StoredItem first)
+    {
+        var pictures = items.Where(IsPicture).ToList();
+        PictureViewer.Show([.. pictures.Select(i => new PictureItem(i.Name, () => ImageActions.LoadAsync(i.Path), i.Path, i.Added))], Math.Max(0, pictures.IndexOf(first)));
+    }
+
+    public static void Open(StoredItem item) => Ui.Run("library", async () =>
+    {
+        var platform = Application.Current!.Platform;
+        bool opened = Directory.Exists(item.Path) ? await platform.Files.TryGetFolderFromPathAsync(item.Path) is { } folder && await platform.Launcher.LaunchFolderAsync(folder)
+            : await platform.Files.TryGetFileFromPathAsync(item.Path) is { } file && await platform.Launcher.LaunchFileAsync(file);
+        if (!opened) Toast.Show(L.T("Windows cannot open this file"), ToastKind.Error);
     });
 
     public static async Task<DataTransfer?> TransferAsync(IReadOnlyList<StoredItem> items)
@@ -74,6 +140,38 @@ public static class Library
         foreach (var i in items.Where(IsPicture)) if (await ImageActions.LoadAsync(i.Path) is { } image) images.Add(image);
         if (images.Count == 0) Toast.Show(L.T("Choose some pictures first"), ToastKind.Info); else CollageView.Show(images);
     });
+
+    /// <summary>A copied address of a file on this computer stands for the file, with or without quotation marks.</summary>
+    public static string? PathIn(string text)
+    {
+        text = text.Trim().Trim('`');
+        if (text.StartsWith("file://", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(text, UriKind.Absolute, out var uri)) text = uri.LocalPath;
+        return Translation.SelectionBar.PathIn(text);
+    }
+
+    public static void AddFiles(IReadOnlyList<string> paths)
+    {
+        foreach (var path in paths) Shelf.AddFile(path);
+        if (paths.Count > 0) Toast.Show(paths.Count == 1 ? L.T("Added to the shelf") : L.T("Added {0} files to the shelf", paths.Count));
+    }
+
+    /// <summary>Puts dropped or copied data on the shelf: files, a picture, a picture of a web page, the path of a file, or text.</summary>
+    public static async Task AddAsync(DataTransfer data, Bitmap? picture = null)
+    {
+        if (data.Files.Count > 0) { AddFiles([.. data.Files.Select(f => f.Path)]); return; }
+        if (picture is not null) { await KeepAsync(picture); return; }
+        if (DroppedPicture.AddressIn(data) is { } address)
+        {
+            Toast.Show(L.T("Loading the picture…"), ToastKind.Busy);
+            if (await DroppedPicture.LoadAsync(address) is { } loaded) await KeepAsync(loaded);
+            else Toast.Show(L.T("The picture could not be loaded"), ToastKind.Error);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(data.Text)) { Toast.Show(L.T("There is nothing for the shelf in it"), ToastKind.Info); return; }
+        if (PathIn(data.Text) is { } path) { AddFiles([path]); return; }
+        Shelf.AddText(data.Text.Trim());
+        Toast.Show(L.T("Added to the shelf"));
+    }
 }
 
 /// <summary>A picture that fills its box, for cards in the shelf, the history and the collage list.</summary>

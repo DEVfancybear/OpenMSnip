@@ -160,7 +160,18 @@ public static class ImageActions
 
     public static async Task<Bitmap?> LoadAsync(string path)
     {
-        try { return await Task.Run(() => ImageDecoder.Decode(File.ReadAllBytes(path))); }
-        catch (Exception e) { Log.Warn("image", "Decoding an image file failed", e); return null; }
+        try { return await DecodeAsync(await File.ReadAllBytesAsync(path)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("image", "Reading an image file failed", e); return null; }
     }
+
+    /// <summary>Formats that the framework does not know, such as HEIC, are left to the codecs of Windows.</summary>
+    public static Task<Bitmap?> DecodeAsync(byte[] file) => Task.Run<Bitmap?>(async () =>
+    {
+        try { return ImageDecoder.Decode(file); }
+        catch (Exception first)
+        {
+            try { return await WindowsPictures.DecodeAsync(file); }
+            catch (Exception) { Log.Warn("image", "Decoding a picture failed", first); return null; }
+        }
+    });
 }

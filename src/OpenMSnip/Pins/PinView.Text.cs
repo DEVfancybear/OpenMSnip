@@ -1,3 +1,4 @@
+using System.Globalization;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.UI;
@@ -58,7 +59,7 @@ sealed partial class PinView
         children.Add(new Div
         {
             // At the border the pin is resized, not the text selected.
-            Key = "text", Class = Cx("pin-text", ("pin-through", _cursor != "default")), Style = $"left:{r.X}px;top:{r.Y}px;width:{r.Width}px;height:{r.Height}px", Children = [_text!],
+            Key = "text", Class = Cx("pin-text", ("pin-through", _cursor != "default")), Style = string.Create(CultureInfo.InvariantCulture, $"left:{r.X}px;top:{r.Y}px;width:{r.Width}px;height:{r.Height}px"), Children = [_text!],
         });
     }
 

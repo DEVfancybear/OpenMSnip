@@ -57,6 +57,7 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial int EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint data);
     [LibraryImport("user32.dll")] public static partial int EnumChildWindows(nint parent, delegate* unmanaged<nint, nint, int> callback, nint data);
     [LibraryImport("user32.dll")] public static partial int IsWindowVisible(nint hwnd);
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string? className, string? title);
     [LibraryImport("user32.dll")] public static partial int IsIconic(nint hwnd);
     [LibraryImport("user32.dll")] public static partial int GetWindowRect(nint hwnd, out RECT rect);
     [LibraryImport("user32.dll")] public static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);

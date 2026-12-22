@@ -173,6 +173,7 @@ public sealed class ClipEditor : Component
             var progress = new Progress<double>(p => { if (Environment.TickCount64 - shown < 80) return; shown = Environment.TickCount64; _progress = p; Invalidate(); });
             await ClipExporter.ExportAsync(_clip, Plan, _format, _sound, path, progress, _export.Token);
             _saved = true;
+            App.Controller.RecordingSaved(path);
             await done(path);
         }
         catch (OperationCanceledException) { }
