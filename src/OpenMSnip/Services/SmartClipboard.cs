@@ -130,11 +130,14 @@ public static class SmartClipboard
         {
             using var image = ClipboardBytes.ToBitmap(pixels);
             var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "OpenMSnip", "clipboard"));
-            foreach (var old in folder.EnumerateFiles("*.png")) if (DateTime.UtcNow - old.LastWriteTimeUtc > s_keep) old.Delete();
+            foreach (var old in folder.EnumerateFiles("*.png")) if (DateTime.UtcNow - old.LastWriteTimeUtc > s_keep) Delete(old);
             var path = FilenameTemplate.UniquePath(folder.FullName, FilenameTemplate.Render(App.Config.FilenameTemplate, DateTime.Now, image.Width, image.Height, "png"));
             File.WriteAllBytes(path, png ?? PngCodec.Encode(image));
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("clipboard", "Writing the picture for pasting failed", e); return null; }
     }
+
+    /// <summary>A file that another program still has open is left for the next time.</summary>
+    static void Delete(FileInfo old) { try { old.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 }

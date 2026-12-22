@@ -92,7 +92,7 @@ public sealed class SelectionActions(ActiveProgram program, SelectionReading.Sel
     void AskModel()
     {
         if (App.Config.Translators.Any(t => t.Enabled && t.IsLlm)) SelectionReader.Show(program.Window, selection);
-        else Toast.Show(L.T("This needs a language model. Add one in the settings"), ToastKind.Info, actions: new ToastAction(L.T("Settings"), () => SettingsView.Show(SettingsPage.Translation)));
+        else Toast.Show(L.T("Improving and explaining a text needs a language model. Add one in the settings"), ToastKind.Info, actions: new ToastAction(L.T("Settings"), () => SettingsView.Show(SettingsPage.Translation)));
     }
 
     // ---- copying ----

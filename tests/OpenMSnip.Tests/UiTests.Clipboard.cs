@@ -65,6 +65,20 @@ public static partial class UiTests
             program.Reports = false; program.Select("some words"); True(await OpenMSnip.Translation.SelectionReader.ReadAsync(allowClipboard: true) is { Text: "some words" }); Equal("picture", Offers(program.Raw));
             await Offered(program, s_explorer, "picture+file"); File.Delete(FileOn(program.Raw)!);
         }));
+        await TestAsync("ui selection: old files for pasting are removed, one that is still open does no harm", () => WithProgram(async (program, _) =>
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "OpenMSnip", "clipboard")).FullName;
+            string open = Path.Combine(folder, "test-open.png"), old = Path.Combine(folder, "test-old.png"), recent = Path.Combine(folder, "test-recent.png");
+            foreach (var file in (string[])[open, old, recent]) File.WriteAllText(file, "");
+            foreach (var file in (string[])[open, old]) File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-3));
+            using var picture = Article();
+            using (new FileStream(open, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                await ImageActions.CopyImageAsync(picture); await Offered(program, s_explorer, "picture+file");
+                True(File.Exists(open) && !File.Exists(old) && File.Exists(recent));
+            }
+            foreach (var file in (string[])[open, recent, FileOn(program.Raw)!]) File.Delete(file);
+        }));
         await TestAsync("ui selection: copied pictures stay pictures when the setting is off", () => WithProgram(async (program, _) =>
         {
             using var picture = Article();

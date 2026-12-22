@@ -25,10 +25,10 @@ public static class Opener
 
     static Task Shell(string program, params string[] arguments) => Task.Run(() => Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = true })?.Dispose());
 
-    /// <summary>Web links and mail addresses only; anything else could start a program.</summary>
+    /// <summary>Web, mail and phone links only; anything else could start a program.</summary>
     public static void Link(string url)
     {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto") Hand(Way.Link, url, () => Platform.Launcher.LaunchUriAsync(uri!));
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri is { Scheme: "http" or "https" or "mailto" or "tel" }) Hand(Way.Link, url, () => Platform.Launcher.LaunchUriAsync(uri));
     }
 
     public static void Reveal(string path) => Hand(Way.Reveal, path, () => Platform.Launcher.RevealAsync(path));

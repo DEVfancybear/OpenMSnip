@@ -27,7 +27,8 @@ public static class Toast
         // Everyday messages can be turned off; errors and questions stay.
         if (App.Config.ToastSeconds <= 0 && (kind == ToastKind.Success || kind == ToastKind.Info && actions.Length == 0)) return;
         int version = ++s_version;
-        var display = Displays.UnderCursor();
+        var pointer = Win32.CursorPosition;
+        var display = Displays.At(pointer.X, pointer.Y);
         var view = new ToastView(message, kind, swatch, detail, actions);
         var text = TextRendering.Layout(message, 13, Color.White, maxWidth: 520);
         var second = detail is null ? null : TextRendering.Layout(detail, 11.5f, Color.White, maxWidth: 520);
@@ -41,8 +42,7 @@ public static class Toast
             Position = new Point(display.Bounds.X / display.Scale, display.Bounds.Y / display.Scale),
         }) { Content = view };
         window.Show();
-        int w = (int)(width * display.Scale), h = (int)(height * display.Scale);
-        window.SetPhysicalBounds(new PixelRect(display.WorkArea.X + (display.WorkArea.Width - w) / 2, display.WorkArea.Y + display.WorkArea.Height - h - (int)(56 * display.Scale), w, h));
+        window.SetPhysicalBounds(Place(display, (int)(width * display.Scale), (int)(height * display.Scale), swatch is null ? null : (pointer.X, pointer.Y)));
         if (actions.Length == 0) window.SetClickThrough();
         window.ExcludeFromCapture();
         if (kind == ToastKind.Busy) return;
@@ -52,6 +52,11 @@ public static class Toast
         // A message under the pointer stays, so that its button can be reached.
         void Leave(double after) => Ui.After((int)(after * 1000), () => { if (s_version != version) return; if (view.Hovered) Leave(1); else Close(); });
     }
+
+    /// <summary>At the bottom of the display, or beside the point where the user is looking, such as that of a picked colour.</summary>
+    internal static PixelRect Place(Display display, int width, int height, (int X, int Y)? near) => near is { } p
+        ? BarPlacement.Place(p.X, p.Y, null, width, height, display.WorkArea, display.Scale)
+        : new(display.WorkArea.X + (display.WorkArea.Width - width) / 2, display.WorkArea.Y + display.WorkArea.Height - height - (int)(56 * display.Scale), width, height);
 
     public static void Close()
     {

@@ -65,6 +65,19 @@ public static partial class UiTests
             App.Controller.AddTextToShelf("Added by mistake"); await Says("Added to the shelf"); await Push(MessageWindow!, "Undo"); True(Library.Shelf.Items.All(i => i.Text != "Added by mistake")); Equal(before, Library.Shelf.Items.Count);
             App.Controller.AddToShelf(Article()); await Says("Added to the shelf"); Equal(before + 1, Library.Shelf.Items.Count); await Push(MessageWindow!, "Undo"); Equal(before, Library.Shelf.Items.Count);
         });
+        await TestAsync("ui selection: messages are at the bottom, but a picked colour is told beside the pointer", () =>
+        {
+            var display = new Display(1, "test", new PixelRect(0, 0, 3840, 2160), new PixelRect(0, 0, 3840, 2080), 2, true);
+            Equal(new PixelRect(1720, 1868, 400, 100), Toast.Place(display, 400, 100, null)); Equal(new PixelRect(800, 880, 400, 100), Toast.Place(display, 400, 100, (1000, 1000)));
+            var corner = Toast.Place(display, 400, 100, (3830, 4)); True(corner.X + corner.Width <= 3840 && corner.Y > 4, corner.ToString());
+            return Task.CompletedTask;
+        });
+        await TestAsync("ui selection: only links that cannot start a program are opened", () => WithOpener(opened =>
+        {
+            foreach (var link in (string[])["https://example.com/a", "mailto:a@example.com", "tel:+84123", "file:///C:/Windows/notepad.exe", "ms-settings:display", "javascript:alert(1)", "C:\\Windows\\notepad.exe", "example"]) Opener.Link(link);
+            Equal("Link https://example.com/a|Link mailto:a@example.com|Link tel:+84123", string.Join("|", opened));
+            return Task.CompletedTask;
+        }));
         await TestAsync("ui selection: without everyday messages, errors and questions still come", async () =>
         {
             double seconds = App.Config.ToastSeconds; App.Config.ToastSeconds = 0;

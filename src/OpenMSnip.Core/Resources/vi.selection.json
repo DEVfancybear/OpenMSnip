@@ -34,7 +34,7 @@
   "The bar for selected text is off": "Đã tắt thanh công cụ khi bôi đen chữ",
   "The bar is off. {0} still translates selected text": "Đã tắt thanh công cụ. {0} vẫn dịch chữ đang chọn",
   "There is no text on the clipboard to add to. Copy some first": "Clipboard chưa có chữ để nối thêm. Hãy sao chép chữ trước",
-  "This needs a language model. Add one in the settings": "Chức năng này cần mô hình ngôn ngữ. Hãy thêm trong phần cài đặt",
+  "Improving and explaining a text needs a language model. Add one in the settings": "Trau chuốt và giải thích đoạn chữ cần mô hình ngôn ngữ. Hãy thêm trong phần cài đặt",
   "This picture cannot be read": "Không đọc được ảnh này",
   "Turn off this bar": "Tắt thanh này",
   "More": "Thêm",
