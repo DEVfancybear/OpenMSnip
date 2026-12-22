@@ -429,21 +429,21 @@ public static partial class UiTests
             App.Config.FilenameTemplate = "shot";
             var storage = s_platform.HeadlessStorageProvider;
             using var picture = Article();
-            foreach (var format in Enum.GetValues<ExportFormat>())
+            foreach (var format in s_always)
             {
                 App.Config.ExportFormat = format; storage.ClearRequests();
                 var target = Path.Combine(folder, "chosen." + format.Extension()); File.WriteAllText(target, "old");
                 storage.EnqueueSaveFile(await storage.TryGetFileFromPathAsync(target));
                 Equal(target, await ImageActions.SaveAsAsync(picture)); await CheckSaved(target, picture, format);
                 var asked = storage.SaveFileRequests.Single();
-                Equal(("shot." + format.Extension(), format.Extension(), "*." + format.Extension(), 4), (asked.SuggestedFileName, asked.DefaultExtension, asked.FileTypes[0].Patterns[0], asked.FileTypes.Count));
+                Equal(("shot." + format.Extension(), format.Extension(), "*." + format.Extension(), (await PictureCodecs.WritableAsync()).Count), (asked.SuggestedFileName, asked.DefaultExtension, asked.FileTypes[0].Patterns[0], asked.FileTypes.Count));
             }
             True(await ImageActions.SaveAsAsync(picture) is null, "cancelled");
             App.Config.ExportFormat = ExportFormat.Jpeg; storage.ClearRequests();
             using var tall = Pixels.Render(new PixelSize(8, 66000), 1, _ => { }, Color.White);
             var jpeg = Path.Combine(folder, "chosen.jpg"); storage.EnqueueSaveFile(await storage.TryGetFileFromPathAsync(jpeg));
             True(await ImageActions.SaveAsAsync(tall) is null, "too long"); await CheckSaved(jpeg, picture, ExportFormat.Jpeg);
-            Equal(("png", 3), (storage.SaveFileRequests.Single().DefaultExtension, storage.SaveFileRequests.Single().FileTypes.Count));
+            Equal(("png", (await PictureCodecs.WritableAsync()).Count - 1), (storage.SaveFileRequests.Single().DefaultExtension, storage.SaveFileRequests.Single().FileTypes.Count));
             var closed = Path.Combine(folder, "chosen.png"); File.SetAttributes(closed, FileAttributes.ReadOnly);
             storage.EnqueueSaveFile(await storage.TryGetFileFromPathAsync(closed)); True(await ImageActions.SaveAsAsync(picture) is null, "write-protected"); File.SetAttributes(closed, FileAttributes.Normal);
         }));

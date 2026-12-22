@@ -71,6 +71,9 @@ public sealed class RecordingSession
         return true;
     }
 
+    /// <summary>For the tray: null when no recording is open.</summary>
+    public static RecordingState? Current => s_current?.State;
+
     static int s_finishing;
     /// <summary>Also true while a finished recording is on its way to the editor.</summary>
     public static bool IsActive => s_current is not null || s_finishing > 0;

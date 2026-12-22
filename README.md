@@ -19,7 +19,8 @@ Download `OpenMSnip-<version>-win-x64.zip` from the [releases](https://github.co
 - **Text recognition**: uses the OCR built into Windows; reads QR codes; can send a formula to a service of your choice and return LaTeX.
 - **Translation**: selected text, typed text, or a picture in place. Supports Google, Microsoft, DeepL, OpenAI-compatible APIs, Anthropic, Gemini and others.
 - **Shelf, history and collage**: keep pictures, files and text at the top edge of the screen, find recent screenshots, join several pictures into one.
-- **Settings** for all of this, in **English and Vietnamese**.
+- **Menu next to the clock**: recent screenshots, a countdown of 3, 5 or 10 seconds that can be moved, ended early or cancelled, pins, the recording and new versions.
+- **Settings** for all of this, in **English and Vietnamese**. They can be exported to a file without keys, accounts and folders, and imported again.
 
 | Default shortcut | Action |
 | --- | --- |
@@ -35,7 +36,13 @@ Download `OpenMSnip-<version>-win-x64.zip` from the [releases](https://github.co
 | `Alt+X` | Translate the selected text |
 | `Alt+Shift+X` | Replace the selected text with its translation |
 
-All of them can be changed in the settings.
+All of them can be changed in the settings, which also finds shortcuts that another program uses and suggests free ones. A shortcut can be pressed twice (`Alt+A` twice), and `Ctrl`, `Alt` or `Shift` alone twice will do as well.
+
+## Command line
+
+`OpenMSnip.exe --capture` starts a function, also when OpenMSnip is already running; the running copy then does it. `--enter=capture` means the same. The words are `capture`, `fullscreen`, `delay`, `repeat`, `longshot`, `record`, `ocr`, `silent-ocr`, `translate`, `text-translate`, `translate-replace`, `latex`, `pin`, `pins`, `shelf`, `history`, `collage` and `settings`. Anything else is ignored.
+
+Links such as `openmsnip://capture` do the same for web pages and other programs. They are off until you turn them on under Settings > Shortcuts, and they reach only functions in which you choose the region yourself, and the windows of the shelf, the history, the collage and the settings.
 
 ## Limits
 
@@ -45,11 +52,14 @@ All of them can be changed in the settings.
 - The preview in the recording window plays without sound; the saved video has it.
 - The Chinese interface of the original is not included.
 - Text recognition only knows the languages whose OCR pack is installed in Windows.
+- Pictures can be saved as HEIC and AVIF only when the extensions for them from the Microsoft Store are installed. OpenMSnip has been tested without them only.
 
 ## Privacy
 
-"Check now" on the About page asks GitHub for the newest release. Translation and formula recognition send the text or picture to the service you use. Google is the default for translation.
+OpenMSnip asks GitHub for the number of the newest release when you open its window or its menu next to the clock, at most every ten minutes, and when you press "Check now" on the About page. Nothing about you or your pictures is sent with it. Turn it off with "Tell me about new versions" under Settings > About. Translation and formula recognition send the text or picture to the service you use. Google is the default for translation.
 Capturing, recording, annotating, pinning, history and text recognition stay on your computer.
+A shortcut that is pressed twice makes OpenMSnip watch which keys are pressed while it runs. It compares them with the shortcut and keeps nothing. Without such a shortcut it does not watch the keyboard for this.
+"Copy diagnostics" on the About page only fills the clipboard. Names, folders, addresses and keys are taken out; read it before you send it to anybody.
 
 ## Build
 
@@ -73,7 +83,7 @@ The first line runs everything that works without a screen. `--live` uses the re
 
 ## Updates
 
-"Check now" under Settings > About asks GitHub for the newest release. "Install" then downloads the package, compares it with the SHA-256 value that GitHub publishes for the file, replaces the program files and starts OpenMSnip again. If a file cannot be replaced, the old version is put back. OpenMSnip never looks for or installs an update on its own.
+When the window or the menu next to the clock is opened and the last answer is older than ten minutes, OpenMSnip asks GitHub for the newest release. A newer one appears at the top of that menu and, with its notes, under Settings > About. This can be turned off there; "Check now" always works. "Install" then downloads the package, compares it with the SHA-256 value that GitHub publishes for the file, replaces the program files and starts OpenMSnip again. If a file cannot be replaced, the old version is put back. OpenMSnip never installs an update on its own.
 
 This works for copies that were unpacked from a release package into a folder you may write to. Copies built from source get a link to the release page instead. The packages are not signed, so Windows may warn before the first start.
 

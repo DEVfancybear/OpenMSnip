@@ -7,8 +7,8 @@ public enum MouseKind { Down, Up, Wheel, Move }
 public readonly record struct MouseInput(MouseKind Kind, int Button, int X, int Y, int Delta);
 
 /// <summary>
-/// Watches the mouse of the whole desktop and, only while keys are displayed in a recording or the bar for selected text is open,
-/// the keyboard. Can also tell when the keyboard focus moves to another place.
+/// Watches the mouse of the whole desktop and, only while keys are displayed in a recording, the bar for selected text is open or a
+/// shortcut is set that has to be pressed twice, the keyboard. Can also tell when the keyboard focus moves to another place.
 /// Events are passed on to a handler in this process and never stored.
 /// </summary>
 public sealed unsafe class InputHook : IDisposable
@@ -79,6 +79,7 @@ public sealed unsafe class InputHook : IDisposable
         }
         return Win32.CallNextHookEx(0, code, message, data);
     }
+
 
     [UnmanagedCallersOnly]
     static nint OnKeyboard(int code, nuint message, nint data)

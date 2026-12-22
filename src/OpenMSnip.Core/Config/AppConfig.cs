@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using AwAUI;
 
 namespace OpenMSnip.Core;
@@ -15,6 +16,9 @@ public enum AppearanceMode { System, Light, Dark }
 public enum QuickAccessMode { Off, SaveOnly, SaveAndCapture }
 public enum ShelfTrigger { TopEdgeHover, ManualOnly }
 public enum SearchEngine { Bing, Google, Baidu }
+public enum FullScreenOutput { Copy, Save, CopyAndSave }
+/// <summary>What a left click on the icon next to the clock does.</summary>
+public enum TrayClick { Capture, Menu, Window, Shelf }
 public enum TranslateWindowPlacement { FollowCursor, ScreenCenter, RememberLast }
 
 public sealed record RecordingOptions
@@ -25,6 +29,13 @@ public sealed record RecordingOptions
     public bool Microphone { get; init; }
     public bool ShowCursor { get; init; } = true;
     public bool Countdown { get; init; } = true;
+}
+
+/// <summary>Size of a window without its frame, in logical pixels.</summary>
+public readonly record struct WindowSize(float Width, float Height)
+{
+    [JsonIgnore] public WindowSize Clamped => new(Clamp(Width), Clamp(Height));
+    static float Clamp(float v) => float.IsFinite(v) ? Math.Clamp(v, 200, 8000) : 200;
 }
 
 /// <summary>User preferences in %APPDATA%\OpenMSnip\config.json. API keys are stored separately, encrypted.</summary>
@@ -86,8 +97,19 @@ public sealed class AppConfig
     public string MainTranslator { get; set; } = "";
     public LatexOptions Latex { get; set; } = new();
     public CollageOptions Collage { get; set; } = new();
+    public FullScreenOutput FullScreenOutput { get; set; } = FullScreenOutput.Copy;
+    public TrayClick TrayClick { get; set; } = TrayClick.Capture;
+    /// <summary>Seconds before a delayed capture that is started by its shortcut, and what the menu offers besides.</summary>
+    public int DelaySeconds { get; set; } = 3;
+    [JsonIgnore] public static IReadOnlyList<int> Delays => [3, 5, 10];
+    /// <summary>Asks GitHub for a newer release when a window or the menu is opened. Nothing is installed by itself.</summary>
+    public bool LookForUpdates { get; set; } = true;
+    /// <summary>The button for the tips stands out until they were opened once.</summary>
+    public bool TipsSeen { get; set; }
+    /// <summary>Sizes of windows that were changed by hand, by the name of the window.</summary>
+    public Dictionary<string, WindowSize> WindowSizes { get; set; } = [];
 
-    public TranslatorProfile? DefaultTranslator => Translators.FirstOrDefault(t => t.Enabled && t.Id == MainTranslator) ?? Translators.FirstOrDefault(t => t.Enabled);
+    [JsonIgnore] public TranslatorProfile? DefaultTranslator => Translators.FirstOrDefault(t => t.Enabled && t.Id == MainTranslator) ?? Translators.FirstOrDefault(t => t.Enabled);
 
     public KeyCombo? HotKey(GlobalAction action) => HotKeys.TryGetValue(action, out var combo) ? combo : HotKeyPresets.Default(HotKeyPreset, action);
 
@@ -118,26 +140,73 @@ public sealed class AppConfig
     {
         var config = new AppConfig();
         JsonObject? root;
-        try { root = JsonNode.Parse(json) as JsonObject; }
+        try { root = ReadObject(json); }
         catch (JsonException e) { Log.Warn("config", "config.json is not valid JSON; using defaults", e); return config; }
         if (root is null) return config;
         foreach (var property in CoreJson.Default.AppConfig.Properties)
         {
             if (property.Set is not { } set || !root.TryGetPropertyValue(property.Name, out var node) || node is null && !property.IsSetNullable) continue;
-            try { set(config, node.Deserialize(CoreJson.Default.GetTypeInfo(property.PropertyType)!)); }
+            try
+            {
+                var value = node.Deserialize(CoreJson.Default.GetTypeInfo(property.PropertyType)!);
+                // Numbers are read as choices too, whether there is such a choice or not.
+                if (!property.PropertyType.IsEnum || Enum.IsDefined(property.PropertyType, value!)) set(config, value);
+            }
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { Log.Warn("config", $"Ignoring setting {property.Name}", e); }
         }
-        config.HistoryLimit = Math.Clamp(config.HistoryLimit, 0, 200);
-        config.ToastSeconds = config.ToastSeconds <= 0 ? 0 : Math.Clamp(config.ToastSeconds, 0.5, 30);
-        config.CornerRadiusRatio = float.IsFinite(config.CornerRadiusRatio) ? Math.Clamp(config.CornerRadiusRatio, 0, 1) : 0;
+        config.Normalize();
         return config;
+    }
+
+    /// <summary>Somebody who edits the file by hand may leave a name in it twice. The last one counts, which is also how the values inside are read.</summary>
+    static JsonObject? ReadObject(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+        JsonObject root = [];
+        foreach (var property in document.RootElement.EnumerateObject()) root[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        return root;
+    }
+
+    /// <summary>Brings everything into the range that the settings page offers. The file can be edited by hand or come from another person.</summary>
+    void Normalize()
+    {
+        // A key without a modifier would swallow that key in every program.
+        foreach (var (action, combo) in HotKeys.ToList()) if (combo is { IsValidGlobal: false } || !Enum.IsDefined(action)) HotKeys.Remove(action);
+        foreach (var (action, key) in CanvasKeyOverrides.ToList()) if (!CanvasKeys.IsUsable(key) || !Enum.IsDefined(action)) CanvasKeyOverrides.Remove(action);
+        foreach (var (name, size) in WindowSizes.ToList()) WindowSizes[name] = size.Clamped;
+        ColorIndex = Math.Clamp(ColorIndex, 0, AnnotationStyle.Presets.Length - 1);
+        LineWidth = Clamp(LineWidth, 1, 18, 3);
+        DelaySeconds = Math.Clamp(DelaySeconds, 1, 60);
+        HistoryLimit = Math.Clamp(HistoryLimit, 0, 200);
+        ToastSeconds = ToastSeconds <= 0 ? 0 : Math.Clamp(ToastSeconds, 0.5, 30);
+        CornerRadiusRatio = Clamp(CornerRadiusRatio, 0, 1, 0);
+        Recording = Recording with { Fps = Math.Clamp(Recording.Fps, 5, 60), GifFps = Math.Clamp(Recording.GifFps, 5, 30) };
+        Watermark = Checked(Watermark);
+        Collage = Collage with { Gap = Math.Clamp(Collage.Gap, 0, 200), Padding = Math.Clamp(Collage.Padding, 0, 200), Corner = Math.Clamp(Collage.Corner, 0, 200), Columns = Math.Clamp(Collage.Columns, 0, 20), Watermark = Checked(Collage.Watermark) };
+        if (!Enum.IsDefined(Latex.Engine)) Latex = Latex with { Engine = default };
+        if (FilenameTemplate.Length > 300) FilenameTemplate = OpenMSnip.Core.FilenameTemplate.Default;
+        var defaults = new AppConfig();
+        if (TranslateFrom != Languages.Auto && Languages.Find(TranslateFrom) is null) TranslateFrom = defaults.TranslateFrom;
+        if (Languages.Find(TranslateTo) is null) TranslateTo = defaults.TranslateTo;
+        if (Languages.Find(TranslateSecond) is null) TranslateSecond = defaults.TranslateSecond;
+        RecentFolders.RemoveAll(f => string.IsNullOrWhiteSpace(f));
+        SelectionBarActions.RemoveAll(a => a is null);
+        // The key of a service is stored under its id, so two of them cannot share one.
+        HashSet<string> ids = [];
+        Translators.RemoveAll(t => t is null || t.Id.Length == 0 || !Enum.IsDefined(t.Kind) || !ids.Add(t.Id));
+
+        static float Clamp(float value, float min, float max, float otherwise) => float.IsFinite(value) ? Math.Clamp(value, min, max) : otherwise;
+        static WatermarkConfig Checked(WatermarkConfig w) => w with { Style = Enum.IsDefined(w.Style) ? w.Style : default, Opacity = Clamp(w.Opacity, 0.15f, 1, 0.78f), SizeScale = Clamp(w.SizeScale, 0.32f, 5.8f, 1), Text = w.Text.Length > 200 ? w.Text[..200] : w.Text };
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, CoreJson.Default.AppConfig);
 
     static readonly Lock s_writeLock = new();
 
-    public bool Save()
+    public bool Save() => Write(ToJson());
+
+    public static bool Write(string json)
     {
         try
         {
@@ -145,7 +214,7 @@ public sealed class AppConfig
             {
                 System.IO.Directory.CreateDirectory(Directory);
                 var temp = FilePath + ".tmp";
-                File.WriteAllText(temp, ToJson());
+                File.WriteAllText(temp, json);
                 File.Move(temp, FilePath, overwrite: true);
             }
             return true;

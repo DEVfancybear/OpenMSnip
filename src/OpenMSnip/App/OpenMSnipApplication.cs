@@ -29,7 +29,8 @@ public sealed class OpenMSnipApplication : Application
         Services.Updater.ReportResult();
         Ui.After(600, () => Ui.Run("capture", Capture.CaptureSession.WarmUpAsync));
         Services.Autostart.Refresh();
-        if (_startup.OpenSettings) Ui.Post(AppController.ShowSettings); else if (!_startup.InBackground) Ui.Post(AppController.ShowHome);
+        Ui.Post(() => App.Controller.Execute(_startup.Command));
+        if (_startup.IsFirst) App.Controller.Listen();
         if (_startup.Wake is { } wake) new Thread(() => { while (wake.WaitOne()) Ui.Post(AppController.ShowHome); }) { IsBackground = true, Name = "Wake" }.Start();
     }
 }

@@ -48,7 +48,7 @@ public static partial class UiTests
             try
             {
                 App.Config.SaveDirectory = Path.Combine(AppConfig.Directory, "shots");
-                App.Config.HotKeysEnabled = false;
+                (App.Config.HotKeysEnabled, App.Config.LookForUpdates) = (false, false);
                 L.SetLanguage(AppLanguage.English);
                 App.Controller = new AppController(() => { });
                 await Scenarios();

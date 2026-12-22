@@ -17,6 +17,13 @@ public static partial class Log
     public static void Warn(string area, string message, Exception? e = null) => Write("WARN", area, message, e);
     public static void Error(string area, string message, Exception? e = null) => Write("ERROR", area, message, e);
 
+    /// <summary>The last lines of the log.</summary>
+    public static IReadOnlyList<string> Tail(int lines = 120)
+    {
+        try { lock (s_lock) return File.Exists(FilePath) ? [.. File.ReadLines(FilePath).TakeLast(lines)] : []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
     static void Write(string level, string area, string message, Exception? e)
     {
         var line = Mask($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {level} [{area}] {message}{(e is null ? "" : $" | {e.GetType().Name}: {e.Message}")}") + Environment.NewLine;

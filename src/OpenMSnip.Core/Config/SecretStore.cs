@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace OpenMSnip.Core;
 
 /// <summary>API keys in secrets.json, encrypted with Windows data protection for the current user.</summary>
-public static unsafe partial class SecretStore
+public static partial class SecretStore
 {
     static readonly Lock s_lock = new();
     static Dictionary<string, string>? s_items;
@@ -46,12 +46,13 @@ public static unsafe partial class SecretStore
     /// <summary>Forgets the cached file, for tests that change the folder.</summary>
     public static void Reload() { lock (s_lock) s_items = null; }
 
-    [StructLayout(LayoutKind.Sequential)] struct Blob { public int Size; public byte* Data; }
-    [LibraryImport("crypt32.dll", SetLastError = true)] private static partial int CryptProtectData(Blob* input, nint description, nint entropy, nint reserved, nint prompt, uint flags, Blob* output);
-    [LibraryImport("crypt32.dll", SetLastError = true)] private static partial int CryptUnprotectData(Blob* input, nint description, nint entropy, nint reserved, nint prompt, uint flags, Blob* output);
+    [StructLayout(LayoutKind.Sequential)] unsafe struct Blob { public int Size; public byte* Data; }
+    [LibraryImport("crypt32.dll", SetLastError = true)] private static unsafe partial int CryptProtectData(Blob* input, nint description, nint entropy, nint reserved, nint prompt, uint flags, Blob* output);
+    [LibraryImport("crypt32.dll", SetLastError = true)] private static unsafe partial int CryptUnprotectData(Blob* input, nint description, nint entropy, nint reserved, nint prompt, uint flags, Blob* output);
     [LibraryImport("kernel32.dll")] private static partial nint LocalFree(nint memory);
 
-    static byte[] Transform(byte[] data, bool protect)
+    // SAFETY: Windows reads the input only during the call, while the array is pinned. The output belongs to this process until LocalFree and is copied before.
+    static unsafe byte[] Transform(byte[] data, bool protect)
     {
         const uint noUi = 1;
         fixed (byte* p = data)

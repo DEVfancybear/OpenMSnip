@@ -4,22 +4,21 @@ using OpenMSnip.Core;
 
 namespace OpenMSnip.Services;
 
-public enum UpdateState { Idle, Checking, Current, NoRelease, Available, Downloading, Ready, Failed }
-
-/// <summary>Looks for a newer release and installs it. Both only when the user asks. Used from the UI thread only.</summary>
+/// <summary>Looks for a newer release, by request or when a window or the tray menu is opened, and installs it only when the user asks. Used from the UI thread only.</summary>
 public static class Updater
 {
     static readonly TimeSpan s_fresh = TimeSpan.FromMinutes(10);
-    static DateTime s_checked;
+    static DateTime s_checked, s_tried;
     static CancellationTokenSource? s_download;
-    static string? s_package;
 
     public static event Action? Changed;
-    public static UpdateState State { get; private set; }
+    public static UpdateState State { get; private set; } = new UpdateState.Idle();
     /// <summary>The newer release, if there is one.</summary>
-    public static ReleaseInfo? Release { get; private set; }
-    public static double Progress { get; private set; }
-    public static string? Error { get; private set; }
+    public static Offer? Offer => State switch
+    {
+        UpdateState.Available a => a.Offer, UpdateState.Downloading d => d.Offer, UpdateState.Ready r => r.Offer, UpdateState.Failed f => f.Offer,
+        UpdateState.Idle or UpdateState.Checking or UpdateState.Current or UpdateState.NoRelease => null,
+    };
 
     // Replaced by tests.
     internal static HttpClient Http = CreateHttp();
@@ -30,29 +29,53 @@ public static class Updater
     internal static Func<bool> Busy = () => Recording.RecordingSession.IsActive || Recording.ClipEditor.IsOpen || Capture.CaptureSession.IsActive || LongShot.LongShotSession.IsActive;
 
     /// <summary>False for copies built from source and for folders that need an administrator.</summary>
-    public static bool CanInstall => Replaceable && Release?.Asset is not null && UpdateInstaller.CanReplace(Target);
+    public static bool CanInstall => Replaceable && Offer?.Release.Asset is not null && UpdateInstaller.CanReplace(Target);
 
-    static void Set(UpdateState state, string? error = null) { (State, Error) = (state, error); Changed?.Invoke(); }
+    static void Set(UpdateState state) { State = state; Changed?.Invoke(); }
 
     public static async Task CheckAsync()
     {
-        if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready) return;
-        Release = null;
-        Set(UpdateState.Checking);
-        try
+        if (Settled) return;
+        Set(new UpdateState.Checking());
+        try { Take(await AskAsync()); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { Set(new UpdateState.Failed(L.T("Could not check: {0}", e.Message), null)); }
+    }
+
+    /// <summary>For the moments when the settings or the tray menu open. Asks at most every ten minutes, and a failure stays unmentioned.</summary>
+    public static void LookQuietly()
+    {
+        var now = DateTime.UtcNow;
+        if (!App.Config.LookForUpdates || Settled || now - s_checked < s_fresh || now - s_tried < TimeSpan.FromMinutes(1)) return;
+        s_tried = now;
+        Ui.Run("update", async () =>
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, UpdateFeed.LatestRelease);
-            request.Headers.UserAgent.ParseAdd("OpenMSnip");
-            using var response = await Http.SendAsync(request);
-            if (response.StatusCode == HttpStatusCode.NotFound) { Set(UpdateState.NoRelease); return; }
-            response.EnsureSuccessStatusCode();
-            var release = UpdateFeed.Parse(await response.Content.ReadAsStringAsync(), UpdateFeed.Architecture);
-            s_checked = DateTime.UtcNow;
-            if (release is null) Set(UpdateState.NoRelease);
-            else if (release.Version <= Version.Parse(App.Version)) Set(UpdateState.Current);
-            else { Release = release; Set(UpdateState.Available); }
-        }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { Set(UpdateState.Failed, L.T("Could not check: {0}", e.Message)); }
+            try
+            {
+                var answer = await AskAsync();
+                // The user may have started something in the meantime.
+                if (!Settled) Take(answer);
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { Log.Info("update", "The quiet check got no answer"); }
+        });
+    }
+
+    static bool Settled => State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready;
+
+    static async Task<string?> AskAsync()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, UpdateFeed.LatestRelease);
+        request.Headers.UserAgent.ParseAdd("OpenMSnip");
+        using var response = await Http.SendAsync(request);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    static void Take(string? answer)
+    {
+        s_checked = DateTime.UtcNow;
+        var release = answer is null ? null : UpdateFeed.Parse(answer, UpdateFeed.Architecture);
+        Set(release is null ? new UpdateState.NoRelease() : release.Version > Version.Parse(App.Version) ? new UpdateState.Available(new Offer(release, ReleaseNotes.Read(answer!))) : new UpdateState.Current());
     }
 
     /// <summary>Looks again when the last answer is old, so that nobody installs a release that was replaced meanwhile.</summary>
@@ -61,23 +84,21 @@ public static class Updater
     /// <summary>Downloads and checks the package, then installs it unless something is being captured or recorded.</summary>
     public static async Task DownloadAsync()
     {
-        if (State != UpdateState.Available || Release is not { Asset: not null } release) return;
+        if (State is not UpdateState.Available { Offer: { Release.Asset: not null } offer }) return;
         using var cancel = s_download = new CancellationTokenSource();
-        Progress = 0;
-        Set(UpdateState.Downloading);
+        Set(new UpdateState.Downloading(offer, 0));
         int shown = 0;
         // Reports arrive from other threads; only whole percents are worth a redraw.
-        var progress = new Relay(p => { int percent = (int)(p * 100); if (Interlocked.Exchange(ref shown, percent) != percent) Ui.Post(() => { if (State == UpdateState.Downloading) { Progress = p; Changed?.Invoke(); } }); });
+        var progress = new Relay(p => { int percent = (int)(p * 100); if (Interlocked.Exchange(ref shown, percent) != percent) Ui.Post(() => { if (State is UpdateState.Downloading now) Set(now with { Percent = percent }); }); });
         try
         {
-            s_package = await UpdateInstaller.PrepareAsync(Http, release, progress, cancel.Token);
-            Set(UpdateState.Ready);
+            Set(new UpdateState.Ready(offer, await UpdateInstaller.PrepareAsync(Http, offer.Release, progress, cancel.Token)));
         }
-        catch (OperationCanceledException) { Set(UpdateState.Available); return; }
+        catch (OperationCanceledException) { Set(new UpdateState.Available(offer)); return; }
         catch (Exception e) when (e is HttpRequestException or UpdateException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Log.Warn("update", "Downloading failed", e);
-            Set(UpdateState.Failed, L.T("The update was not installed: {0}", e.Message));
+            Set(new UpdateState.Failed(L.T("The update was not installed: {0}", e.Message), offer));
             return;
         }
         finally { s_download = null; }
@@ -88,13 +109,13 @@ public static class Updater
 
     public static void Restart()
     {
-        if (State != UpdateState.Ready || s_package is not { } package) return;
+        if (State is not UpdateState.Ready ready) return;
         if (Busy()) { Changed?.Invoke(); return; }
-        try { Install(package); }
+        try { Install(ready.Package); }
         catch (Exception e) when (e is UpdateException or System.ComponentModel.Win32Exception or IOException)
         {
             Log.Error("update", "Starting the installer failed", e);
-            Set(UpdateState.Failed, L.T("The update was not installed: {0}", e.Message));
+            Set(new UpdateState.Failed(L.T("The update was not installed: {0}", e.Message), ready.Offer));
         }
     }
 
@@ -104,7 +125,7 @@ public static class Updater
         var args = Environment.GetCommandLineArgs();
         if (args.Contains("--allow-second")) arguments.Add("--allow-second");
         if (Array.IndexOf(args, "--data") >= 0) arguments.AddRange(["--data", AppConfig.Directory]);
-        Log.Info("update", $"Installing {Release?.Version.ToString(3)}");
+        Log.Info("update", $"Installing {Offer?.Version}");
         UpdateInstaller.Launch(package, Target, arguments);
         App.Controller.Quit();
     }
@@ -118,7 +139,7 @@ public static class Updater
         _ = Task.Run(() => UpdateInstaller.CleanUpAsync(result is { Succeeded: true } ? Target : null));
     }
 
-    internal static void Reset() { (Release, s_package, s_checked) = (null, null, default); Set(UpdateState.Idle); }
+    internal static void Reset() { (s_checked, s_tried) = (default, default); Set(new UpdateState.Idle()); }
 
     sealed class Relay(Action<double> report) : IProgress<double> { public void Report(double value) => report(value); }
 

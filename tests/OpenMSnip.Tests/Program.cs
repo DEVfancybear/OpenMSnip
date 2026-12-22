@@ -33,6 +33,7 @@ if (live)
 CoreTests.Run();
 ScrollTests.Run();
 TextTests.Run();
+await ShellTests.RunAsync();
 RecordingTests.Run();
 LibraryTests.Run();
 UpdateTests.Run();

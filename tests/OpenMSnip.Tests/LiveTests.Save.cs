@@ -16,7 +16,7 @@ public static partial class LiveTests
         {
             await Target.Set();
             using var expected = ScreenCapture.Capture(region);
-            foreach (var format in Enum.GetValues<ExportFormat>())
+            foreach (var format in UiTests.s_always)
             {
                 App.Config.ExportFormat = format;
                 App.Config.FilenameTemplate = "capture-" + format;

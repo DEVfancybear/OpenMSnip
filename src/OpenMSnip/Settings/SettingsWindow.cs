@@ -23,14 +23,20 @@ public sealed partial class SettingsView : Component
 
     public static void Show(SettingsPage page = SettingsPage.General)
     {
+        Updater.LookQuietly();
         if (s_window is { IsClosed: false } open) { s_view!._page = page; s_view.Invalidate(); if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal; open.ForceForeground(); return; }
         s_view = new SettingsView { _page = page };
-        s_window = ToolWindow.Show("OpenMSnip", s_view, new Size(880, 716), min: new Size(720, 460));
+        s_window = ToolWindow.Show("OpenMSnip", s_view, new Size(880, 716), min: new Size(720, 460), remember: "settings");
     }
 
     public static void CloseWindow() { if (s_window is { IsClosed: false } open) open.Close(); }
 
-    protected override void OnMount() => Updater.Changed += Invalidate;
+    protected override void OnMount()
+    {
+        Updater.Changed += Invalidate;
+        // Which formats can be written is found out in the background, and the list then grows.
+        Ui.Run("settings", async () => { await PictureCodecs.WritableAsync(); Invalidate(); });
+    }
 
     protected override void OnUnmount()
     {
@@ -50,7 +56,7 @@ public sealed partial class SettingsView : Component
         Invalidate();
     }
 
-    protected override string GlobalStyleSheet => HomeCss + """
+    protected override string GlobalStyleSheet => HomeCss + ShellCss + """
         .st { width: 100%; height: 100%; display: flex; flex-direction: row; }
         .st-nav { width: 172px; flex-shrink: 0; height: 100%; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; background-color: #80808014; border-right: 1px solid var(--aw-border); }
         .st-tab { height: 34px; padding: 0 10px; border-radius: 7px; display: flex; flex-direction: row; align-items: center; gap: 10px; cursor: pointer; }
@@ -85,7 +91,7 @@ public sealed partial class SettingsView : Component
             [
                 new Div { Class = "st-nav", Children = [.. pages.Select(p => new Div
                 {
-                    Class = p.Page == _page ? "st-tab on" : "st-tab", Role = Role.Tab, AriaLabel = p.Name, Children = [Icons.Get(p.Icon), new Text(p.Name)],
+                    Key = p.Page.ToString(), Class = ClassValue.Cx("st-tab", ("on", p.Page == _page)), Role = Role.Tab, AriaLabel = p.Name, Children = p.Page == SettingsPage.About && Updater.Offer is not null ? [Icons.Get(p.Icon), new Text(p.Name) { Class = "grow" }, new Div { Class = "st-dot" }] : [Icons.Get(p.Icon), new Text(p.Name)],
                     OnClick = _ => { StopRecordingKey(); _page = p.Page; _status = null; Invalidate(); },
                 })] },
                 new Div { Key = _page.ToString(), Class = "st-body", Children =
@@ -107,7 +113,8 @@ public sealed partial class SettingsView : Component
 
     static Node Card(params ReadOnlySpan<Node?> rows)
     {
-        var list = rows.ToArray().OfType<Node>().ToList();
+        List<Node> list = [with(capacity: rows.Length)];
+        foreach (var row in rows) if (row is not null) list.Add(row);
         if (list.Count > 0 && list[^1] is Div last) last.Class += " st-last";
         return new Div { Class = "st-card", Children = [.. list] };
     }
@@ -124,12 +131,21 @@ public sealed partial class SettingsView : Component
     Div Switch(string name, string? note, bool on, Action<bool> set, bool enabled = true) =>
         Row(name, note, new ToggleSwitch { IsChecked = on, IsEnabled = enabled, IsCheckedChanged = v => Set(() => set(v)) });
 
-    Div Choice<T>(string name, string? note, IReadOnlyList<(T Value, string Name)> items, T current, Action<T> set) =>
-        Row(name, note, new ComboBox
+    Div Choice<T>(string name, string? note, IReadOnlyList<(T Value, string Name)> items, T current, Action<T> set)
+    {
+        var names = new string[items.Count];
+        int selected = 0;
+        for (int i = names.Length - 1; i >= 0; i--)
         {
-            Class = "st-field", ItemsSource = items.Select(i => i.Name).ToList(), SelectedIndex = Math.Max(0, items.ToList().FindIndex(i => EqualityComparer<T>.Default.Equals(i.Value, current))),
+            names[i] = items[i].Name;
+            if (EqualityComparer<T>.Default.Equals(items[i].Value, current)) selected = i;
+        }
+        return Row(name, note, new ComboBox
+        {
+            Class = "st-field", ItemsSource = names, SelectedIndex = selected,
             SelectedIndexChanged = i => { if (i >= 0 && i < items.Count && !EqualityComparer<T>.Default.Equals(items[i].Value, current)) Set(() => set(items[i].Value)); },
         });
+    }
 
     Div Field(string name, string? note, string value, Action<string> set, string watermark = "", bool secret = false) =>
         Row(name, note, new TextBox { Class = "st-field", Text = value, Watermark = watermark, IsPassword = secret, TextChanged = t => { if (t != value) Set(() => set(t)); } });
@@ -150,13 +166,15 @@ public sealed partial class SettingsView : Component
             }),
             Choice(L.T("Appearance"), L.T("Applies to windows. The capture tools have a setting of their own."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
             Switch(L.T("Start with Windows"), null, Autostart.IsEnabled, Autostart.Set),
-            Number(L.T("Message duration (seconds)"), L.T("0 hides everyday messages. Errors are always shown."), C.ToastSeconds, 0, 30, 0.5, v => C.ToastSeconds = v)),
+            Number(L.T("Message duration (seconds)"), L.T("0 hides everyday messages. Errors are always shown."), C.ToastSeconds, 0, 30, 0.5, v => C.ToastSeconds = v),
+            Choice(L.T("Click on the icon next to the clock"), L.T("With Alt it always opens the shelf."), [(TrayClick.Capture, L.T("Capture a region")), (TrayClick.Menu, L.T("Open the menu")), (TrayClick.Window, L.T("Open this window")), (TrayClick.Shelf, L.T("Open the shelf"))], C.TrayClick, v => { C.TrayClick = v; App.Controller.RebuildMenu(); })),
         Group(L.T("Saving")),
         Card(
-            Row(L.T("Folder"), ImageActions.SaveFolder, Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),
-            Field(L.T("File name"), L.T("Example: {0}", FilenameTemplate.Render(C.FilenameTemplate, DateTime.Now, 1280, 720, C.ExportFormat.Extension())), C.FilenameTemplate, v => C.FilenameTemplate = v, FilenameTemplate.Default),
-            Choice(L.T("Picture format"), null, [.. Enum.GetValues<ExportFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ExportFormat, v => C.ExportFormat = v),
+            Row(L.T("Folder"), ImageActions.SaveFolder, Action("external", L.T("Open"), () => ImageActions.OpenFolder(ImageActions.SaveFolder)), Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),
+            Field(L.T("File name"), L.T("Example: {0}", FilenameTemplate.Render(C.FilenameTemplate, DateTime.Now, 1280, 720, (PictureCodecs.IsWritable(C.ExportFormat) ? C.ExportFormat : ExportFormat.Png).Extension())), C.FilenameTemplate, v => C.FilenameTemplate = v, FilenameTemplate.Default),
+            PictureFormat(),
             Switch(L.T("Save at 100 % scale"), L.T("Makes pictures from high-resolution displays smaller."), C.ExportAt1x, v => C.ExportAt1x = v)),
+        .. TransferRows(),
     ];
 
     void PickFolder() => Ui.Run("settings", async () =>
@@ -173,10 +191,12 @@ public sealed partial class SettingsView : Component
             Switch(L.T("Buttons for choosing what to do"), L.T("Shown at the top until a region is chosen."), C.ShowModeBar, v => C.ShowModeBar = v),
             Switch(L.T("Magnifier"), null, C.ShowMagnifier, v => C.ShowMagnifier = v),
             Switch(L.T("Shortcut tips"), null, C.ShowShortcutTips, v => C.ShowShortcutTips = v),
+            Number(L.T("Delayed screenshot (seconds)"), L.T("Time to open a menu before the screen is frozen."), C.DelaySeconds, 1, 60, 1, v => { C.DelaySeconds = (int)v; App.Controller.RebuildMenu(); }),
+            Choice(L.T("Capture of the whole screen"), L.T("With Alt it is always saved without copying."), [(FullScreenOutput.Copy, L.T("Copy")), (FullScreenOutput.Save, L.T("Save")), (FullScreenOutput.CopyAndSave, L.T("Copy and save"))], C.FullScreenOutput, v => { C.FullScreenOutput = v; App.Controller.RebuildMenu(); }),
             Choice(L.T("Color format"), L.T("Used when a color is copied."), [.. Enum.GetValues<ColorCopyFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ColorFormat, v => C.ColorFormat = v)),
         Group(L.T("Keys inside the capture screen")),
-        Card([.. CanvasKeys.All.Select(a => Row(a.Title(), null, KeyBox(CanvasKeys.Key(C.CanvasKeyOverrides, a).ToString().ToUpperInvariant(), _recordingCanvas == a, false, () => RecordCanvas(a))))]),
-        new Div { Class = "row", Style = "margin-top:10px", Children = [Action("retry", L.T("Restore the default keys"), () => Set(C.CanvasKeyOverrides.Clear)), Status()] },
+        Card([.. CanvasKeys.All.Select(CanvasRow)]),
+        new Div { Class = "row st-tools", Children = [Action("retry", L.T("Restore the default keys"), () => Set(() => { _keyNote = null; C.CanvasKeyOverrides.Clear(); })), Status()] },
     ];
 
     IEnumerable<Node> Recording()
