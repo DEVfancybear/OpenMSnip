@@ -289,7 +289,8 @@ static class BarcodeEncoder
         float radians = degrees * MathF.PI / 180, cos = MathF.Cos(radians), sin = MathF.Sin(radians), w = columns * module, h = rows * tall;
         int width = (int)MathF.Ceiling(MathF.Abs(cos) * w + MathF.Abs(sin) * h) + 2 * margin, height = (int)MathF.Ceiling(MathF.Abs(sin) * w + MathF.Abs(cos) * h) + 2 * margin;
         var values = new float[width, height];
-        for (int y = 0; y < height; y++)
+        Parallel.For(0, height, y =>
+        {
             for (int x = 0; x < width; x++)
             {
                 int hits = 0;
@@ -301,6 +302,7 @@ static class BarcodeEncoder
                 }
                 values[x, y] = (inverted ? hits : 16 - hits) / 16f * (light - dark) + dark;
             }
+        });
         if (blur > 0) values = Blur(values, blur);
         var random = new Random(7);
         var image = new Bitmap(new PixelSize(width, height), PixelFormat.Bgra8888);
