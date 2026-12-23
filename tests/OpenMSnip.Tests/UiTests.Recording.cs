@@ -19,10 +19,10 @@ namespace OpenMSnip.Tests;
 /// <summary>Tests of recordings and the clip editor. The recorded picture and the loudspeaker are simulated.</summary>
 public static partial class UiTests
 {
-    static readonly Display s_screen = new(1, "test", new PixelRect(0, 0, 1280, 720), new PixelRect(0, 0, 1280, 680), 1, true);
     static readonly PixelRect s_recorded = new(100, 100, 640, 360);
 
     static HeadlessWindow? Titled(string title) => ((DesktopApplicationLifetime)Application.Current!.Lifetime!).Windows.FirstOrDefault(w => !w.IsClosed && w.Title == title)?.Host?.Window as HeadlessWindow;
+    static HeadlessWindow Found(string title) => Titled(title) ?? throw new AssertException($"\"{title}\" is not open");
     static HeadlessWindow SetupWindow => Titled("OpenMSnip Recording Region") ?? throw new AssertException("the region is not open");
     static HeadlessWindow BarWindow => Titled("OpenMSnip Recording Controls") ?? throw new AssertException("the bar is not open");
     static HeadlessWindow InkWindow => Titled("OpenMSnip Drawing") ?? throw new AssertException("the drawing window is not open");

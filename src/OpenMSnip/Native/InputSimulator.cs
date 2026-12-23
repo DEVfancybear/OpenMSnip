@@ -17,6 +17,18 @@ public static class InputSimulator
         Send(input);
     }
 
+    /// <summary>Turns the wheel with the Shift key held. All in one call, so that no other input comes between.</summary>
+    public static void ShiftWheel(int delta)
+    {
+        Win32.INPUT down = new() { type = 1 }, turn = new(), up = new() { type = 1 };
+        down.u.ki.wVk = up.u.ki.wVk = Shift;
+        down.u.ki.dwExtraInfo = up.u.ki.dwExtraInfo = Mark;
+        up.u.ki.dwFlags = 2;
+        turn.u.mi.mouseData = delta;
+        turn.u.mi.dwFlags = 0x0800;
+        Send(down, turn, up);
+    }
+
     static void Key(ushort vk, bool up)
     {
         var input = new Win32.INPUT { type = 1 };

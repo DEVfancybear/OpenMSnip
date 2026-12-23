@@ -36,7 +36,6 @@ public static partial class UiTests
 
     static async Task PointAt(int card) { Pointer(ShelfWindow, RawPointerEventType.Move, CardAt(card)); await Frames(120); }
 
-    static async Task<Bitmap?> CopiedPicture() { await Frames(200); return await s_platform.Clipboard.GetImageAsync(); }
 
     static async Task ShelfScenarios()
     {

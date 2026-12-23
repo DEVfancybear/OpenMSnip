@@ -114,6 +114,12 @@ public sealed partial class CaptureView : Component, IDisposable
         if (_selection is null && HoverRect is { } hover) SetSelection(hover);
         if (_selection is not { } selection) { SetSelection(Bounds); selection = _selection!.Value; }
         if (action == CaptureAction.Translate ? TranslateInPlace(alternate) : FinishTranslated(action, folder)) return;
+        if (action == CaptureAction.LongShot && !LongShot.LongShotSession.IsLargeEnough(selection.Width, selection.Height))
+        {
+            Toast.Show(LongShot.LongShotSession.TooSmall, ToastKind.Info);
+            if (_session.Immediate is not null) SetSelection(null);
+            return;
+        }
         _session.Complete(new CaptureResult(action, _display, _shot, selection, [.. _ink.Items], Options, alternate, folder));
     }
 

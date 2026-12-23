@@ -32,6 +32,8 @@ if (live)
 }
 CoreTests.Run();
 ScrollTests.Run();
+ScrollPageTests.Run();
+ScrollPilotTests.Run();
 TextTests.Run();
 await ShellTests.RunAsync();
 TranslationTests.Run();

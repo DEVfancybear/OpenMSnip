@@ -136,6 +136,9 @@ public static partial class LiveTests
 
     // ---- helpers ----
 
+    sealed class BusyStage : DesktopStage { public override bool UserActive => true; }
+    sealed class Restore(Action undo) : IDisposable { public void Dispose() => undo(); }
+
     static async Task<TValue> Until<TValue>(string what, Func<TValue?> probe, int milliseconds = 5000)
     {
         var clock = Stopwatch.StartNew();
@@ -407,6 +410,10 @@ public static partial class LiveTests
         });
         await Live("live: a scrolling screenshot joins what moved by", async () =>
         {
+            // The content moves by itself here, which a session takes for an animation unless somebody uses the computer.
+            var usual = ScrollStage.Create;
+            ScrollStage.Create = () => new BusyStage();
+            using var restore = new Restore(() => ScrollStage.Create = usual);
             await Target.Set();
             using var first = ScreenCapture.Capture(region);
             await Select(GlobalAction.LongShot, region);
@@ -439,7 +446,8 @@ public static partial class LiveTests
             using var image = await ClipboardImage(before);
             Keep(image, "autoscroll");
             Equal((float)(Target.Lines * Target.LineHeight - Target.Height), Target.Offset, "scrolled to");
-            Equal(Target.Lines * Target.LineHeight - Target.Height + region.Height, image.Height, "length");
+            // At its end the picture also takes what the window shows below the region.
+            Equal(Target.Lines * Target.LineHeight - (region.Y - Target.Bounds.Y), image.Height, "length");
         });
     }
 
