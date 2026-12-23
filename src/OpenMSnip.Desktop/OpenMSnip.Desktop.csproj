@@ -5,6 +5,8 @@
     <RootNamespace>OpenMSnip.Desktop</RootNamespace>
     <AssemblyName>OpenMSnip</AssemblyName>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
+    <!-- Running without windows is for debugging only. -->
+    <AwAUIHeadless>false</AwAUIHeadless>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishAot>true</PublishAot>

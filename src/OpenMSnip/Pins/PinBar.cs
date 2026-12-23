@@ -35,7 +35,7 @@ sealed class PinBar : Component
         _version++;
         if (_pin == pin || pin.ClickThrough || pin.View.IsBusy || pin.Window.IsClosed) return;
         _pin = pin;
-        if (_window is { IsClosed: false } open) { Follow(pin); open.Show(); }
+        if (_window is { IsClosed: false } open) { Follow(pin); open.ShowAgain(); }
         else
         {
             var (bounds, scale) = Bounds(pin);

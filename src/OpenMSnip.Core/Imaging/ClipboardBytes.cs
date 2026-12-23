@@ -52,6 +52,23 @@ public static class ClipboardBytes
         return image;
     }
 
+    /// <summary>The same picture as a BMP file, which programs can read in every color depth. Null when the data is no picture.</summary>
+    public static byte[]? BmpFile(ReadOnlySpan<byte> data)
+    {
+        const int FileHeader = 14, BitFields = 3;
+        if (data.Length < PictureHeader) return null;
+        int header = BinaryPrimitives.ReadInt32LittleEndian(data), depth = BinaryPrimitives.ReadInt16LittleEndian(data[14..]), colors = BinaryPrimitives.ReadInt32LittleEndian(data[32..]);
+        if (header < PictureHeader || header > data.Length || depth is < 0 or > 32 || colors is < 0 or > 256) return null;
+        // Between the header and the pixels are the masks for red, green and blue or the table of colors.
+        int masks = header == PictureHeader && BinaryPrimitives.ReadInt32LittleEndian(data[16..]) == BitFields ? 12 : 0, table = 4 * (colors == 0 && depth <= 8 ? 1 << depth : colors);
+        var file = new byte[FileHeader + data.Length];
+        (file[0], file[1]) = ((byte)'B', (byte)'M');
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(2), file.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(10), FileHeader + header + masks + table);
+        data.CopyTo(file.AsSpan(FileHeader));
+        return file;
+    }
+
     /// <summary>Exchanges red and blue.</summary>
     static uint Swap(uint p) => p & 0xFF00FF00 | (p & 0xFF) << 16 | p >> 16 & 0xFF;
 

@@ -126,7 +126,7 @@ public sealed partial class AppController(Action shutdown)
             case GlobalAction.FullScreen: CaptureFullScreen(App.Config.FullScreenOutput); break;
             case GlobalAction.RepeatCapture: RepeatCapture(); break;
             case GlobalAction.DelayedCapture: StartDelayed(App.Config.DelaySeconds); break;
-            case GlobalAction.Pin: Ui.Run("pin", async () => { if (!await Pins.PinClipboardAsync()) Toast.Show(L.T("The clipboard has nothing to pin"), ToastKind.Info); }); break;
+            case GlobalAction.Pin: Ui.Run("pin", async () => { if (!await Pins.PinClipboardAsync()) Toast.Show(L.T("There is nothing to pin. Copy a picture, a picture file or a text first"), ToastKind.Info); }); break;
             case GlobalAction.TogglePins: Pins.ToggleAll(); break;
             case GlobalAction.TextTranslate: TranslateSelection(replace: false); break;
             case GlobalAction.TranslateReplace: TranslateSelection(replace: true); break;

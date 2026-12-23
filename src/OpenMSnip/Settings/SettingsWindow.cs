@@ -172,7 +172,8 @@ public sealed partial class SettingsView : Component
             {
                 C.Language = v; L.SetLanguage(v); App.Controller.RebuildMenu(); MainBar.Reload();
             }),
-            Choice(L.T("Appearance"), L.T("Applies to windows. The capture tools have a setting of their own."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
+            Choice(L.T("Appearance"), L.T("Applies to windows."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
+            Switch(L.T("Dark toolbars"), L.T("The toolbar on the screen and the tools for captures, recordings and pins."), C.DarkTools, v => { C.DarkTools = v; MainBar.Reload(); }),
             Switch(L.T("Start with Windows"), null, Autostart.IsEnabled, Autostart.Set),
             Switch(L.T("Show in the Start menu"), L.T("Windows Search then finds OpenMSnip by its name."), Shortcut.StartMenu.IsThere, Shortcut.StartMenu.Set),
             Switch(L.T("Show an icon on the desktop"), null, Shortcut.Desktop.IsThere, Shortcut.Desktop.Set),
@@ -197,7 +198,6 @@ public sealed partial class SettingsView : Component
     [
         Card(
             Choice(L.T("Recognize under the pointer"), null, [(AutoSnapMode.WindowAndControls, L.T("Windows and their parts")), (AutoSnapMode.WindowOnly, L.T("Windows only")), (AutoSnapMode.Off, L.T("Nothing"))], C.AutoSnap, v => C.AutoSnap = v),
-            Switch(L.T("Dark toolbars"), null, C.DarkTools, v => { C.DarkTools = v; MainBar.Reload(); }),
             Switch(L.T("Buttons for choosing what to do"), L.T("Shown at the top until a region is chosen."), C.ShowModeBar, v => C.ShowModeBar = v),
             Switch(L.T("Magnifier"), null, C.ShowMagnifier, v => C.ShowMagnifier = v),
             Switch(L.T("Shortcut tips"), null, C.ShowShortcutTips, v => C.ShowShortcutTips = v),

@@ -343,6 +343,30 @@ public static partial class UiTests
             foreach (var code in new[] { "{ \"a\": 1 }", "var x = list.Where(i => i > 3);", "Error: file not found", "https://example.org" }) True(NoteCard.LooksLikeCode(code), code);
             foreach (var text in new[] { "Buy milk", "Meeting (Monday), room 3; bring the list", "" }) True(!NoteCard.LooksLikeCode(text), text);
         }));
+        await TestAsync("ui pins: the button pins every kind of picture, and says above the toolbar when there is none", () => WithProgram((program, _) => OnDesk(async () =>
+        {
+            var raw = program.Raw; var pins = App.Controller.Pins; using var picture = Article();
+            async Task Pinned(string what, int width, int height)
+            {
+                await WaitFor(() => pins.Count == 0, "no pin"); App.Controller.Run(GlobalAction.Pin); await WaitFor(() => pins.Count == 1, what);
+                Equal((width, height), (ThePin.Content.Image.Width, ThePin.Content.Image.Height), what);
+            }
+            await s_platform.Clipboard.ClearAsync(); True(await s_platform.Clipboard.GetImageAsync() is null, "nothing is left from another test");
+            raw.Write(50, (raw.Format("PNG"), PngCodec.Encode(picture))); await Pinned("only a PNG file", picture.Width, picture.Height); Equal(picture.Sample(5, 5), ThePin.Content.Image.Sample(5, 5)); pins.CloseAll();
+            // Two colors, 3 x 2 points, the bottom row first: a scanner or an old program.
+            byte[] few = [40, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, /* red, blue */ 0, 0, 255, 0, 255, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0];
+            raw.Write(50, (FakeClipboard.Picture, few)); await Pinned("a picture with a table of colors", 3, 2);
+            Equal(new Rgb(0, 0, 255), ThePin.Content.Image.Sample(0, 0)); Equal(new Rgb(255, 0, 0), ThePin.Content.Image.Sample(2, 1)); pins.CloseAll();
+
+            App.Config.ToolbarHintSeen = true; Win32.SimulatedCursor = new POINT { X = 960, Y = 960 }; MainBar.Open(activate: false); await Frames(150);
+            foreach (byte[] broken in (byte[][])[[], few[..30], few[..50]])
+            {
+                raw.Write(50, (FakeClipboard.Picture, broken)); App.Controller.Run(GlobalAction.Pin); await Says("There is nothing to pin"); Equal(0, pins.Count);
+                PixelRect message = Toast.Bounds, toolbar = Place(StartBar); True(message.Bottom <= toolbar.Y && message.Bottom > toolbar.Y - 30, $"{message} above {toolbar}"); Toast.Close();
+            }
+            MainBar.CloseWindow(); await Frames(); Toast.Show("Something was said before"); await Frames(); var before = Toast.Bounds;
+            MainBar.Open(activate: false); await Frames(150); True(Toast.Bounds.Bottom <= Place(StartBar).Y && before.Bottom > Place(StartBar).Y, "the message makes room for the toolbar"); Toast.Close();
+        })));
         await TestAsync("ui pins: a pinned animation is copied as the file", () => OnDesk(async () =>
         {
             var path = Path.Combine(Directory.CreateDirectory(AppConfig.Directory).FullName, "moving.gif");

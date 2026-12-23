@@ -18,6 +18,11 @@ public static class Toast
     static Window? s_window;
     static ToastView? s_view;
     static int s_version;
+    /// <summary>Puts the message where it belongs, once more when something else has taken the place.</summary>
+    static Action? s_settle;
+
+    /// <summary>Where the last message is, in pixels.</summary>
+    internal static PixelRect Bounds { get; private set; }
 
     /// <summary>The number of the message on the screen, 0 when there is none.</summary>
     internal static int Current => s_window is null ? 0 : s_version;
@@ -44,7 +49,8 @@ public static class Toast
             Position = new Point(display.Bounds.X / display.Scale, display.Bounds.Y / display.Scale),
         }) { Content = view };
         window.Show();
-        window.SetPhysicalBounds(Place(display, (int)(width * display.Scale), (int)(height * display.Scale), swatch is null ? null : (pointer.X, pointer.Y)));
+        s_settle = () => window.SetPhysicalBounds(Bounds = Place(display, (int)(width * display.Scale), (int)(height * display.Scale), swatch is null ? null : (pointer.X, pointer.Y), MainBar.Taken));
+        s_settle();
         if (actions.Length == 0) window.SetClickThrough();
         window.ExcludeFromCapture();
         if (kind == ToastKind.Busy) return version;
@@ -56,10 +62,23 @@ public static class Toast
         void Leave(double after) => Ui.After((int)(after * 1000), () => { if (s_version != version) return; if (view.Hovered) Leave(1); else Close(); });
     }
 
-    /// <summary>At the bottom of the display, or beside the point where the user is looking, such as that of a picked colour.</summary>
-    internal static PixelRect Place(Display display, int width, int height, (int X, int Y)? near) => near is { } p
-        ? BarPlacement.Place(p.X, p.Y, null, width, height, display.WorkArea, display.Scale)
-        : new(display.WorkArea.X + (display.WorkArea.Width - width) / 2, display.WorkArea.Y + display.WorkArea.Height - height - (int)(56 * display.Scale), width, height);
+    /// <summary>
+    /// At the bottom of the display, or beside the point where the user is looking, such as that of a picked colour.
+    /// The toolbar stands at the bottom too, and a message must not lie on its buttons: then it is above the toolbar.
+    /// </summary>
+    internal static PixelRect Place(Display display, int width, int height, (int X, int Y)? near, PixelRect? toolbar = null)
+    {
+        var area = display.WorkArea;
+        if (near is { } p) return BarPlacement.Place(p.X, p.Y, null, width, height, area, display.Scale);
+        var place = new PixelRect(area.X + (area.Width - width) / 2, area.Y + area.Height - height - (int)(56 * display.Scale), width, height);
+        if (toolbar is not { } bar || place.X >= bar.Right || place.Right <= bar.X || place.Y >= bar.Bottom || place.Bottom <= bar.Y) return place;
+        // The name of a button appears between them.
+        int gap = (int)(20 * display.Scale), above = bar.Y - gap - height;
+        return new(place.X, above >= area.Y ? above : bar.Bottom + gap, width, height);
+    }
+
+    /// <summary>The toolbar has come to the screen, maybe where a message is.</summary>
+    internal static void MakeRoom() => s_settle?.Invoke();
 
     /// <summary>Changes the words of a message without flicker, unless another one has taken its place.</summary>
     public static void Update(int version, string message) { if (version == s_version) s_view?.Update(message); }
@@ -67,7 +86,7 @@ public static class Toast
     public static void Close()
     {
         s_window?.Close();
-        (s_window, s_view) = (null, null);
+        (s_window, s_view, s_settle) = (null, null, null);
     }
 
     sealed class ToastView(string message, ToastKind kind, Rgb? swatch, string? detail, ToastAction[] actions) : Component

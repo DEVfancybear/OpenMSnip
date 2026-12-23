@@ -102,6 +102,12 @@ sealed class MainBar : Component
     /// <summary>Only its button in the taskbar is there. It comes back when somebody asks for it, and never by itself.</summary>
     public static bool IsHidden => s_current is { _window.WindowState: WindowState.Minimized };
 
+    /// <summary>The part of the screen below the bar, null while the bar is not there.</summary>
+    internal static PixelRect? Taken => s_current is { _away: false, _window.IsClosed: false } bar && !IsHidden ? bar.Bounds : null;
+
+    /// <summary>A large pin would cover the bar, and nobody would find it again.</summary>
+    internal static void StayAbove() { if (Taken is not null) s_current!._window.BringToTop(); }
+
     /// <summary>The state in which an update has found the bar.</summary>
     public static void OpenHidden() => s_current ??= new MainBar(hidden: true);
 
@@ -113,6 +119,7 @@ sealed class MainBar : Component
         if (IsBusy) { bar.Follow(); return; }
         if (bar._window.WindowState == WindowState.Minimized) bar._window.WindowState = WindowState.Normal;
         bar._window.BringToTop();
+        Toast.MakeRoom();
         if (!activate) return;
         bar._window.ForceForeground();
         Ui.FocusWhenReady(bar._root);
@@ -193,8 +200,9 @@ sealed class MainBar : Component
         // It would appear above the frozen picture.
         if (CaptureSession.IsActive) { Ui.After(300, Return); return; }
         _away = false;
-        _window.Show();
+        _window.ShowAgain();
         _window.BringToTop();
+        Toast.MakeRoom();
     }
 
     // ---- commands ----

@@ -61,14 +61,19 @@ public static partial class UiTests
         }));
         await TestAsync("ui selection: adding to the shelf can be undone", async () =>
         {
+            // Other tests leave this picture on the shelf, and an equal one is not added again. So this test has one of its own.
+            using (var there = Article()) await Library.AddPictureAsync(Library.Shelf, there);
             int before = Library.Shelf.Items.Count;
             App.Controller.AddTextToShelf("Added by mistake"); await Says("Added to the shelf"); await Push(MessageWindow!, "Undo"); True(Library.Shelf.Items.All(i => i.Text != "Added by mistake")); Equal(before, Library.Shelf.Items.Count);
-            App.Controller.AddToShelf(Article()); await Says("Added to the shelf"); Equal(before + 1, Library.Shelf.Items.Count); await Push(MessageWindow!, "Undo"); Equal(before, Library.Shelf.Items.Count);
+            App.Controller.AddToShelf(Desktop(337, 211)); await Says("Added to the shelf"); Equal(before + 1, Library.Shelf.Items.Count); await Push(MessageWindow!, "Undo"); Equal(before, Library.Shelf.Items.Count);
         });
         await TestAsync("ui selection: messages are at the bottom, but a picked colour is told beside the pointer", async () =>
         {
             var display = new Display(1, "test", new PixelRect(0, 0, 3840, 2160), new PixelRect(0, 0, 3840, 2080), 2, true);
             Equal(new PixelRect(1720, 1868, 400, 100), Toast.Place(display, 400, 100, null)); Equal(new PixelRect(800, 880, 400, 100), Toast.Place(display, 400, 100, (1000, 1000)));
+            // The toolbar stands there too: the message is above it, or below it when the toolbar is at the top.
+            Equal(new PixelRect(1720, 1700, 400, 100), Toast.Place(display, 400, 100, null, new PixelRect(1500, 1840, 800, 156))); Equal(new PixelRect(1720, 1868, 400, 100), Toast.Place(display, 400, 100, null, new PixelRect(100, 1840, 800, 156)), "the toolbar is elsewhere");
+            Equal(new PixelRect(100, 104, 200, 50), Toast.Place(new Display(1, "low", new PixelRect(0, 0, 400, 160), new PixelRect(0, 0, 400, 160), 1, true), 200, 50, null, new PixelRect(0, 20, 400, 64)), "no room above");
             var corner = Toast.Place(display, 400, 100, (3830, 4)); True(corner.X + corner.Width <= 3840 && corner.Y > 4, corner.ToString());
             Toast.Show("Color #3B82F6 copied", swatch: new Rgb(59, 130, 246)); await Says("Color #3B82F6"); Save(MessageWindow!, "message-color"); Toast.Show("Just so you know", ToastKind.Info); await Frames(); Save(MessageWindow!, "message-info"); Toast.Close();
         });

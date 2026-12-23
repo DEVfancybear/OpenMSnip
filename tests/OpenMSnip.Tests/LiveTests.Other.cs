@@ -246,6 +246,67 @@ public static partial class LiveTests
                 App.Controller.CreateTray(); True(left is null, "icon " + left + " stays behind");
             }
         });
+        await Live("live: the toolbar and the bar of a pin leave no trace in captures, also after they were away", async () =>
+        {
+            await Target.Set();
+            var region = Target.Region(20, 200, 860, 100);
+            using var expected = ScreenCapture.Capture(region);
+            void Clean(string when)
+            {
+                using var seen = ScreenCapture.Capture(region);
+                int wrong = 0;
+                for (int y = 0; y < seen.Height; y += 2) for (int x = 0; x < seen.Width; x += 2) if (seen.Sample(x, y) != expected.Sample(x, y)) wrong++;
+                True(wrong == 0, $"{when}: {wrong} of {seen.Width * seen.Height / 4} points");
+            }
+            nint Bar() => OwnWindow(MainBar.Title);
+            App.Config.ToolbarHintSeen = true;
+            App.Config.WindowPlaces["toolbar"] = new WindowPlace(region.X + 5, region.Y + 10, 849, 78);
+            try
+            {
+                MainBar.Open(activate: false); await Until("the toolbar", Bar); await Task.Delay(300); Clean("open");
+                for (int i = 0; i < 2; i++)
+                {
+                    DelayedCapture.Toggle(30, () => { }); await Until("room for the countdown", () => Bar() == 0);
+                    DelayedCapture.Cancel(tell: false); await Until("the toolbar again", Bar); await Task.Delay(300); Clean("after it made room");
+                }
+                Win32.SetForegroundWindow(Bar()); PostMessageW(Bar(), 0x112, 0xF020, 0); await Until("the taskbar", () => MainBar.IsHidden); MainBar.Open(activate: false); await Task.Delay(500); Clean("after it was hidden in the taskbar");
+                MainBar.CloseWindow(); await Until("the end", () => !MainBar.IsOpen); MainBar.OpenHidden(); await Task.Delay(200); MainBar.Open(activate: false); await Task.Delay(500); Clean("started in the taskbar");
+                MainBar.CloseWindow();
+
+                using var picture = new Bitmap(new PixelSize(400, 120), PixelFormat.Bgra8888);
+                var pins = App.Controller.Pins; var pin = pins.Pin(picture, 1, new PixelRect(region.X + 200, region.Bottom + 6, 400, 120));
+                for (int i = 0; i < 3; i++)
+                {
+                    pins.Bar.Enter(pin); await Until("the bar of the pin", () => OwnWindow("OpenMSnip Pin Bar")); await Task.Delay(300);
+                    using (var seen = ScreenCapture.Capture(region))
+                    {
+                        int black = 0; for (int y = 0; y < seen.Height; y += 2) for (int x = 0; x < seen.Width; x += 2) if (seen.Sample(x, y) == new Rgb(0, 0, 0) && expected.Sample(x, y) != new Rgb(0, 0, 0)) black++;
+                        True(black == 0, $"the bar of a pin, time {i + 1}: {black} black points");
+                    }
+                    pins.Bar.Hide(); await Until("no bar", () => OwnWindow("OpenMSnip Pin Bar") == 0);
+                }
+            }
+            finally { MainBar.CloseWindow(); App.Controller.Pins.CloseAll(); App.Config.WindowPlaces.Remove("toolbar"); }
+        });
+        await Live("live: a pin that is as large as the screen leaves the toolbar in reach", async () =>
+        {
+            await Target.Set();
+            App.Config.ToolbarHintSeen = true;
+            var place = Target.Region(20, 200, 860, 100); App.Config.WindowPlaces["toolbar"] = new WindowPlace(place.X + 5, place.Y + 10, 849, 78);
+            try
+            {
+                MainBar.Open(activate: false); nint bar = await Until("the toolbar", () => OwnWindow(MainBar.Title));
+                bool Above(nint one, nint other) { nint at = 0; while ((at = FindWindowExW(0, at, null, null)) != 0) if (at == one || at == other) return at == one; return false; }
+                using var picture = new Bitmap(new PixelSize(700, 300), PixelFormat.Bgra8888); picture.Clear(Color.Parse("#3b82f6"));
+                var pins = App.Controller.Pins; pins.Pin(picture, 1, Target.Region(60, 100, 700, 300));
+                nint pin = await Until("the pin", () => OwnWindow("OpenMSnip Pin")); await Task.Delay(200); True(Above(bar, pin), "a new pin");
+                Win32.SetForegroundWindow(pin); await Task.Delay(200); True(Above(bar, pin), "a pin that was clicked");
+                var at = pins.All[0].ImageBounds; pins.All[0].MoveTo(at.X + 12, at.Y - 7); pins.All[0].SetZoom(1.1f); await Task.Delay(200); True(Above(bar, pin), "a pin that was moved and made larger");
+                Win32.GetWindowRect(pin, out var now); True(now.ToPixelRect() is { } r && r.X < pins.All[0].ImageBounds.X && r.Width > pins.All[0].ImageBounds.Width && pins.All[0].ImageBounds.Width == 770, now.ToPixelRect().ToString());
+                pins.ToggleAll(); await Until("no pin", () => OwnWindow("OpenMSnip Pin") == 0); pins.ToggleAll(); await Until("the pin again", () => OwnWindow("OpenMSnip Pin")); await Task.Delay(200); True(Above(bar, pin), "a pin that was hidden");
+            }
+            finally { MainBar.CloseWindow(); App.Controller.Pins.CloseAll(); Toast.Close(); App.Config.WindowPlaces.Remove("toolbar"); }
+        });
         await Live("live: starting with Windows is written and removed", () =>
         {
             var real = Autostart.Key;

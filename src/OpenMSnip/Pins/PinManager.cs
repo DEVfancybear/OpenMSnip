@@ -73,7 +73,7 @@ public sealed class PinManager
         bool any = false;
         foreach (var file in files.Take(12)) any |= await PinFileAsync(file.Path) is not null;
         if (any) return true;
-        if (await clipboard.GetImageAsync() is { } image) { Pin(image, Displays.UnderCursor().Scale); return true; }
+        if (await ClipboardPicture.ReadAsync() is { } image) { Pin(image, Displays.UnderCursor().Scale); return true; }
         var text = await clipboard.GetTextAsync();
         if (string.IsNullOrWhiteSpace(text)) return false;
         PinText(text);
@@ -132,6 +132,7 @@ public sealed class PinManager
     {
         _hidden = false;
         foreach (var p in _pins) p.Window.Show();
+        MainBar.StayAbove();
         Notify();
     }
 

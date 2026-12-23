@@ -58,9 +58,10 @@ public sealed class PinWindow
         }) { Content = _view };
         Window.Closed += _ => { _view.Closed(); _manager.OnClosed(this); };
         // Windows raises a pin that becomes active, also above its own bar.
-        Window.Activated += _ => _manager.Bar.Raise(this);
+        Window.Activated += _ => { MainBar.StayAbove(); _manager.Bar.Raise(this); };
         Window.Show();
         ApplyBounds();
+        MainBar.StayAbove();
     }
 
     internal Display Display => Displays.At(_imageBounds.X + _imageBounds.Width / 2, _imageBounds.Y + _imageBounds.Height / 2);
@@ -69,7 +70,7 @@ public sealed class PinWindow
     {
         float scale = Display.Scale;
         int m = (int)MathF.Round(Margin * scale);
-        Window.Place(new PixelRect(_imageBounds.X - m, _imageBounds.Y - m, _imageBounds.Width + m * 2, _imageBounds.Height + m * 2), scale);
+        Window.Place(new PixelRect(_imageBounds.X - m, _imageBounds.Y - m, _imageBounds.Width + m * 2, _imageBounds.Height + m * 2), scale, raise: false);
         Window.SetClickThrough(_clickThrough);
         _manager.Bar.Follow(this);
         _view.Follow();
@@ -290,10 +291,11 @@ static class PinFiles
 static class Placing
 {
     /// <summary>Physical pixels as with SetPhysicalBounds. Windows without a native handle, as in tests, get the same place in logical points.</summary>
-    public static void Place(this Window w, PixelRect r, float scale)
+    /// <param name="raise">False leaves the window below those that are above it now.</param>
+    public static void Place(this Window w, PixelRect r, float scale, bool raise = true)
     {
         if (w.IsClosed) return;
-        if (w.Hwnd() != 0) { w.SetPhysicalBounds(r); return; }
+        if (w.Hwnd() != 0) { w.SetPhysicalBounds(r, raise); return; }
         w.Position = new Point(r.X / scale, r.Y / scale);
         w.Resize(new Size(r.Width / scale, r.Height / scale));
     }

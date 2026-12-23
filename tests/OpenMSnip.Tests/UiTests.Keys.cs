@@ -30,7 +30,8 @@ public static partial class UiTests
         foreach (var (modifier, k) in held) { down |= modifier; Send(RawKeyEventType.Down, k, down); }
         if (key != PhysicalKey.Unknown && !w.IsClosed) w.TypeKey(key, m);
         foreach (var (modifier, k) in held.Reverse()) { down &= ~modifier; Send(RawKeyEventType.Up, k, down); }
-        await Frames(25);
+        // At least two frames: the next key may be for something that this one has opened or closed.
+        await Frames(50);
         void Send(RawKeyEventType type, PhysicalKey k, KeyModifiers now) { if (!w.IsClosed) w.SendKey(new RawKeyEvent(type, k, now, false, 0, TimeSpan.Zero)); }
     }
 

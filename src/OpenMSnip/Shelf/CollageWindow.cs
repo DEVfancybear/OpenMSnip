@@ -199,7 +199,7 @@ public sealed partial class CollageView : Component
     {
         var clipboard = Application.Current!.Platform.Clipboard;
         if (await AddFilesAsync(await clipboard.GetFilesAsync())) return;
-        if (await clipboard.GetImageAsync() is { } image) AddAll([image]);
+        if (await ClipboardPicture.ReadAsync() is { } image) AddAll([image]);
         else Toast.Show(L.T("There is no picture in the clipboard"), ToastKind.Info);
     });
 

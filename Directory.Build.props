@@ -11,7 +11,7 @@
     <Version>0.2.2</Version>
     <!-- A native build would share the threads of Windows with its shell, whose dialogs then can wait forever. -->
     <UseWindowsThreadPool>false</UseWindowsThreadPool>
-    <AwAUIVersion>0.3.8</AwAUIVersion>
+    <AwAUIVersion>0.3.10</AwAUIVersion>
     <Company>OpenMSnip</Company>
     <Product>OpenMSnip</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -35,7 +35,8 @@ public static class NoteCard
         if (lines.Length > MaxLines) shown += "\n" + L.T("… ({0} lines)", lines.Length);
 
         var body = TextRendering.Layout(shown, code ? 13 : 14, Color.Parse("#f0f2f7"), maxWidth: 520 - SidePadding * 2, monospace: code, breakWords: true);
-        var footer = TextRendering.Layout(code ? L.T("Code note · {0} lines · {1} characters", lines.Length, text.Length) : L.T("Note · {0} lines · {1} characters", lines.Length, text.Length), 10.5f, Color.Parse("#949494"));
+        var footer = TextRendering.Layout(code ? lines.Length == 1 ? L.T("Code note · {0} characters", text.Length) : L.T("Code note · {0} lines · {1} characters", lines.Length, text.Length)
+            : lines.Length == 1 ? L.T("Note · {0} characters", text.Length) : L.T("Note · {0} lines · {1} characters", lines.Length, text.Length), 10.5f, Color.Parse("#949494"));
         float width = Math.Clamp(MathF.Ceiling(MathF.Max(body.Width, footer.Width)) + SidePadding * 2 + 8, 240, 520), height = Math.Clamp(MathF.Ceiling(body.Height), 26, MaxTextHeight);
         var size = new Size(width, TopPadding + height + 14 + Footer);
         return Pixels.Render(new PixelSize((int)MathF.Round(size.Width * scale), (int)MathF.Round(size.Height * scale)), scale, dc =>

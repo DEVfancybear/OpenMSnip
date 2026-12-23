@@ -12,10 +12,17 @@ All notable changes to OpenMSnip. The format is based on [Keep a Changelog](http
 ### Changed
 
 - **A click on the icon next to the clock shows the toolbar** instead of starting a capture. This also changes for those who have used an earlier version. To capture with a click, choose it once more under Settings > General > "Click on the icon next to the clock".
+- "Dark toolbars" is now under Settings > General, below "Appearance". It was on the Capture page before.
+- The windows are drawn with AwAUI 0.3.10.
 
 ### Fixed
 
+- After a recording, a scrolling screenshot or a countdown, the toolbar was a black area in every screenshot on Windows 10, also in those of other programs. The bar of a pin was one too after it had been away.
+- A large pin covered the toolbar. The toolbar now stays above all pins.
+- Messages lay on the buttons of the toolbar or behind it. They now stand above it.
+- "Pin the clipboard" said that there was nothing to pin when a program had copied a picture only as a PNG file or with few colors. When there really is nothing, it now says what can be pinned.
 - After the scaling of the main display was changed, the icon next to the clock stayed behind when the program ended, and did not turn into the red dot of a recording.
+- In windows the blue buttons, such as "Copy", turned gray below the pointer, and those that remove something did not turn red.
 
 ## [0.2.1] - 2026-12-23
 

@@ -244,7 +244,11 @@ public static partial class UiTests
         });
         await WithServices("an own service gets address, protocol, model, key and headers", [], call => call.Path.EndsWith("/models") ? FakeService.Reply.Json("""{"data":[{"id":"small-1"},{"id":"large-2"},{"id":"large-3"}]}""") : Echo(call), async fake =>
         {
-            var w = await Page(); await Push(w, "Add a service"); Save(w, "settings-add"); await Push(w, "Own address and protocol"); var id = App.Config.Translators.Single().Id;
+            var w = await Page(); await Push(w, "Add a service"); Save(w, "settings-add");
+            // Below the pointer a button keeps its colour: the blue one stays blue.
+            Color Below(Element button) { var r = button.GetBoundingClientRect(); Pointer(w, RawPointerEventType.Move, r.Center); s_platform.RunFrame(); return w.Framebuffer!.GetPixel((int)((r.Left + 5) * s_platform.DefaultScale), (int)(r.Center.Y * s_platform.DefaultScale)); }
+            var blue = Below(Named(w, "Add a service")); True(blue.B > 0.9f && blue.R < 0.5f, blue.ToString());
+            await Push(w, "Own address and protocol"); var id = App.Config.Translators.Single().Id;
             TranslatorProfile Now() => App.Config.Translators.Single();
             True(Words(w).Contains("the key is missing"), "says what is missing");
             await Enter(w, "Address", "http://127.0.0.1:9/v1"); Equal("http://127.0.0.1:9/v1", Now().Endpoint); True(!Words(w).Contains("the key is missing"), "a server on this computer needs no key"); True(!Words(w).Contains("not encrypted"));

@@ -285,6 +285,6 @@ sealed class ShelfView(ShelfWindow owner) : Component
     static async Task AddClipboard()
     {
         var clipboard = Application.Current!.Platform.Clipboard;
-        await Library.AddAsync(new DataTransfer { Files = [.. await clipboard.GetFilesAsync()], Text = await clipboard.GetTextAsync() }, await clipboard.GetImageAsync());
+        await Library.AddAsync(new DataTransfer { Files = [.. await clipboard.GetFilesAsync()], Text = await clipboard.GetTextAsync() }, await ClipboardPicture.ReadAsync());
     }
 }

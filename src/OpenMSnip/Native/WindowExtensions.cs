@@ -44,8 +44,22 @@ public static class WindowExtensions
     }
 
     /// <summary>Hides the window from screen captures and recordings (Windows 10 2004 or later).</summary>
-    public static bool ExcludeFromCapture(this Window w, bool exclude = true) =>
-        Win32.SetWindowDisplayAffinity(w.Hwnd(), exclude ? Win32.WDA_EXCLUDEFROMCAPTURE : Win32.WDA_NONE) != 0;
+    public static bool ExcludeFromCapture(this Window w, bool exclude = true)
+    {
+        nint hwnd = w.Hwnd();
+        // Setting the same value again does nothing, and that is what ShowAgain needs.
+        return Win32.SetWindowDisplayAffinity(hwnd, Win32.WDA_NONE) != 0 && (!exclude || Win32.SetWindowDisplayAffinity(hwnd, Win32.WDA_EXCLUDEFROMCAPTURE) != 0);
+    }
+
+    /// <summary>
+    /// Shows a window that was hidden and is not part of captures. Windows 10 forgets half of that while a window is hidden:
+    /// it would be a black area in every capture from then on, also in those of other programs.
+    /// </summary>
+    public static void ShowAgain(this Window w)
+    {
+        w.Show();
+        w.ExcludeFromCapture();
+    }
 
     /// <summary>
     /// Lets the mouse reach the windows below, also those of other programs. The framework's InputRegion does nothing on

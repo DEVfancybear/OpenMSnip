@@ -25,6 +25,8 @@ public static partial class UiTests
         AppConfig.Directory = Path.Combine(home, "config");
         Log.Directory = Path.Combine(home, "logs");
         FrameSpool.Folder = Path.Combine(home, "recordings");
+        // Pictures for other programs are named after the second: runs side by side would write and delete the same files.
+        Environment.SetEnvironmentVariable("TMP", Directory.CreateDirectory(Path.Combine(home, "temp")).FullName);
         s_platform = new HeadlessPlatform();
         // The programs, the mouse and the clipboard of the user are out of reach for every test.
         OtherPrograms.Current = new FakePrograms { HasClipboard = false };

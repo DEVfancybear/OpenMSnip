@@ -297,7 +297,7 @@
   "Text and formulas": "Chữ và công thức",
   "Text background": "Nền chữ",
   "Text": "Chữ",
-  "The clipboard has nothing to pin": "Clipboard không có gì để ghim",
+  "There is nothing to pin. Copy a picture, a picture file or a text first": "Chưa có gì để ghim. Hãy sao chép một ảnh, tệp ảnh hoặc đoạn chữ trước",
   "The clipboard is in use by another program": "Clipboard đang được chương trình khác dùng",
   "The downloaded file is damaged. Nothing was changed": "Tệp tải về bị hỏng. Chưa có gì bị thay đổi",
   "The history is turned off in the settings": "Lịch sử đang tắt trong cài đặt",
@@ -405,6 +405,7 @@
   "Removes every mark. Undo brings them back": "Xoá mọi nét vẽ. Hoàn tác sẽ đưa chúng trở lại",
   "Clear all": "Xoá hết",
   "Take a color from the screen": "Lấy màu trên màn hình",
-  "Applies to windows. The capture tools have a setting of their own.": "Áp dụng cho cửa sổ. Thanh công cụ chụp có tuỳ chọn riêng.",
+  "Applies to windows.": "Áp dụng cho cửa sổ.",
+  "The toolbar on the screen and the tools for captures, recordings and pins.": "Thanh công cụ trên màn hình và các công cụ khi chụp, quay và ghim.",
   "Dark toolbars": "Thanh công cụ nền tối"
 }
