@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Numerics;
 using System.Runtime.InteropServices;
 using AwAUI;
 using OpenMSnip.Core;
@@ -47,6 +46,12 @@ public sealed class ScreenRecorder : IDisposable
     /// <summary>Very large pictures cannot be read more than 60 times a second.</summary>
     public static int Rate(int fps, PixelRect region) => Math.Clamp(fps, 1, Math.Max(region.Width, region.Height) > 2560 ? 60 : 120);
 
+    /// <summary>
+    /// The editor can still make an MP4 of a recording that began as a GIF. A multiple of the rate of the GIF gives it more
+    /// pictures, and those of the GIF keep equal distances.
+    /// </summary>
+    public static int RateFor(RecordingOptions options, bool video) => video ? options.Fps : options.GifFps * Math.Max(1, options.Fps / options.GifFps);
+
     void AddSound(bool microphone)
     {
         var track = AudioTrack.ToFile(FrameSpool.SoundFiles(_spool.FilePath)[microphone ? 1 : 0]);
@@ -77,22 +82,22 @@ public sealed class ScreenRecorder : IDisposable
         Win32.SetThreadExecutionState(Win32.ES_CONTINUOUS | Win32.ES_SYSTEM_REQUIRED | Win32.ES_DISPLAY_REQUIRED);
         try
         {
-            using var grabber = Simulated is null ? new ScreenCapture.Grabber(_region.Width, _region.Height) : null;
+            using var feed = Simulated is null ? new RegionFeed(_region, _cursor) : null;
+            if (feed is { IsFast: false }) Log.Info("record", "The graphics card does not offer the picture of this display; reading it through GDI");
             var pixels = new uint[_region.Width * _region.Height];
             double next = 0, step = 1000.0 / _fps;
+            // The next picture of the display is worth a short wait, because a tick can come just before it.
+            int patience = (int)Math.Min(step / 2, 8);
             while (!_stop)
             {
                 _wake.Wait();
                 if (_stop) break;
                 double now = _clock.Elapsed.TotalMilliseconds;
                 if (now < next) { Thread.Sleep(Math.Max(1, (int)(next - now))); continue; }
-                if (grabber is null) Simulated?.Invoke(_region, pixels, (long)now);
-                else
-                {
-                    grabber.Grab(_region.X, _region.Y, _cursor);
-                    Opaque(MemoryMarshal.Cast<byte, uint>(grabber.Pixels), pixels);
-                }
-                _spool.Add(pixels, (long)now);
+                bool changed = true;
+                if (feed is null) Simulated?.Invoke(_region, pixels, (long)now); else changed = feed.Read(pixels, patience);
+                // The time of the tick, not that of its small delay: an export then finds one frame for each of its own.
+                if (changed) _spool.Add(pixels, (long)next); else _spool.Still((long)next);
                 // A slow computer drops frames instead of falling behind.
                 next = Math.Max(next + step, now - step);
             }
@@ -108,14 +113,6 @@ public sealed class ScreenRecorder : IDisposable
             Win32.SetThreadExecutionState(Win32.ES_CONTINUOUS);
             Win32.timeEndPeriod(1);
         }
-    }
-
-    static void Opaque(ReadOnlySpan<uint> source, Span<uint> target)
-    {
-        var alpha = new Vector<uint>(0xFF000000);
-        int i = 0;
-        for (; i <= source.Length - Vector<uint>.Count; i += Vector<uint>.Count) (new Vector<uint>(source[i..]) | alpha).CopyTo(target[i..]);
-        for (; i < source.Length; i++) target[i] = source[i] | 0xFF000000;
     }
 
     /// <summary>Returns null when not a single frame was recorded.</summary>

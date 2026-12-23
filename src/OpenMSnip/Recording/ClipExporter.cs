@@ -127,7 +127,7 @@ public static class ClipExporter
                 else
                 {
                     if (frame >= plan.FrameCount) return;
-                    int index = f.IndexAt(plan.SourceTime(frame));
+                    int index = f.IndexAt(plan.ShownTime(frame));
                     if (picture is null || index != lastIndex)
                     {
                         f.Read(index, pixels);
@@ -151,6 +151,7 @@ public static class ClipExporter
         (profile.Video.Width, profile.Video.Height) = ((uint)size.Width, (uint)size.Height);
         (profile.Video.FrameRate.Numerator, profile.Video.FrameRate.Denominator) = ((uint)plan.Fps, 1);
         profile.Video.Bitrate = (uint)Math.Clamp((long)(size.Width * (long)size.Height * plan.Fps * 0.16), 1_500_000, 40_000_000);
+        profile.Video.ProfileId = H264ProfileIds.High;
         profile.Audio = sound is null ? null : AudioEncodingProperties.CreateAac(AudioTrack.Rate, 2, 160_000);
         using (var file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite))
         using (var stream = file.AsRandomAccessStream())
@@ -161,6 +162,8 @@ public static class ClipExporter
         }
         cancel.ThrowIfCancellationRequested();
         if (failure is not null) throw failure;
+        using var written = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
+        if (!VideoColors.Describe(written)) Log.Warn("clip", "The video does not say what its colors mean");
     }
 }
 

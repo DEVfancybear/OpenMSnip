@@ -125,7 +125,12 @@ sealed class RecordingSetup(RecordingSession session, Display display, Action<Re
 
     static void Set(Func<RecordingOptions, RecordingOptions> change) { App.Config.Recording = change(App.Config.Recording); App.SaveConfig(); }
 
-    static void SetFormat(RecordingFormat format) { App.Config.RecordingFormat = format; App.SaveConfig(); }
+    void SetFormat(RecordingFormat format)
+    {
+        App.Config.RecordingFormat = format;
+        App.SaveConfig();
+        (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint();
+    }
 
     /// <summary>GIF has no sound, so turning sound on chooses MP4.</summary>
     void ToggleSound(bool microphone)
@@ -201,7 +206,7 @@ sealed class RecordingSetup(RecordingSession session, Display display, Action<Re
             dc.FillCircle(p, 5.5f, Color.White);
             dc.FillCircle(p, 3.8f, s_tone);
         }
-        var text = TextRendering.Layout(session.Size + "  ·  " + L.T("Drag to move, double-click or Enter to start"), 12, Color.White, bold: true);
+        var text = TextRendering.Layout(session.Size + "  →  " + ClipDelivery.Outcome(session.Region, App.Config.RecordingFormat) + "  ·  " + L.T("Drag to move, double-click or Enter to start"), 12, Color.White, bold: true);
         float y = r.Y >= 34 ? r.Y - 32 : r.Y + 8, x = Math.Clamp(r.X, 4, MathF.Max(4, all.Right - text.Width - 24));
         dc.FillRoundRect(new RoundRect(new Rect(x, y, text.Width + 20, 24), 6), s_label);
         text.Paint(dc, new Point(x + 10, y + (24 - text.Height) / 2));

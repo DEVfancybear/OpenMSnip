@@ -123,6 +123,7 @@ public static partial class UiTests
             await Frames(200);
             var w = SetupWindow;
             Save(w, "recording-setup");
+            Equal("MP4 640 × 360, 30 fps", ClipDelivery.Outcome(session.Region, RecordingFormat.Mp4)); Equal("GIF 960 × 540, 12 fps", ClipDelivery.Outcome(new PixelRect(0, 0, 1920, 1080), RecordingFormat.Gif));
             var bar = Named(w, "Cancel").Parent!;
             T.Near(420, bar.GetBoundingClientRect().Center.X, 1); T.Near(468, bar.GetBoundingClientRect().Y, 1);
             await Drag(w, new Point(300, 200), new Point(340, 230)); Equal(new PixelRect(140, 130, 640, 360), session.Region);

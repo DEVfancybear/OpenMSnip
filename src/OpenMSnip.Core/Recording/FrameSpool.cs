@@ -166,11 +166,7 @@ public sealed class FrameSpool : IDisposable
             Duration = Math.Max(Duration, time);
             bool key = _entries.Count == 0;
             var area = key ? new PixelRect(0, 0, Width, Height) : Changed(_last, pixels, Width, Height);
-            if (area.Width == 0)
-            {
-                if (time - _told >= StillInterval) Write(time, default, false, []);
-                return false;
-            }
+            if (area.Width == 0) { Stay(time); return false; }
             if (++_sinceKey >= KeyInterval) { key = true; area = new PixelRect(0, 0, Width, Height); }
             if (key) _sinceKey = 0;
             pixels.CopyTo(_last);
@@ -180,6 +176,18 @@ public sealed class FrameSpool : IDisposable
             return true;
         }
     }
+
+    /// <summary>The screen still shows the last frame.</summary>
+    public void Still(long time)
+    {
+        lock (_lock)
+        {
+            Duration = Math.Max(Duration, time);
+            Stay(time);
+        }
+    }
+
+    void Stay(long time) { if (time - _told >= StillInterval) Write(time, default, false, []); }
 
     /// <summary>The rows of an area that one band compresses.</summary>
     static PixelRect Strip(PixelRect area, int band, int bands)

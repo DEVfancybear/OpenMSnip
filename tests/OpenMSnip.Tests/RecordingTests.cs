@@ -37,7 +37,7 @@ public static partial class RecordingTests
     {
         var folder = FrameSpool.Folder;
         FrameSpool.Folder = Directory.CreateTempSubdirectory("openmsnip-rec").FullName;
-        try { RunAll(); ClipTests(); }
+        try { RunAll(); ClipTests(); QualityTests(); }
         finally { Directory.Delete(FrameSpool.Folder, true); FrameSpool.Folder = folder; }
     }
 

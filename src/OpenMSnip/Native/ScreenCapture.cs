@@ -26,6 +26,8 @@ public static class ScreenCapture
         public int Height { get; }
         // SAFETY: the DIB section has 32 bits per pixel without padding and lives until Dispose.
         public unsafe ReadOnlySpan<byte> Pixels => new((void*)_bits, Width * Height * 4);
+        /// <summary>For pixels that come from elsewhere. GDI draws on them afterwards.</summary>
+        internal unsafe Span<byte> Target => new((void*)_bits, Width * Height * 4);
 
         public unsafe Grabber(int width, int height)
         {
@@ -49,7 +51,8 @@ public static class ScreenCapture
         /// <summary>Asks a window to draw itself with everything the graphics card adds to it (PW_RENDERFULLCONTENT).</summary>
         public bool GrabWindow(nint hwnd) => WindowPicture.PrintWindow(hwnd, _memory, 2) != 0;
 
-        unsafe void DrawCursor(int x, int y)
+        /// <summary>Draws the mouse pointer. The arguments are the place of the picture on the screen.</summary>
+        internal unsafe void DrawCursor(int x, int y)
         {
             Win32.CURSORINFO cursor;
             cursor.cbSize = (uint)sizeof(Win32.CURSORINFO);
@@ -58,6 +61,8 @@ public static class ScreenCapture
             Win32.DrawIconEx(_memory, cursor.ptScreenPos.X - x - (int)icon.xHotspot, cursor.ptScreenPos.Y - y - (int)icon.yHotspot, cursor.hCursor, 0, 0, 0, 0, 3);
             if (icon.hbmMask != 0) Win32.DeleteObject(icon.hbmMask);
             if (icon.hbmColor != 0) Win32.DeleteObject(icon.hbmColor);
+            // GDI may collect calls, but the pixels are read next.
+            Win32.GdiFlush();
         }
 
         /// <summary>GDI leaves the alpha byte undefined, so every pixel is made opaque.</summary>

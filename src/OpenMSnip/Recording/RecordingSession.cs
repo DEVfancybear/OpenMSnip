@@ -243,7 +243,7 @@ public sealed class RecordingSession
     void Begin()
     {
         var options = App.Config.Recording;
-        _recorder = new ScreenRecorder(_region, Video ? options.Fps : options.GifFps, options.ShowCursor, Video && options.SystemAudio, Video && options.Microphone, _display.Scale);
+        _recorder = new ScreenRecorder(_region, ScreenRecorder.RateFor(options, Video), options.ShowCursor, Video && options.SystemAudio, Video && options.Microphone, _display.Scale);
         _recorder.Failed += e => Ui.Post(() => Finish(RecordingTarget.Save, L.T("Recording stopped: {0}", e.Message)));
         _guard = new RecordingGuard(_recorder, reason => Finish(RecordingTarget.Save, reason));
         _ink = new InkLayer(_display, _region, new InkLayer.Commands(ToggleDrawing, TogglePause, () => Finish(RecordingTarget.Copy), Refresh, () => _panel?.BringToTop()));

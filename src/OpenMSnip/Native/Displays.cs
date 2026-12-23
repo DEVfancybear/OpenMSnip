@@ -50,6 +50,24 @@ public static class Displays
         return new Display(monitor, new string(info.szDevice), info.rcMonitor.ToPixelRect(), info.rcWork.ToPixelRect(), scale, (info.dwFlags & 1) != 0);
     }
 
+    /// <summary>Pictures a second of the fastest display, or 0 when it is not known.</summary>
+    public static unsafe int FastestRate()
+    {
+        if (Simulated is not null) return 0;
+        int fastest = 0;
+        foreach (var display in All())
+        {
+            Win32.DEVMODEW mode = default;
+            mode.dmSize = (ushort)sizeof(Win32.DEVMODEW);
+            // 0 and 1 stand for "whatever the display does by itself".
+            if (Win32.EnumDisplaySettingsW(display.Name, -1, &mode) != 0 && mode.dmDisplayFrequency > 1) fastest = Math.Max(fastest, WholeRate((int)mode.dmDisplayFrequency));
+        }
+        return fastest;
+    }
+
+    /// <summary>Windows cuts rates like 59.94 off.</summary>
+    internal static int WholeRate(int rate) => (rate + 1) % 10 == 0 || (rate + 1) % 12 == 0 ? rate + 1 : rate;
+
     public static Display At(int x, int y) => Simulated is { } simulated ? Nearest(simulated, x, y) : Describe(Win32.MonitorFromPoint(new POINT { X = x, Y = y }, 2)) ?? All()[0];
     public static Display UnderCursor() { var p = Win32.CursorPosition; return At(p.X, p.Y); }
 

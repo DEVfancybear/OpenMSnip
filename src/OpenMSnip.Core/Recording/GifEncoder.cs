@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using AwAUI;
 
 namespace OpenMSnip.Core;
@@ -62,6 +63,8 @@ public sealed class GifEncoder : IDisposable
     sealed class Frame(int width, int height)
     {
         const int Colors = 255, Unchanged = 255;
+        /// <summary>So many equal pixels side by side are an area. At most so many areas keep their exact color.</summary>
+        const int AreaRun = 8, Areas = 96;
 
         /// <summary>The pixels that share their upper five bits of each channel.</summary>
         struct Bucket { public long R, G, B; public int Count; }
@@ -81,6 +84,7 @@ public sealed class GifEncoder : IDisposable
         Bucket[]? _buckets;
         int[]? _used;
         byte[]? _nearest;
+        Dictionary<uint, int>? _areas;
         List<Box>? _boxes;
         PriorityQueue<int, double>? _next;
 
@@ -145,31 +149,66 @@ public sealed class GifEncoder : IDisposable
         static int BucketOf(uint p) => (int)((p >> 9 & 0x7C00) | (p >> 6 & 0x3E0) | (p >> 3 & 0x1F));
         static int Channel(int bucket, int axis) => bucket >> (10 - axis * 5) & 31;
 
+        /// <summary>
+        /// Gives the colors of backgrounds and other areas an entry of their own. A frame replaces only what changed, so a
+        /// background that is a little different in each frame would show where windows and menus were before.
+        /// </summary>
+        int KeepAreas(uint[]? before, uint[] pixels, PixelRect area)
+        {
+            _areas ??= [];
+            _areas.Clear();
+            _exact.Clear();
+            int changed = 0;
+            for (int y = area.Y; y < area.Y + area.Height; y++)
+                for (int at = y * width + area.X, end = at + area.Width; at < end;)
+                {
+                    uint p = pixels[at] | 0xFF000000;
+                    int from = at;
+                    while (at < end && (pixels[at] | 0xFF000000) == p && (before is null || (before[at] | 0xFF000000) != p)) at++;
+                    if (at == from) { at++; continue; }
+                    changed += at - from;
+                    if (at - from >= AreaRun) CollectionsMarshal.GetValueRefOrAddDefault(_areas, p, out _) += at - from;
+                }
+            int least = Math.Max(AreaRun * 4, changed / 4096);
+            foreach (var (color, _) in _areas.Where(a => a.Value >= least).OrderByDescending(a => a.Value).Take(Areas))
+            {
+                SetColor(_exact.Count, color >> 16, color >> 8, color);
+                _exact[color] = (byte)_exact.Count;
+            }
+            return _exact.Count;
+        }
+
         /// <summary>Finds the colors that fit best (median cut) and takes the nearest one for each pixel.</summary>
         void Reduce(uint[]? before, uint[] pixels, PixelRect area, Span<byte> indexes)
         {
             _buckets ??= new Bucket[1 << 15]; _used ??= new int[1 << 15]; _nearest ??= new byte[1 << 15]; _boxes ??= new(Colors); _next ??= new(Colors);
+            int kept = KeepAreas(before, pixels, area);
             Array.Clear(_buckets);
+            // Neighbours mostly have the same color. No opaque pixel is 0.
+            uint last = 0;
+            bool isKept = false;
             for (int y = area.Y; y < area.Y + area.Height; y++)
                 for (int at = y * width + area.X, end = at + area.Width; at < end; at++)
                 {
-                    uint p = pixels[at];
-                    if (before is not null && ((before[at] ^ p) & 0xFFFFFF) == 0) continue;
+                    uint p = pixels[at] | 0xFF000000;
+                    if (before is not null && (before[at] | 0xFF000000) == p) continue;
+                    if (p != last) (last, isKept) = (p, _exact.ContainsKey(p));
+                    if (isKept) continue;
                     ref var bucket = ref _buckets[BucketOf(p)];
                     bucket.Count++; bucket.R += p >> 16 & 255; bucket.G += p >> 8 & 255; bucket.B += p & 255;
                 }
             int count = 0;
             for (int b = 0; b < _buckets.Length; b++) if (_buckets[b].Count > 0) _used[count++] = b;
             var used = _used.AsSpan(0, count);
-            Cut(used, _buckets, _boxes, _next);
+            Cut(used, _buckets, _boxes, _next, Colors - kept);
             for (int k = 0; k < _boxes.Count; k++)
             {
                 long r = 0, g = 0, b = 0;
                 foreach (int c in used.Slice(_boxes[k].Start, _boxes[k].Length)) { r += _buckets[c].R; g += _buckets[c].G; b += _buckets[c].B; }
-                SetColor(k, r / _boxes[k].Pixels, g / _boxes[k].Pixels, b / _boxes[k].Pixels);
+                SetColor(kept + k, r / _boxes[k].Pixels, g / _boxes[k].Pixels, b / _boxes[k].Pixels);
             }
             // The nearest entry is often in a neighbouring box.
-            var colors = _palette.AsSpan(0, _boxes.Count * 3);
+            var colors = _palette.AsSpan(0, (kept + _boxes.Count) * 3);
             foreach (int c in used)
             {
                 ref readonly var bucket = ref _buckets[c];
@@ -180,18 +219,26 @@ public sealed class GifEncoder : IDisposable
                     if (distance < best) (best, _nearest[c]) = (distance, (byte)(k / 3));
                 }
             }
+            last = 0;
+            byte index = 0;
             for (int y = 0, i = 0; y < area.Height; y++)
                 for (int x = 0, at = (y + area.Y) * width + area.X; x < area.Width; x++, at++, i++)
-                    indexes[i] = before is not null && ((before[at] ^ pixels[at]) & 0xFFFFFF) == 0 ? (byte)Unchanged : _nearest[BucketOf(pixels[at])];
+                {
+                    uint p = pixels[at] | 0xFF000000;
+                    if (before is not null && (before[at] | 0xFF000000) == p) { indexes[i] = Unchanged; continue; }
+                    if (p != last) { last = p; if (!_exact.TryGetValue(p, out index)) index = _nearest[BucketOf(p)]; }
+                    indexes[i] = index;
+                }
         }
 
-        /// <summary>Splits the box with the widest range and the most pixels until every color of the palette has one.</summary>
-        static void Cut(Span<int> used, Bucket[] buckets, List<Box> boxes, PriorityQueue<int, double> next)
+        /// <summary>Splits the box with the widest range and the most pixels until there are as many as colors.</summary>
+        static void Cut(Span<int> used, Bucket[] buckets, List<Box> boxes, PriorityQueue<int, double> next, int colors)
         {
             boxes.Clear();
             next.Clear();
+            if (used.IsEmpty) return;
             Measure(used, 0, used.Length, 0);
-            while (boxes.Count < Colors && next.TryDequeue(out int at, out _))
+            while (boxes.Count < colors && next.TryDequeue(out int at, out _))
             {
                 var box = boxes[at];
                 var list = used.Slice(box.Start, box.Length);

@@ -2,10 +2,20 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-23
+
+### Changed
+
+- **Recordings reach the frame rate that is set, up to that of the display.** The picture now comes from the graphics card. Before, a whole Full HD screen could be read only about 32 times a second, whatever was chosen. A display with 60 Hz shows 60 pictures a second, so 120 fps gives more different ones only on a faster display; the setting now says so. HDR and rotated displays, and regions across two displays, are still read the old way.
+- Recordings that are made smaller stay sharper. This matters most for text in a GIF, whose longest side is at most 960 pixels unless "GIF size" is changed.
+- Before a recording starts, the label at the region says what the file will be, for example "GIF 960 x 540, 25 fps". The settings for MP4 do not apply to a GIF.
+- Pictures saved as JPEG keep the full resolution of their colors, so colored text has clean edges. The files are larger.
 
 ### Fixed
 
+- Frames were lost and others shown twice when a recording was written, because the times of recording and file did not match. At 60 fps about a quarter of the pictures was missing, and a GIF with 25 fps stuttered.
+- Flat areas of a GIF changed their color slightly from frame to frame, which left faint rectangles.
+- MP4 files did not say which colors they use, so some players showed them slightly wrong.
 - "Undo" after adding a picture or a text to the shelf that was there already removed the earlier one too. It is now back at its place.
 
 ## [0.2.2] - 2026-12-23

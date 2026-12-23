@@ -55,10 +55,12 @@
   "The longest side of the file": "Tính theo cạnh dài nhất của tệp",
   "The recording is about to begin": "Sắp bắt đầu quay",
   "The recording was discarded": "Đã bỏ bản quay",
+  "Text gets soft when the recorded region is larger. The original size keeps it sharp.": "Chữ sẽ mờ khi vùng quay lớn hơn mức này. Chọn \"Kích thước gốc\" để giữ nét.",
   "Time line": "Dòng thời gian",
   "Too close to the end of a part": "Quá gần đầu hoặc cuối đoạn",
   "When the shortcut ends the recording or a GIF is full": "Khi dừng bằng phím tắt hoặc GIF hết thời gian",
   "Windows may not allow programs to use it": "Có thể Windows chưa cho phép ứng dụng dùng micro",
   "Writing the file… {0} %": "Đang ghi tệp… {0} %",
+  "Your display shows {0} pictures a second. A recording cannot have more different ones.": "Màn hình của bạn hiện {0} hình mỗi giây. Bản quay không thể có nhiều hình khác nhau hơn.",
   "{0} parts": "{0} đoạn"
 }

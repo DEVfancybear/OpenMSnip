@@ -16,6 +16,8 @@ public static class PictureCodecs
 {
     /// <summary>WICHeifCompressionAV1, which turns a HEIF file into an AVIF file.</summary>
     const byte Av1 = 3;
+    /// <summary>WICJpegYCrCbSubsampling444.</summary>
+    const byte FullColors = 3;
     const long MaxPixels = 250_000_000;
 
     // Replaced by tests, because most computers have no codec for HEIC and AVIF.
@@ -59,6 +61,8 @@ public static class PictureCodecs
         var info = format.Info();
         var options = new BitmapPropertySet();
         if (info.Quality is { } quality) options["ImageQuality"] = new BitmapTypedValue(quality, PropertyType.Single);
+        // Without this option the encoder halves the resolution of the colors, and colored text gets dirty edges.
+        if (format == ExportFormat.Jpeg) options["JpegYCrCbSubsampling"] = new BitmapTypedValue(FullColors, PropertyType.UInt8);
         if (format == ExportFormat.Avif) options["HeifCompressionMethod"] = new BitmapTypedValue(Av1, PropertyType.UInt8);
         var id = format switch { ExportFormat.Jpeg => BitmapEncoder.JpegEncoderId, ExportFormat.Bmp => BitmapEncoder.BmpEncoderId, ExportFormat.Tiff => BitmapEncoder.TiffEncoderId, _ => BitmapEncoder.HeifEncoderId };
         using var stream = new InMemoryRandomAccessStream();

@@ -216,10 +216,10 @@ public sealed partial class SettingsView : Component
         [
             Card(
                 Choice(L.T("Format"), null, [(RecordingFormat.Gif, "GIF"), (RecordingFormat.Mp4, "MP4")], C.RecordingFormat, v => C.RecordingFormat = v),
-                Choice(L.T("MP4 frame rate"), null, [(15, "15 fps"), (24, "24 fps"), (30, "30 fps"), (60, "60 fps"), (120, "120 fps")], r.Fps, v => C.Recording = C.Recording with { Fps = v }),
+                Choice(L.T("MP4 frame rate"), Displays.FastestRate() is > 0 and var rate ? L.T("Your display shows {0} pictures a second. A recording cannot have more different ones.", rate) : null, [(15, "15 fps"), (24, "24 fps"), (30, "30 fps"), (60, "60 fps"), (120, "120 fps")], r.Fps, v => C.Recording = C.Recording with { Fps = v }),
                 Choice(L.T("GIF frame rate"), null, [(8, "8 fps"), (10, "10 fps"), (12, "12 fps"), (15, "15 fps"), (20, "20 fps"), (25, "25 fps")], r.GifFps, v => C.Recording = C.Recording with { GifFps = v }),
                 Choice(L.T("MP4 size"), L.T("The longest side of the file"), Sizes(), r.VideoSize, v => C.Recording = C.Recording with { VideoSize = v }),
-                Choice(L.T("GIF size"), null, Sizes(), r.GifSize, v => C.Recording = C.Recording with { GifSize = v }),
+                Choice(L.T("GIF size"), L.T("Text gets soft when the recorded region is larger. The original size keeps it sharp."), Sizes(), r.GifSize, v => C.Recording = C.Recording with { GifSize = v }),
                 Choice(L.T("After recording"), L.T("When the shortcut ends the recording or a GIF is full"), [(RecordingTarget.Edit, L.T("Open the editor")), (RecordingTarget.Copy, L.T("Copy the file")), (RecordingTarget.Save, L.T("Save")), (RecordingTarget.SaveAs, L.T("Save as…"))], r.Finish, v => C.Recording = C.Recording with { Finish = v })),
             Group(L.T("Picture")),
             Card(

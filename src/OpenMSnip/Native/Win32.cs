@@ -38,6 +38,9 @@ public static partial class Win32
     public static readonly nint HWND_TOPMOST = -1, HWND_NOTOPMOST = -2;
 
     [LibraryImport("user32.dll")] public static unsafe partial int EnumDisplayMonitors(nint hdc, nint clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint data);
+    /// <summary>Only the fields that are used, at their places.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 220)] public struct DEVMODEW { [FieldOffset(68)] public ushort dmSize; [FieldOffset(184)] public uint dmDisplayFrequency; }
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static unsafe partial int EnumDisplaySettingsW(string device, int mode, DEVMODEW* settings);
     [LibraryImport("user32.dll")] public static unsafe partial int GetMonitorInfoW(nint monitor, MONITORINFOEXW* info);
     [LibraryImport("user32.dll")] public static partial nint MonitorFromPoint(POINT pt, uint flags);
     [LibraryImport("shcore.dll")] public static partial int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
@@ -49,6 +52,7 @@ public static partial class Win32
     [LibraryImport("gdi32.dll")] public static partial int DeleteObject(nint obj);
     [LibraryImport("gdi32.dll")] public static partial int DeleteDC(nint dc);
     [LibraryImport("gdi32.dll", SetLastError = true)] public static partial int BitBlt(nint dst, int x, int y, int w, int h, nint src, int sx, int sy, uint rop);
+    [LibraryImport("gdi32.dll")] public static partial int GdiFlush();
     [LibraryImport("user32.dll")] public static partial int GetCursorPos(out POINT p);
     [LibraryImport("user32.dll")] public static partial int SetCursorPos(int x, int y);
     [LibraryImport("user32.dll")] public static unsafe partial int GetCursorInfo(CURSORINFO* info);

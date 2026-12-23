@@ -109,6 +109,14 @@ public static partial class UiTests
                 True(file.Bgra[^4] > 250 && file.Bgra[^3] > 250 && file.Bgra[^2] > 250, $"{format} is white where nothing was"); True(file.Bgra[2] > 245 && Math.Abs(file.Bgra[0] - 127) < 8, $"{format} is light red");
             }
         }));
+        await TestAsync("ui save: thin colored lines keep their color in a JPEG", () => WithSaveFolder(async folder =>
+        {
+            using var picture = Pixels.Render(new PixelSize(64, 64), 1, dc => { for (int x = 0; x < 64; x += 4) dc.FillRect(new Rect(x, 0, 1, 64), Color.Parse("#ff6050")); }, Color.Parse("#101418"));
+            var file = await ReadBack(await ImageActions.WriteAsync(picture, Path.Combine(folder, "a.jpg"))); var expected = ImageActions.OpaqueBgra(picture);
+            int worst = 0;
+            for (int i = 0; i < expected.Length; i++) worst = Math.Max(worst, Math.Abs(expected[i] - file.Bgra[i]));
+            True(worst < 40, $"largest difference {worst}");
+        }));
         await TestAsync("ui save: the extension decides about the format", () => WithSaveFolder(async folder =>
         {
             using var picture = Article();

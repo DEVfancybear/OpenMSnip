@@ -15,12 +15,22 @@ public static class ClipDelivery
     public static string SizeName(int size) => size == 0 ? L.T("Original size") : $"≤ {size} px";
 
     /// <summary>The whole recording with the frame rate and size of the settings.</summary>
-    public static ClipPlan DefaultPlan(Clip clip, RecordingFormat format)
+    public static ClipPlan DefaultPlan(Clip clip, RecordingFormat format) => DefaultPlan(clip.Frames.Width, clip.Frames.Height, clip.Frames.Duration, format);
+
+    static ClipPlan DefaultPlan(int width, int height, long duration, RecordingFormat format)
     {
         var o = App.Config.Recording;
         bool video = format == RecordingFormat.Mp4;
-        var whole = new PixelRect(0, 0, clip.Frames.Width, clip.Frames.Height);
-        return new ClipPlan(0, Math.Max(1, clip.Frames.Duration), 1, video ? ScreenRecorder.Rate(o.Fps, whole) : o.GifFps, ClipPlan.ScaleFor(whole, video ? o.VideoSize : o.GifSize));
+        var whole = new PixelRect(0, 0, width, height);
+        return new ClipPlan(0, Math.Max(1, duration), 1, video ? ScreenRecorder.Rate(o.Fps, whole) : o.GifFps, ClipPlan.ScaleFor(whole, video ? o.VideoSize : o.GifSize));
+    }
+
+    /// <summary>What the file of a region will be, as "GIF 960 × 463, 25 fps". A limited size makes text soft, so it is said before.</summary>
+    public static string Outcome(PixelRect region, RecordingFormat format)
+    {
+        var plan = DefaultPlan(region.Width, region.Height, 1, format);
+        var size = plan.Size(region.Width, region.Height, format == RecordingFormat.Mp4);
+        return $"{Extension(format).ToUpperInvariant()} {size.Width} × {size.Height}, {plan.Fps} fps";
     }
 
     static string Extension(RecordingFormat format) => format == RecordingFormat.Gif ? "gif" : "mp4";
