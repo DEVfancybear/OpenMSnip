@@ -281,7 +281,7 @@ public static partial class UiTests
                 True(Press(PhysicalKey.Escape)); await Frames(100); Equal(RecordingState.Ready, session.State);
                 session.Start(); await Frames(100); True(Press(PhysicalKey.Enter)); await WaitFor(() => session.State == RecordingState.Recording, "the recording", 2);
                 True(!Press(PhysicalKey.Enter) && !Press(PhysicalKey.Escape), "the keys belong to the recorded program");
-                Equal("OpenMSnip is recording. Click to finish.", tray.ToolTip); True(tray.Icon!.Sample(23, 23) is { R: > 200, G: < 110 }, "a red dot");
+                Equal("OpenMSnip is recording. Click to finish.", tray.ToolTip); int dot = tray.Icon!.Width * 22 / 32; True(tray.Icon.Sample(dot, dot) is { R: > 200, G: < 110 }, "a red dot");
                 await Frames(300); await Menu("Finish and copy the recording"); await WaitFor(() => !RecordingSession.IsActive, "the file", 20);
                 Equal("OpenMSnip", tray.ToolTip); True(tray.Menu!.Items.All(i => i.Text != "Discard the recording")); Equal(1, s_platform.HeadlessClipboard.Files.Count);
                 App.Config.Recording = App.Config.Recording with { Countdown = false }; await Recorded(); await Menu("Discard the recording"); True(!RecordingSession.IsActive);
