@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Platform;
@@ -138,6 +139,32 @@ public static partial class CoreTests
             int step = 0;
             for (int x = b.Width / 4; x < b.Width * 3 / 4; x++) step = Math.Max(step, Math.Abs(b.Sample(x, b.Height / 2).R - b.Sample(x - 1, b.Height / 2).R));
             True(step < 6, $"contrast left: {step}");
+        });
+        Test("pixels: a smaller picture stays sharp and keeps its colors and its transparent parts", () =>
+        {
+            foreach (var format in (PixelFormat[])[PixelFormat.Bgra8888, PixelFormat.Rgba8888])
+                foreach (float scale in (float[])[1.25f, 1.5f, 1.75f, 2, 3])
+                {
+                    // From left to right: nothing, half covered orange, black, white. Colors are stored multiplied with the opacity.
+                    const int w = 481, h = 61;
+                    const uint half = 0x80804000;
+                    uint[] parts = [0, half, 0xFF000000, 0xFFFFFFFF];
+                    using var picture = new Bitmap(new PixelSize(w, h), format);
+                    for (int y = 0; y < h; y++) { var row = MemoryMarshal.Cast<byte, uint>(picture.GetRow(y)); for (int x = 0; x < w; x++) row[x] = parts[x * 4 / w]; }
+                    var size = new PixelSize((int)MathF.Round(w / scale), (int)MathF.Round(h / scale));
+                    using var small = picture.Reduce(size.Width, size.Height);
+                    Equal((size, format), (small.Size, small.Format));
+                    var first = MemoryMarshal.Cast<byte, uint>(small.GetRow(0))[..size.Width].ToArray();
+                    int between = 0;
+                    foreach (uint p in first)
+                    {
+                        if (!parts.Contains(p)) between++;
+                        True(Math.Max(p >> 16 & 255, Math.Max(p >> 8 & 255, p & 255)) <= p >> 24, $"{p:X8} is brighter than its opacity allows at {scale}");
+                    }
+                    True(between <= 12, $"{between} mixed pixels at three edges at {scale}");
+                    for (int part = 0; part < 4; part++) Equal(parts[part], first[(part * 2 + 1) * size.Width / 8], $"part {part} at {scale}");
+                    for (int y = 1; y < size.Height; y++) True(MemoryMarshal.Cast<byte, uint>(small.GetRow(y))[..size.Width].SequenceEqual(first), $"row {y} at {scale}");
+                }
         });
         Test("pixels: rotate and flip", () =>
         {

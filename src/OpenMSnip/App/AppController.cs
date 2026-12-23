@@ -169,12 +169,11 @@ public sealed partial class AppController(Action shutdown)
     internal void OnCaptured(CaptureResult result) => Ui.Run("capture", () => DeliverAsync(result));
 
     /// <summary>The picture with its marks, in the size that the settings ask for.</summary>
-    static Task<Bitmap> FinishedAsync(CaptureResult r) => Task.Run(() =>
+    static Task<Bitmap> FinishedAsync(CaptureResult r)
     {
-        float scale = r.Display.Scale;
-        var image = r.Render();
-        return App.Config.ExportAt1x && scale > 1.01f && r.Action != CaptureAction.Pin ? image.Resize((int)(image.Width / scale), (int)(image.Height / scale)) : image;
-    });
+        bool unscaled = App.Config.ExportAt1x && r.Action != CaptureAction.Pin;
+        return Task.Run(() => unscaled ? r.RenderUnscaled() : r.Render());
+    }
 
     /// <param name="unseen">The user did not see on the screen what was taken.</param>
     async Task DeliverAsync(CaptureResult r, bool unseen = false)

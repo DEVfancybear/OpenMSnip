@@ -54,6 +54,6 @@ The last line writes `docs/icon.png` and `docs/social-preview.png`, the picture 
 ## Publish a release
 
 1. Raise `Version` in `Directory.Build.props` and add a section with the same number to `CHANGELOG.md`.
-2. Push a tag with that number, for example `v0.3.0`.
+2. Push a tag with that number, for example `v0.3.1`.
 
 GitHub then builds the native program, runs the tests with it and publishes both files with the section as release notes.

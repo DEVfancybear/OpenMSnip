@@ -35,6 +35,17 @@ public sealed record CaptureResult(CaptureCommand Command, Display Display, Bitm
     public PixelRect? Place => Options.Backdrop != BackdropStyle.None ? null
         : Window is { } w ? new PixelRect(Region.X - WindowCard.Margin(WindowCard.Side, Display.Scale), Region.Y - WindowCard.Margin(WindowCard.Top, Display.Scale), w.Width, w.Height) : Region;
     public Bitmap Render() => Window ?? AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, Options);
+    /// <summary>The picture in the size that it would have on a display with 100 %.</summary>
+    public Bitmap RenderUnscaled()
+    {
+        var image = Render();
+        float scale = Display.Scale;
+        if (scale <= 1.01f) return image;
+        var smaller = image.Reduce(Math.Max(1, (int)MathF.Round(image.Width / scale)), Math.Max(1, (int)MathF.Round(image.Height / scale)));
+        // A whole screen with 200 % takes 32 MB.
+        if (image != Window) image.Dispose();
+        return smaller;
+    }
     /// <summary>
     /// The region for text recognition and translation: without decoration, but with its marks. What the user covered must
     /// stay covered, because the picture may go to a service.

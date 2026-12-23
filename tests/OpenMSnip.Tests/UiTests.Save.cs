@@ -6,6 +6,7 @@ using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Capture;
 using OpenMSnip.Core;
+using OpenMSnip.Native;
 using OpenMSnip.Recording;
 using OpenMSnip.Services;
 using Windows.Graphics.Imaging;
@@ -116,6 +117,26 @@ public static partial class UiTests
             int worst = 0;
             for (int i = 0; i < expected.Length; i++) worst = Math.Max(worst, Math.Abs(expected[i] - file.Bgra[i]));
             True(worst < 40, $"largest difference {worst}");
+        }));
+        await TestAsync("ui save: at 100 % a capture has the size that it has on a normal display", () => WithSaveFolder(async folder =>
+        {
+            var display = new Display(1, "test", new PixelRect(0, 0, 960, 540), new PixelRect(0, 0, 960, 500), 1.5f, true);
+            bool before = App.Config.ExportAt1x; var format = App.Config.ExportFormat; App.Config.ExportFormat = ExportFormat.Png;
+            try
+            {
+                foreach (var (small, options) in new[] { (true, new ExportOptions()), (true, new ExportOptions { CornerRadius = 12 }), (false, new ExportOptions()) })
+                {
+                    App.Config.ExportAt1x = small;
+                    var taken = new CaptureResult(CaptureAction.QuickSave, display, Desktop(960, 540), new Rect(20, 20, 200, 121), [], options);
+                    int count = SavedNames().Length; App.Controller.OnCaptured(taken); await WaitFor(() => SavedNames().Length > count, "the file");
+                    using var expected = small ? taken.RenderUnscaled() : taken.Render();
+                    Equal(small ? new PixelSize(200, 121) : new PixelSize(300, 182), expected.Size, "size"); Equal(options.CornerRadius > 0, expected.HasTransparency(), "round corners");
+                    // With the opacity, which CheckSaved leaves out.
+                    var file = await ReadBack(Directory.GetFiles(folder).OrderBy(File.GetLastWriteTimeUtc).Last());
+                    Equal((expected.Width, expected.Height), (file.Width, file.Height)); True(expected.StraightBgra().AsSpan().SequenceEqual(file.Bgra), $"the file holds the picture, small {small}, corners {options.CornerRadius}");
+                }
+            }
+            finally { (App.Config.ExportAt1x, App.Config.ExportFormat) = (before, format); }
         }));
         await TestAsync("ui save: the extension decides about the format", () => WithSaveFolder(async folder =>
         {

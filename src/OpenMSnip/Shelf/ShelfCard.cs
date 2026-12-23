@@ -100,7 +100,7 @@ sealed class ShelfCard(ShelfView shelf, StoredItem item, int order) : Component
     {
         if (HostWindow is not { } window) return;
         shelf.IsBusy = true;
-        try { Menu().Show(window); } finally { shelf.IsBusy = false; }
+        Menu().Show(window, closed: () => shelf.IsBusy = false);
     }
 
     PopupMenu Menu()

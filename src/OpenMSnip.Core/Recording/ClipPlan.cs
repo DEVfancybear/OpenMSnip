@@ -111,72 +111,20 @@ public static class VideoFrames
             for (int y = 0; y < height; y++) source.AsSpan(first + y * stride, width).CopyTo(target.AsSpan(y * size.Width));
             return;
         }
-        var (across, down) = (new Kernel(part.Width, width, scale), new Kernel(part.Height, height, scale));
+        var (across, down) = (new Reduction.Kernel(part.Width, width, scale), new Reduction.Kernel(part.Height, height, scale));
         Parallel.For(0, height, () => new float[part.Width * 4], (y, _, line) =>
         {
             // First the rows that this one is made of, then the pixels in it.
             Array.Clear(line);
             var rows = down.Weights(y);
-            for (int j = 0; j < rows.Length; j++) AddRow(MemoryMarshal.AsBytes(source.AsSpan(first + (down.Start(y) + j) * stride, part.Width)), rows[j], line);
-            var pixels = MemoryMarshal.Cast<float, Vector4>(line);
+            for (int j = 0; j < rows.Length; j++) Reduction.AddRow(MemoryMarshal.AsBytes(source.AsSpan(first + (down.Start(y) + j) * stride, part.Width)), rows[j], line);
             for (int x = 0; x < width; x++)
             {
-                var sum = Vector4.Zero;
-                var weights = across.Weights(x);
-                var covered = pixels.Slice(across.Start(x), weights.Length);
-                for (int i = 0; i < covered.Length; i++) sum += covered[i] * weights[i];
-                sum = Vector4.Clamp(sum + new Vector4(0.5f), Vector4.Zero, new Vector4(255));
-                target[y * size.Width + x] = 0xFF000000 | (uint)sum.Z << 16 | (uint)sum.Y << 8 | (uint)sum.X;
+                var p = Reduction.Pixel(line, across, x);
+                target[y * size.Width + x] = 0xFF000000 | (uint)p.Z << 16 | (uint)p.Y << 8 | (uint)p.X;
             }
             return line;
         }, static _ => { });
-    }
-
-    /// <summary>Adds a row of bytes with a weight.</summary>
-    static void AddRow(ReadOnlySpan<byte> row, float weight, Span<float> line)
-    {
-        int i = 0, n = Vector<float>.Count;
-        for (; i <= row.Length - Vector<byte>.Count; i += Vector<byte>.Count)
-        {
-            Vector.Widen(new Vector<byte>(row[i..]), out var low, out var high);
-            Vector.Widen(low, out var a, out var b);
-            Vector.Widen(high, out var c, out var d);
-            Add(a, weight, line[i..]); Add(b, weight, line[(i + n)..]); Add(c, weight, line[(i + n * 2)..]); Add(d, weight, line[(i + n * 3)..]);
-        }
-        for (; i < row.Length; i++) line[i] += row[i] * weight;
-
-        static void Add(Vector<uint> values, float weight, Span<float> line) => (new Vector<float>(line) + Vector.ConvertToSingle(Vector.AsVectorInt32(values)) * weight).CopyTo(line);
-    }
-
-    /// <summary>
-    /// How much each source pixel counts for a pixel of a smaller picture (Catmull-Rom). An average of the covered pixels would
-    /// make small text soft, and uneven when the sizes do not divide.
-    /// </summary>
-    sealed class Kernel
-    {
-        readonly int _taps;
-        readonly int[] _starts;
-        readonly float[] _weights;
-
-        public Kernel(int from, int to, float scale)
-        {
-            _taps = Math.Min(from, (int)MathF.Ceiling(4 / scale) + 1);
-            (_starts, _weights) = (new int[to], new float[to * _taps]);
-            for (int i = 0; i < to; i++)
-            {
-                float center = (i + 0.5f) / scale - 0.5f, sum = 0;
-                int start = _starts[i] = Math.Clamp((int)MathF.Ceiling(center - 2 / scale), 0, from - _taps);
-                var weights = _weights.AsSpan(i * _taps, _taps);
-                for (int k = 0; k < _taps; k++) sum += weights[k] = Cubic(MathF.Abs(start + k - center) * scale);
-                // One color stays exactly the same color.
-                foreach (ref float w in weights) w /= sum;
-            }
-        }
-
-        public int Start(int i) => _starts[i];
-        public ReadOnlySpan<float> Weights(int i) => _weights.AsSpan(i * _taps, _taps);
-
-        static float Cubic(float x) => x < 1 ? (1.5f * x - 2.5f) * x * x + 1 : x < 2 ? ((-0.5f * x + 2.5f) * x - 4) * x + 2 : 0;
     }
 
     /// <summary>BGRA to NV12 with BT.709 limited range. Width and height are even.</summary>

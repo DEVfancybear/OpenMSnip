@@ -28,6 +28,7 @@ sealed class MainBar : Component
     sealed record Command(string Icon, string Caption, string Name, Action Run, GlobalAction? Shortcut = null, bool Primary = false, bool Menu = false)
     {
         public float Width { get; } = MathF.Max(48, MathF.Ceiling(TextRendering.Layout(Caption, 11, Color.White, bold: true).Width) + 16);
+        public Ref<Element> Button { get; } = new();
         public string Tip => Shortcut is { } s && App.Config.HotKeysEnabled && App.Config.HotKey(s) is { } key ? $"{Name} ({key.Display})" : Name;
     }
 
@@ -215,33 +216,43 @@ sealed class MainBar : Component
         Ui.After(120, command.Run);
     }
 
+    /// <summary>Where the menu of a button belongs: beside the bar, at the button.</summary>
+    PixelRect Below(string icon)
+    {
+        var r = Bounds;
+        float s = Displays.At(r.X + r.Width / 2, r.Y + r.Height / 2).Scale;
+        var button = Array.Find(_all, c => c.Icon == icon)?.Button.Current?.GetBoundingClientRect() ?? new Rect(Shadow, 0, 1, 1);
+        return new PixelRect(r.X + (int)(button.X * s), r.Y + (int)(Shadow * s), (int)(button.Width * s), r.Height - (int)(Shadow * s) * 2);
+    }
+
     static void ShowDelays()
     {
         if (s_current is not { } bar) return;
         var menu = new PopupMenu();
-        foreach (int s in AppConfig.Delays.Append(App.Config.DelaySeconds).Distinct().Order()) menu.Add(L.T("After {0} seconds", s), () => App.Controller.StartDelayed(s));
-        menu.Show(bar._window);
+        foreach (int s in AppConfig.Delays.Append(App.Config.DelaySeconds).Distinct().Order()) menu.Add(L.T("After {0} seconds", s), () => App.Controller.StartDelayed(s), icon: "timer");
+        menu.Show(bar._window, bar.Below("timer"));
     }
 
     static void ShowMore()
     {
         if (s_current is not { } bar) return;
         new PopupMenu()
-            .Add(L.T("Last region again"), () => Later(() => App.Controller.Run(GlobalAction.RepeatCapture)))
-            .Add(L.T("Save the full screen as a file"), () => Later(() => App.Controller.CaptureFullScreen(FullScreenOutput.Save)))
+            .Add(L.T("Last region again") + Key(GlobalAction.RepeatCapture), () => Later(() => App.Controller.Run(GlobalAction.RepeatCapture)), icon: "retry")
+            .Add(L.T("Save the full screen as a file"), () => Later(() => App.Controller.CaptureFullScreen(FullScreenOutput.Save)), icon: "save")
             .Separator()
-            .Add(L.T("Translate text"), () => Translation.TranslateView.Show(""))
-            .Add(L.T("Formula to LaTeX"), () => App.Controller.Run(GlobalAction.Latex))
+            .Add(L.T("Translate text"), () => Translation.TranslateView.Show(""), icon: "translate")
+            .Add(L.T("Formula to LaTeX") + Key(GlobalAction.Latex), () => App.Controller.Run(GlobalAction.Latex), icon: "formula")
             .Separator()
-            .Add(L.T("Join pictures"), () => Shelf.CollageView.Show([]))
-            .Add(L.T("Open screenshot folder"), AppController.OpenFolder)
+            .Add(L.T("Join pictures"), () => Shelf.CollageView.Show([]), icon: "collage")
+            .Add(L.T("Open screenshot folder"), AppController.OpenFolder, icon: "folder")
             .Separator()
-            .Add(L.T("Quick tips"), Settings.TipsView.Show)
-            .Add(L.T("Quit OpenMSnip"), App.Controller.Quit)
-            .Show(bar._window);
+            .Add(L.T("Quick tips"), Settings.TipsView.Show, icon: "bulb")
+            .Add(L.T("Quit OpenMSnip"), App.Controller.Quit, icon: "close")
+            .Show(bar._window, bar.Below("more"));
 
-        // The menu fades out for a moment.
-        static void Later(Action action) => Ui.After(250, action);
+        static string Key(GlobalAction action) => App.Config.HotKeysEnabled && App.Config.HotKey(action) is { } key ? "\t" + key.Display : "";
+        // The window of the menu has to be gone from the screen.
+        static void Later(Action action) => Ui.After(120, action);
     }
 
     // ---- view ----
@@ -272,7 +283,7 @@ sealed class MainBar : Component
 
     Node Button(Command c) => new Div
     {
-        Key = c.Icon, Class = ClassValue.Cx("mb-button", ("primary", c.Primary), ("chosen", _chosen >= 0 && _all[_chosen] == c)), Style = $"width: {c.Width:0}px", Role = Role.Button, AriaLabel = c.Name,
+        Key = c.Icon, Ref = c.Button, Class = ClassValue.Cx("mb-button", ("primary", c.Primary), ("chosen", _chosen >= 0 && _all[_chosen] == c)), Style = $"width: {c.Width:0}px", Role = Role.Button, AriaLabel = c.Name,
         Children = [new Div { Class = "mb-icon", Children = c.Menu ? [Icons.Get(c.Icon, 19), Icons.Get("chevron-down", 9)] : [Icons.Get(c.Icon, 19)] }, new Text(c.Caption) { Class = "mb-caption" }],
         OnClick = e => { e.StopPropagation(); Do(c); }, OnPointerDown = e => e.StopPropagation(), OnPointerEnter = _ => Hint(c.Tip), OnPointerLeave = _ => Hint(null),
     };

@@ -2,6 +2,17 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-23
+
+### Changed
+
+- **Menus have the look of the toolbar.** "More" and "Delay" in the toolbar, and the menus of pins, the shelf, the history, the picture viewer and the editor, were menus of Windows in its old style. They now follow the light or dark setting of the tools, and those of the toolbar have symbols and open at their button. Arrow keys, Enter and Esc work as before, and Home and End go to the first and the last entry.
+- "Last region again" and "Formula to LaTeX" show their shortcuts in "More" when they have one.
+
+### Fixed
+
+- "Save at 100 % scale" made text soft. Captures from displays with 125 % to 175 % are sharper now, most of all with 150 %.
+
 ## [0.3.0] - 2026-12-23
 
 ### Changed
