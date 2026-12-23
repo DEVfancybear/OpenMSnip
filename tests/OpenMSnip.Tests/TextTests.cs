@@ -136,6 +136,11 @@ public static class TextTests
                 .Concat(Enum.GetValues<GlobalAction>().Select(a => { L.SetLanguage(AppLanguage.English); return a.Title(); })).Concat(Enum.GetValues<CanvasAction>().Select(a => a.Title()))
                 .Distinct().Where(s => !L.Vietnamese.ContainsKey(s)).ToList();
             True(missing.Count == 0, "missing: " + string.Join(" | ", missing));
+            // Texts that nobody shows any more, and texts in two files, are removed.
+            var sources = string.Join('\n', Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\")).Select(File.ReadAllText));
+            var known = Directory.EnumerateFiles(Path.Combine(root.FullName, "src", "OpenMSnip.Core", "Resources"), "vi*.json").SelectMany(f => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject().Select(p => p.Key)).ToList();
+            var unused = known.Where(s => !sources.Contains('"' + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n") + '"')).ToList();
+            True(unused.Count == 0, "unused: " + string.Join(" | ", unused)); Equal("", string.Join(" | ", known.CountBy(s => s).Where(p => p.Value > 1).Select(p => p.Key)), "in two files");
             L.SetLanguage(AppLanguage.Vietnamese); Equal("Đã lưu: a.png", L.T("Saved: {0}", "a.png")); L.SetLanguage(AppLanguage.English); Equal("Undo", L.T("Undo"));
         });
         Test("qr: code words and check words of the standard's example", () =>
