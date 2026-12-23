@@ -2,7 +2,9 @@ using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Headless;
 using AwAUI.Platform;
+using AwAUI.UI;
 using OpenMSnip.Capture;
+using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
 using OpenMSnip.Services;
@@ -18,24 +20,20 @@ public static partial class UiTests
 
     static HeadlessTrayIcon s_tray = null!;
 
-    static string Label(NativeMenuItem i) => i.Text.Replace("&&", "&").Split('\t')[0];
+    static string Label(MenuEntry e) => e switch { MenuEntry.Command c => c.Text, MenuEntry.Submenu s => s.Text, MenuEntry.Line => "" };
+    static string Labels(IEnumerable<MenuEntry> entries) => string.Join(" | ", entries.Where(e => e is not MenuEntry.Line).Select(Label));
 
     /// <summary>Finds an item of the tray menu by the start of its texts, submenus separated by '/'.</summary>
-    static NativeMenuItem? Entry(string path)
+    static MenuEntry? Entry(string path)
     {
-        var menu = s_tray.Menu;
-        NativeMenuItem? found = null;
-        foreach (var part in path.Split('/')) { found = menu?.Items.FirstOrDefault(i => !i.IsSeparator && Label(i).StartsWith(part, StringComparison.Ordinal)); menu = found?.Submenu; }
+        var level = App.Controller.TrayMenu().Entries;
+        MenuEntry? found = null;
+        foreach (var part in path.Split('/')) { found = level.FirstOrDefault(e => e is not MenuEntry.Line && Label(e).StartsWith(part, StringComparison.Ordinal)); level = found is MenuEntry.Submenu s ? s.Entries : []; }
         return found;
     }
 
-    static async Task Choose(string path)
-    {
-        var item = Entry(path);
-        True(item is not null, $"the tray has no \"{path}\": {string.Join(" | ", s_tray.Menu!.Items.Where(i => !i.IsSeparator).Select(Label))}");
-        item!.RaiseClick();
-        await Frames(220);
-    }
+    static void PickInTray(string path) => (Entry(path) as MenuEntry.Command ?? throw new AssertException($"the tray has no \"{path}\": {Labels(App.Controller.TrayMenu().Entries)}")).Run();
+    static async Task Choose(string path) { PickInTray(path); await Frames(220); }
 
     /// <summary>A tray icon for one test, with the history and the settings it had before put back afterwards.</summary>
     static async Task WithTray(Func<Task> body)
@@ -129,9 +127,9 @@ public static partial class UiTests
         {
             var history = OpenMSnip.Shelf.Library.History;
             history.Remove([.. history.Items.Select(i => i.Id)]); await Frames();
-            True(Entry("Recent screenshots/New screenshots appear here") is { IsEnabled: false });
+            True(Entry("Recent screenshots/New screenshots appear here") is MenuEntry.Command { Enabled: false });
             await OpenMSnip.Shelf.Library.AddPictureAsync(history, Desktop(320, 200)); await OpenMSnip.Shelf.Library.AddPictureAsync(history, Article()); await Frames(200);
-            var list = Entry("Recent screenshots (2)")!.Submenu!.Items.Where(i => !i.IsSeparator).Select(Label).ToList();
+            var list = ((MenuEntry.Submenu)Entry("Recent screenshots (2)")!).Entries.Where(e => e is not MenuEntry.Line).Select(Label).ToList();
             True(list[1].EndsWith("620 × 300") && list[2].EndsWith("320 × 200") && list[1].StartsWith(DateTime.Now.ToString("HH:")), string.Join(" | ", list));
             var newest = "Recent screenshots/" + list[1];
             AppController.Keys = () => KeyModifiers.None; await s_platform.Clipboard.SetTextAsync("before"); await Choose(newest); await Frames(200); Equal(620, (await s_platform.Clipboard.GetImageAsync())!.Width);
@@ -140,7 +138,7 @@ public static partial class UiTests
             True(Entry($"Hide all pins ({pins + 1})") is not null, "the menu follows the pins"); await Choose("Hide all pins"); True(App.Controller.Pins.Hidden); await Choose("Show all pins"); True(!App.Controller.Pins.Hidden);
             App.Controller.Pins.All[^1].SetClickThrough(true); await Choose("Turn off click through (1)"); Equal(0, App.Controller.Pins.ClickThroughCount); True(Entry("Turn off click through") is null);
             await Choose("Close all pins"); Equal(0, App.Controller.Pins.Count); True(Entry("Hide all pins") is null && Entry("Close all pins") is null); await Choose("Reopen last closed pin"); Equal(1, App.Controller.Pins.Count); App.Controller.Pins.CloseAll();
-            AppController.Keys = () => KeyModifiers.Alt; var viewer = await Opened(() => Entry("Recent screenshots/" + list[2])!.RaiseClick(), wait: 500); Save(viewer, "tray-viewer"); viewer.Close();
+            AppController.Keys = () => KeyModifiers.Alt; var viewer = await Opened(() => PickInTray("Recent screenshots/" + list[2]), wait: 500); Save(viewer, "tray-viewer"); viewer.Close();
             AppController.Keys = () => KeyModifiers.None;
             // Nothing is deleted before the question is answered.
             s_platform.Dialogs.Enqueue(MessageBoxResult.Cancel); await Choose("Recent screenshots/Delete all"); Equal(2, history.Items.Count);
@@ -154,7 +152,7 @@ public static partial class UiTests
             { run.Clear(); await Choose(action.Title()); Equal(action, run.Single()); }
             run.Clear();
             await Choose("Delayed Screenshot/After 10 seconds"); True(DelayedCapture.IsRunning); await Choose("Cancel the delayed screenshot"); True(!DelayedCapture.IsRunning && Entry("Delayed Screenshot/After 3 seconds") is not null);
-            async Task<List<GlobalAction>> Tray(TrayClick setting, KeyModifiers keys = KeyModifiers.None) { run.Clear(); App.Config.TrayClick = setting; App.Controller.RebuildMenu(); AppController.Keys = () => keys; await Task.Delay(520); s_tray.RaiseClick(); s_tray.RaiseClick(); await Frames(); return run; }
+            async Task<List<GlobalAction>> Tray(TrayClick setting, KeyModifiers keys = KeyModifiers.None) { run.Clear(); App.Config.TrayClick = setting; AppController.Keys = () => keys; await Task.Delay(520); s_tray.RaiseClick(); s_tray.RaiseClick(); await Frames(); return run; }
             // Without a choice it shows the toolbar, also when that was closed or hidden, and starts nothing.
             foreach (Action leave in (Action[])[() => { }, MainBar.CloseWindow, () => { MainBar.CloseWindow(); MainBar.OpenHidden(); True(MainBar.IsHidden); }])
             {
@@ -163,11 +161,47 @@ public static partial class UiTests
             CloseAll(); await Frames();
             Equal(GlobalAction.Capture, (await Tray(TrayClick.Capture)).Single(), "a double click counts once");
             Equal(GlobalAction.ToggleShelf, (await Tray(TrayClick.Shelf)).Single()); Equal(GlobalAction.ToggleShelf, (await Tray(TrayClick.Capture, KeyModifiers.Alt)).Single());
-            Equal(TrayIconClickBehavior.ClickOpensActionRightClickOpensMenu, s_tray.ClickBehavior); App.Config.TrayClick = TrayClick.Menu; App.Controller.RebuildMenu(); Equal(TrayIconClickBehavior.ClickOpensMenu, s_tray.ClickBehavior);
+            // The press of a second click closes the menu, so that click opens it again.
+            int menus = 0; var shown = PopupMenu.Shown; PopupMenu.Shown = _ => menus++;
+            try { Equal(0, (await Tray(TrayClick.Menu)).Count); Equal(2, menus, "a double click leaves it open"); Equal(GlobalAction.ToggleShelf, (await Tray(TrayClick.Menu, KeyModifiers.Alt)).Single(), "Alt opens the shelf"); Equal(2, menus); }
+            finally { PopupMenu.Shown = shown; }
             var before = s_platform.Windows.ToList(); await Tray(TrayClick.Window); True(s_platform.Windows.Except(before).Any(w => Has(w, "Record the screen")), "the window opens");
-            var tips = await Opened(() => Entry("Quick tips")!.RaiseClick(), wait: 500); Save(tips, "tips"); await Push(tips, "Got it"); True(tips.IsClosed && App.Config.TipsSeen);
+            var tips = await Opened(() => PickInTray("Quick tips"), wait: 500); Save(tips, "tips"); await Push(tips, "Got it"); True(tips.IsClosed && App.Config.TipsSeen);
             App.Config.TrayClick = new AppConfig().TrayClick;
         }));
+        foreach (float scale in (float[])[1, 1.5f]) await TestAsync($"ui shell: the menu of the icon has the look of the toolbar and fits on the display, scale {scale}", () => OnDesk(() => WithTray(async () =>
+        {
+            var history = OpenMSnip.Shelf.Library.History;
+            var (dark, hotkeys) = (App.Config.DarkTools, App.Config.HotKeysEnabled);
+            PopupMenu.Shown = null; App.Config.HotKeysEnabled = true;
+            try
+            {
+                True(s_tray.Menu is null, "Windows shows none of its own");
+                await OpenMSnip.Shelf.Library.AddPictureAsync(history, Desktop(320, 200)); await Frames(200);
+                // Full HD at 150 % has the least room of the usual displays: the rows move together there.
+                int shadow = (int)(10 * scale);
+                Win32.SimulatedCursor = new POINT { X = 1700, Y = 1060 };
+                foreach (bool tone in (bool[])[false, true])
+                {
+                    App.Config.DarkTools = tone; App.Controller.ShowTrayMenu(); await Frames(200);
+                    var menu = Window("OpenMSnip Menu"); Save(menu, $"tray-menu-{scale}{(tone ? "-dark" : "")}"); var at = Place(menu);
+                    True(at.Bottom - shadow is <= 1040 and >= 1030 && at.Y + shadow >= 0 && at.Right - shadow <= 1920, $"{at} stands on the taskbar");
+                    var rows = Tree(menu).Where(e => e.Role == Role.MenuItem).ToList(); True(rows.Count >= 22, $"{rows.Count} entries");
+                    foreach (var e in rows)
+                    {
+                        var r = e.GetBoundingClientRect(); True(r.Y >= 10 && r.Bottom <= menu.ClientSize.Height - 10, $"{e.AriaLabel} is in sight: {r}");
+                        True(Tree(menu).Any(x => x.Parent == e && x.HasClass("menu-icon") && x.Children.Count > 0), $"{e.AriaLabel} has a symbol");
+                    }
+                    await Press(menu, PhysicalKey.Escape); True(menu.IsClosed, "Esc closes it");
+                }
+                App.Controller.ShowTrayMenu(); await Frames(200); var first = Window("OpenMSnip Menu");
+                var c = Named(first, "Recent screenshots (").GetBoundingClientRect().Center; Pointer(first, RawPointerEventType.Move, c); await WaitFor(() => Shown("OpenMSnip Submenu") is not null, "the recent ones", 3);
+                var sub = Window("OpenMSnip Submenu"); Save(sub, $"tray-recent-{scale}"); True(Place(sub) is var s && s.X >= -shadow && s.Right <= 1920 + shadow && s.Bottom <= 1040 + shadow, $"{s} is on the display");
+                int pins = App.Controller.Pins.Count; AppController.Keys = () => KeyModifiers.Control;
+                await Push(sub, DateTime.Now.ToString("HH:")); await WaitFor(() => App.Controller.Pins.Count == pins + 1, "the pin", 3); True(first.IsClosed && sub.IsClosed, "the menu is gone");
+            }
+            finally { (App.Config.DarkTools, App.Config.HotKeysEnabled) = (dark, hotkeys); history.Remove([.. history.Items.Select(i => i.Id)]); }
+        }), scale, [new Display(1, "test", new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1040), scale, true)]));
         await TestAsync("ui shell: a newer version is noticed quietly, at most every ten minutes", () => WithTray(async () =>
         {
             var http = Updater.Http; int asked = 0; string answer = "";
@@ -179,10 +213,10 @@ public static partial class UiTests
                 App.Config.LookForUpdates = true; answer = UpdateTests.Json("v0.0.1");
                 SettingsView.Show(SettingsPage.General); await Frames(300); Equal(1, asked); True(Updater.State is UpdateState.Current); CloseAll();
                 SettingsView.Show(SettingsPage.General); await Frames(200); Updater.LookQuietly(); await Frames(); Equal(1, asked, "the answer is still fresh"); CloseAll();
-                True(!Entry("Open the toolbar")!.Text.Contains("Update") && Entry("Update to version") is null);
+                True(Entry("Update to version") is null);
                 Updater.Reset(); answer = UpdateTests.Json("v9.1.0", extra: ""","body":"## News\r\n- **Pins** can be [grouped](https://evil.example)\r\n- `Esc` works"  """);
                 SettingsView.Show(SettingsPage.About); await Frames(400);
-                Equal("Update to version 9.1.0…", Label(s_tray.Menu!.Items[0])); var w = s_platform.Windows.Last(x => Has(x, "Check now") || Has(x, "Open")); Save(w, "update-notes");
+                Equal("Update to version 9.1.0…", Label(App.Controller.TrayMenu().Entries[0])); var w = s_platform.Windows.Last(x => Has(x, "Check now") || Has(x, "Open")); Save(w, "update-notes");
                 Equal("News\n• Pins can be grouped\n• Esc works", Updater.Offer!.Notes); True(Has(w, "New in version 9.1.0")); CloseAll();
                 // Without an answer everything stays as it was.
                 Updater.Reset(); Updater.Http = new HttpClient(new UpdateTests.Server(_ => throw new HttpRequestException("offline"))); Updater.LookQuietly(); await Frames(200); True(Updater.State is UpdateState.Idle);

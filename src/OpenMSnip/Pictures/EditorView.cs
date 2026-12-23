@@ -277,6 +277,7 @@ public sealed class EditorView : Component, IPictureHost
                 case PhysicalKey.KeyZ when !shift && !_ink.Doc.CanUndo && _steps.Count > 0: TakeBack(); return true;
                 case PhysicalKey.KeyC when _ink.Selected is null: Copy(); return true;
                 case PhysicalKey.KeyS: Save(shift); return true;
+                case PhysicalKey.KeyB: _ink.ToggleTextBackground(); return true;
                 case PhysicalKey.KeyW: Leave(); return true;
             }
         if (_ink.KeyDown(e)) return true;
@@ -292,7 +293,9 @@ public sealed class EditorView : Component, IPictureHost
     /// <summary>The same letters and digits as in a capture.</summary>
     bool ToolKey(PhysicalKey key, bool shift)
     {
-        ToolKind? tool = key is >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 ? (ToolKind)(key - PhysicalKey.Digit0) : CanvasKeys.Find(App.Config.CanvasKeyOverrides, key) is { } action ? AnnotationInteractor.ToolOf(action, shift) : null;
+        var action = CanvasKeys.Find(App.Config.CanvasKeyOverrides, key);
+        if (action == CanvasAction.TextCapsule) { _ink.ToggleTextBackground(); return true; }
+        ToolKind? tool = key is >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 ? (ToolKind)(key - PhysicalKey.Digit0) : action is { } a ? AnnotationInteractor.ToolOf(a, shift) : null;
         if (tool is null) return false;
         _ink.ToggleTool(tool);
         return true;

@@ -20,6 +20,7 @@ public sealed class HistoryView : Component
     static Window? s_window;
     List<StoredItem> _items = [.. Library.History.Items];
     int _lanes = 4;
+    readonly Ref<Element> _root = new();
 
     public static void Show()
     {
@@ -27,9 +28,17 @@ public sealed class HistoryView : Component
         s_window = ToolWindow.Show(L.T("Screenshot history"), new HistoryView(), new Size(820, 560), min: new Size(480, 320));
     }
 
-    protected override void OnMount() => Library.History.Changed += Changed;
+    protected override void OnMount() { Library.History.Changed += Changed; Ui.FocusWhenReady(_root); }
     protected override void OnUnmount() => Library.History.Changed -= Changed;
     void Changed() => Ui.Post(() => { _items = [.. Library.History.Items]; Invalidate(); });
+
+    /// <summary>Esc leaves this window like all others that a shortcut opens.</summary>
+    void KeyDown(KeyEvent e)
+    {
+        if (e.PhysicalKey != PhysicalKey.Escape || e.IsRepeat || e.DefaultPrevented) return;
+        e.PreventDefault();
+        HostWindow?.Close();
+    }
 
     /// <summary>As many cards side by side as fit.</summary>
     void Fit(Rect box, float scale)
@@ -39,7 +48,7 @@ public sealed class HistoryView : Component
     }
 
     protected override string GlobalStyleSheet => """
-        .hs { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+        .hs { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; outline: none; }
         .hs-ruler { width: 100%; height: 1px; margin-bottom: -11px; flex-shrink: 0; }
         .hs-grid { flex: 1; min-height: 0; width: 100%; padding: 0; border: none; background-color: transparent; }
         .hs-grid [part="item"] { display: block; padding: 0; border: none; }
@@ -52,7 +61,7 @@ public sealed class HistoryView : Component
 
     protected override Node Build() => new Div
     {
-        Class = "hs", Children =
+        Class = "hs", Ref = _root, TabIndex = 0, OnKeyDown = KeyDown, Children =
         [
             Ui.Row(
                 new Text(App.Config.HistoryLimit == 0 ? L.T("The history is turned off in the settings") : L.T("{0} of at most {1} pictures. Double-click to copy.", _items.Count, App.Config.HistoryLimit)) { Class = "muted grow" },

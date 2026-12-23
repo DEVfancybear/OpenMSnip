@@ -21,15 +21,20 @@ public enum MenuPlace { Bar, Pointer, Beside }
 /// <summary>A menu in a window of its own that never takes the keyboard from the program below, unless it is asked to.</summary>
 public sealed class FloatingMenu
 {
-    const float RowHeight = 30, LineHeight = 9, Edge = 6, Shadow = 10;
+    const float RowHeight = 30, TightRow = 24, LineHeight = 9, Edge = 6, Shadow = 10;
 
     readonly Window _window;
     readonly MenuView _view;
     readonly FloatingMenu? _parent;
+    /// <summary>The rows move together before a menu that is higher than the display begins to scroll.</summary>
+    readonly bool _tight;
+    float Row => _tight ? TightRow : RowHeight;
     /// <summary>The place on the screen in pixels, with the room for the shadow.</summary>
     public PixelRect Bounds { get; }
     public bool IsOpen => !_window.IsClosed;
     public bool IsActive => IsOpen && _window.IsActive;
+    /// <summary>False in tests, whose windows are only in memory.</summary>
+    internal bool IsReal => _window.Hwnd() != 0;
 
     /// <param name="anchor">What the menu belongs to. It opens below, or above when there is no room.</param>
     public FloatingMenu(IReadOnlyList<MenuEntry> entries, PixelRect anchor, Action<bool>? hovered = null, Action? closed = null, MenuPlace place = MenuPlace.Bar) : this(entries, anchor, hovered, closed, place, null) { }
@@ -38,7 +43,8 @@ public sealed class FloatingMenu
     {
         _parent = parent;
         var d = Displays.At(anchor.X, anchor.Y);
-        var size = Measure(entries, place, d);
+        _tight = Height(entries, RowHeight) > d.WorkArea.Height / d.Scale;
+        var size = Measure(entries, place, d, Row);
         Bounds = Place(anchor, place, new PixelSize((int)MathF.Ceiling(size.Width * d.Scale), (int)MathF.Ceiling(size.Height * d.Scale)), (int)(Shadow * d.Scale), d);
         _view = new MenuView(this, entries, hovered);
         _window = new Window(new WindowOptions
@@ -51,14 +57,14 @@ public sealed class FloatingMenu
         _window.SetPhysicalBounds(Bounds);
     }
 
-    static Size Measure(IReadOnlyList<MenuEntry> entries, MenuPlace place, Display d)
+    static float Height(IReadOnlyList<MenuEntry> entries, float row) => entries.Sum(e => e switch { MenuEntry.Command or MenuEntry.Submenu => row, MenuEntry.Line => LineHeight }) + (Edge + Shadow) * 2;
+
+    static Size Measure(IReadOnlyList<MenuEntry> entries, MenuPlace place, Display d, float row)
     {
         static float Width(string text, float size) => text.Length == 0 ? 0 : TextRendering.Layout(text, size, Color.Black).Width;
         float text = entries.Max(e => e switch { MenuEntry.Command c => Width(c.Text, 12.5f) + (c.Key.Length > 0 ? Width(c.Key, 11) + 28 : 0), MenuEntry.Submenu s => Width(s.Text, 12.5f) + 28, MenuEntry.Line => 0 });
         float frame = (HasIcons(entries) ? 24 : 0) + 18 + Edge * 2 + 6;
-        float height = entries.Sum(e => e switch { MenuEntry.Command or MenuEntry.Submenu => RowHeight, MenuEntry.Line => LineHeight }) + (Edge + Shadow) * 2;
-        // A menu that is higher than the display scrolls.
-        return new Size(MathF.Ceiling(Math.Clamp(text + frame, place == MenuPlace.Bar ? 200 : 150, 460)) + Shadow * 2, MathF.Min(height, d.WorkArea.Height / d.Scale));
+        return new Size(MathF.Ceiling(Math.Clamp(text + frame, place == MenuPlace.Bar ? 200 : 150, 460)) + Shadow * 2, MathF.Min(Height(entries, row), d.WorkArea.Height / d.Scale));
     }
 
     static bool HasIcons(IReadOnlyList<MenuEntry> entries) => entries.Any(e => e switch { MenuEntry.Command c => c.Checked || c.Icon.Length > 0, MenuEntry.Submenu s => s.Icon.Length > 0, MenuEntry.Line => false });
@@ -84,15 +90,20 @@ public sealed class FloatingMenu
         int Within(int at, int length, int from, int to) => Math.Max(from - shadow, Math.Min(at, to - length + shadow));
     }
 
-    /// <summary>Is called before an active menu closes. Afterwards Windows would already have given the keyboard to any other window.</summary>
-    internal Action? GiveBack { get; set; }
+    /// <summary>
+    /// Is called before an active menu closes, with true when an entry was chosen. Afterwards Windows would already have given the
+    /// keyboard to any other window.
+    /// </summary>
+    internal Action<bool>? GiveBack { get; set; }
     bool _closing;
 
-    public void Close()
+    public void Close() => Close(chosen: false);
+
+    void Close(bool chosen)
     {
         if (!IsOpen || _closing) return;
         _closing = true;
-        if (IsActive) GiveBack?.Invoke();
+        if (IsActive) GiveBack?.Invoke(chosen);
         _window.Close();
     }
 
@@ -124,12 +135,19 @@ public sealed class FloatingMenu
         /// <summary>The menu is no part of captures, and neither are its submenus.</summary>
         public bool Hidden { get; set; }
 
-        public void Focus(bool first) { if (first) _current = Next(-1, 1); Invalidate(); Ui.FocusWhenReady(_root); }
+        public void Focus(bool first)
+        {
+            if (first) _current = Next(-1, 1);
+            Invalidate();
+            // At once if possible: a key that comes between the opening and the focus would be lost.
+            if (_root.Current is not { IsAttached: true } root || !root.Focus()) Ui.FocusWhenReady(_root);
+        }
 
         protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
             .float { padding: 10px; }
             .float .menu { width: 100%; height: 100%; min-width: 0; max-width: none; overflow-x: hidden; overflow-y: auto; }
             .float .menu-item { flex-shrink: 0; }
+            .float.tight .menu-item { height: 24px; }
             .float .menu-item:hover { background-color: transparent; }
             .float .menu-item.on { color: var(--tb-ink); background-color: var(--tb-on); }
             .float .menu-item.off { color: var(--tb-off); cursor: default; }
@@ -157,7 +175,7 @@ public sealed class FloatingMenu
         {
             switch (_rows[row])
             {
-                case MenuEntry.Command { Enabled: true } c: menu.Root.Close(); Ui.Guard("menu", c.Run); break;
+                case MenuEntry.Command { Enabled: true } c: menu.Root.Close(chosen: true); Ui.Guard("menu", c.Run); break;
                 case MenuEntry.Submenu: OpenChild(row, byKey); break;
                 case MenuEntry.Command or MenuEntry.Line: break;
             }
@@ -172,7 +190,7 @@ public sealed class FloatingMenu
             foreach (var entry in entries)
             {
                 if (ReferenceEquals(entry, _rows[row])) break;
-                top += entry is MenuEntry.Line ? LineHeight : RowHeight;
+                top += entry is MenuEntry.Line ? LineHeight : menu.Row;
             }
             return top;
         }
@@ -187,7 +205,7 @@ public sealed class FloatingMenu
                 float s = Displays.At(menu.Bounds.X + menu.Bounds.Width / 2, menu.Bounds.Y + menu.Bounds.Height / 2).Scale;
                 int shadow = (int)(Shadow * s), top = menu.Bounds.Y + (int)((Shadow + Edge + Top(row) - (float)_scroll.OffsetY) * s);
                 _childRow = row;
-                Child = new FloatingMenu(sub.Entries, new PixelRect(menu.Bounds.X + shadow, top, menu.Bounds.Width - shadow * 2, (int)(RowHeight * s)), on => { if (on) Keep(row); }, null, MenuPlace.Beside, menu);
+                Child = new FloatingMenu(sub.Entries, new PixelRect(menu.Bounds.X + shadow, top, menu.Bounds.Width - shadow * 2, (int)(menu.Row * s)), on => { if (on) Keep(row); }, null, MenuPlace.Beside, menu);
                 if (Hidden) Child.HideFromCaptures();
             }
             if (byKey) Child._view.Enter();
@@ -231,7 +249,7 @@ public sealed class FloatingMenu
             CloseChild();
             _version++;
             _current = row;
-            if (row >= 0 && _scroll.ViewportSize.Height is > 0 and var height && (Top(row) < _scroll.OffsetY || Top(row) + RowHeight > _scroll.OffsetY + height)) _scroll.JumpTo(0, Math.Max(0, Top(row) - height / 2));
+            if (row >= 0 && _scroll.ViewportSize.Height is > 0 and var height && (Top(row) < _scroll.OffsetY || Top(row) + menu.Row > _scroll.OffsetY + height)) _scroll.JumpTo(0, Math.Max(0, Top(row) - height / 2));
             Invalidate();
         }
 
@@ -278,7 +296,7 @@ public sealed class FloatingMenu
 
         protected override Node Build() => new Div
         {
-            Ref = _root, TabIndex = 0, Class = $"root float {AnnotationToolbar.Tone}", OnKeyDown = KeyDown, OnPointerEnter = _ => hovered?.Invoke(true), OnPointerLeave = _ => { Leave(); hovered?.Invoke(false); },
+            Ref = _root, TabIndex = 0, Class = ClassValue.Cx($"root float {AnnotationToolbar.Tone}", ("tight", menu._tight)), OnKeyDown = KeyDown, OnPointerEnter = _ => hovered?.Invoke(true), OnPointerLeave = _ => { Leave(); hovered?.Invoke(false); },
             Children = [new Div { Class = "menu", Role = Role.Menu, ScrollController = _scroll, Children = [.. entries.Select((entry, i) => entry switch
             {
                 MenuEntry.Line => new Div { Key = "line " + i, Class = "menu-line" },

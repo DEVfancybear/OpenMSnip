@@ -17,7 +17,7 @@ public sealed partial class AppController
     {
         _shelf = new Shelf.ShelfWindow();
         ApplySettings();
-        Recording.RecordingRecovery.Search(RebuildMenu);
+        Recording.RecordingRecovery.Search();
     }
 
     /// <summary>Starts or stops background features after a settings change.</summary>

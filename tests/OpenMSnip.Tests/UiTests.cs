@@ -230,6 +230,7 @@ public static partial class UiTests
         await FeatureScenarios();
         await SaveScenarios();
         await KeyScenarios();
+        await MoreKeyScenarios();
         await BarScenarios();
         await CaptureScenarios();
         await RecordingScenarios();

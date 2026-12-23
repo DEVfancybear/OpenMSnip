@@ -244,6 +244,12 @@ public static class TextTests
             Equal("Xin chào\n\nThế giới", Run(() => t.TranslateAsync(new TranslatorProfile { Kind = TranslatorKind.Google }, "", "Hello\n\nWorld", "auto", "vi")));
             True(http.Sent[0].Body.Contains("tl=vi") && http.Sent[0].Body.EndsWith("q=Hello%0AWorld") && http.Sent[0].Request.RequestUri!.Query == "");
         });
+        Test("translate: letters and accents that come apart are put together", () =>
+        {
+            // As Google sends them: a and a grave accent, an o with a circumflex and a hook above.
+            string Answer(string body) => Run(() => new Translator(new HttpClient(new FakeHttp((_, _) => FakeHttp.Json(body)))).TranslateAsync(new TranslatorProfile { Kind = TranslatorKind.Google }, "", "Good morning", "auto", "vi"));
+            Equal("Ch\u00E0o bu\u1ED5i s\u00E1ng", Answer("""{"sentences":[{"trans":"Cha\u0300o bu\u00F4\u0309i sa\u0301ng"}]}"""));
+        });
         Test("translate: DeepL, Microsoft, Tencent, webhook", () =>
         {
             var http = new FakeHttp((r, _) => r.RequestUri!.Host switch

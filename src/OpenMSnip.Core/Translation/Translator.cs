@@ -114,7 +114,8 @@ public sealed partial class Translator(HttpClient http)
         if (filled.Count == 0) return lines;
         var translated = await Send(p, key.Trim(), [.. filled.Select(x => x.l)], source, target, cancel);
         var result = lines.ToArray();
-        for (int i = 0; i < filled.Count && i < translated.Length; i++) result[filled[i].i] = translated[i];
+        // Google sends Vietnamese letters and their accents apart. They look the same, but searching, counting and typing on go wrong with them.
+        for (int i = 0; i < filled.Count && i < translated.Length; i++) result[filled[i].i] = translated[i].Normalize();
         return result;
     }
 

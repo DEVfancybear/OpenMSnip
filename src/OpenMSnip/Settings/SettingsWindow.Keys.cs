@@ -82,7 +82,7 @@ public sealed partial class SettingsView
         ];
     }
 
-    static void ApplyHotKeys() { App.Controller.RegisterHotKeys(); App.Controller.RebuildMenu(); }
+    static void ApplyHotKeys() => App.Controller.RegisterHotKeys();
 
     Div ShortcutRow(GlobalAction action)
     {

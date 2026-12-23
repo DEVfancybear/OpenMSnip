@@ -5,6 +5,7 @@ using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.UI;
 using OpenMSnip.Capture;
+using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
 using OpenMSnip.Recording;
@@ -216,21 +217,11 @@ public static partial class LiveTests
             nint overlay = await Until("the overlay", () => Overlay());
             await PostKey(overlay, 27);
             await Until("the end", () => !CaptureSession.IsActive); App.Config.TrayClick = click;
-            // The menu blocks the UI thread until it closes.
-            var items = Task.Run(async () =>
-            {
-                try
-                {
-                    nint menu = await Until("the menu", () => PopupWindow());
-                    await Task.Delay(200);
-                    int count = GetMenuItemCount(SendMessageW(menu, 0x1E1, 0, 0));
-                    PostMessageW(menu, 0x100, 27, 0);
-                    return count;
-                }
-                finally { PostMessageW(window, 0x1F, 0, 0); }
-            });
             PostMessageW(window, tray, (nint)id, 0x205);
-            True(await items >= 20, "entries: " + await items);
+            nint menu = await Until("the menu", () => OwnWindow("OpenMSnip Menu"));
+            await Until("the keyboard", () => Win32.GetForegroundWindow() == menu); True(PopupWindow() == 0, "Windows shows no menu of its own");
+            await PostKey(menu, 27);
+            await Until("the end of the menu", () => !PopupMenu.IsOpen);
         });
         await Live("live: no icon stays next to the clock at the end, also after the scaling was changed", async () =>
         {
@@ -490,7 +481,6 @@ public static partial class LiveTests
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessageW(string name);
     [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
     [DllImport("user32.dll")] static extern nint SendMessageW(nint window, uint message, nint w, nint l);
-    [DllImport("user32.dll")] static extern int GetMenuItemCount(nint menu);
     [DllImport("user32.dll")] static extern nint GetShellWindow();
     [DllImport("user32.dll")] static extern bool ClientToScreen(nint window, ref POINT p);
 }

@@ -170,7 +170,7 @@ public sealed partial class SettingsView : Component
         Card(
             Choice(L.T("Language"), null, [(AppLanguage.System, L.T("Same as Windows")), (AppLanguage.Vietnamese, "Tiếng Việt"), (AppLanguage.English, "English")], C.Language, v =>
             {
-                C.Language = v; L.SetLanguage(v); App.Controller.RebuildMenu(); MainBar.Reload();
+                C.Language = v; L.SetLanguage(v); MainBar.Reload();
             }),
             Choice(L.T("Appearance"), L.T("Applies to windows."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
             Switch(L.T("Dark toolbars"), L.T("The toolbar on the screen and the tools for captures, recordings and pins."), C.DarkTools, v => { C.DarkTools = v; MainBar.Reload(); }),
@@ -178,7 +178,7 @@ public sealed partial class SettingsView : Component
             Switch(L.T("Show in the Start menu"), L.T("Windows Search then finds OpenMSnip by its name."), Shortcut.StartMenu.IsThere, Shortcut.StartMenu.Set),
             Switch(L.T("Show an icon on the desktop"), null, Shortcut.Desktop.IsThere, Shortcut.Desktop.Set),
             Number(L.T("Message duration (seconds)"), L.T("0 hides everyday messages. Errors are always shown."), C.ToastSeconds, 0, 30, 0.5, v => C.ToastSeconds = v),
-            Choice(L.T("Click on the icon next to the clock"), L.T("With Alt it always opens the shelf."), [(TrayClick.Window, L.T("Open the toolbar")), (TrayClick.Capture, L.T("Capture a region")), (TrayClick.Menu, L.T("Open the menu")), (TrayClick.Shelf, L.T("Open the shelf"))], C.TrayClick, v => { C.TrayClick = v; App.Controller.RebuildMenu(); })),
+            Choice(L.T("Click on the icon next to the clock"), L.T("With Alt it always opens the shelf."), [(TrayClick.Window, L.T("Open the toolbar")), (TrayClick.Capture, L.T("Capture a region")), (TrayClick.Menu, L.T("Open the menu")), (TrayClick.Shelf, L.T("Open the shelf"))], C.TrayClick, v => { C.TrayClick = v; })),
         Group(L.T("Saving")),
         Card(
             Row(L.T("Folder"), ImageActions.SaveFolder, Action("external", L.T("Open"), () => ImageActions.OpenFolder(ImageActions.SaveFolder)), Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),
@@ -201,8 +201,8 @@ public sealed partial class SettingsView : Component
             Switch(L.T("Buttons for choosing what to do"), L.T("Shown at the top until a region is chosen."), C.ShowModeBar, v => C.ShowModeBar = v),
             Switch(L.T("Magnifier"), null, C.ShowMagnifier, v => C.ShowMagnifier = v),
             Switch(L.T("Shortcut tips"), null, C.ShowShortcutTips, v => C.ShowShortcutTips = v),
-            Number(L.T("Delayed screenshot (seconds)"), L.T("Time to open a menu before the screen is frozen."), C.DelaySeconds, 1, 60, 1, v => { C.DelaySeconds = (int)v; App.Controller.RebuildMenu(); }),
-            Choice(L.T("Capture of the whole screen"), L.T("With Alt it is always saved without copying."), [(FullScreenOutput.Copy, L.T("Copy")), (FullScreenOutput.Save, L.T("Save")), (FullScreenOutput.CopyAndSave, L.T("Copy and save"))], C.FullScreenOutput, v => { C.FullScreenOutput = v; App.Controller.RebuildMenu(); }),
+            Number(L.T("Delayed screenshot (seconds)"), L.T("Time to open a menu before the screen is frozen."), C.DelaySeconds, 1, 60, 1, v => C.DelaySeconds = (int)v),
+            Choice(L.T("Capture of the whole screen"), L.T("With Alt it is always saved without copying."), [(FullScreenOutput.Copy, L.T("Copy")), (FullScreenOutput.Save, L.T("Save")), (FullScreenOutput.CopyAndSave, L.T("Copy and save"))], C.FullScreenOutput, v => { C.FullScreenOutput = v; }),
             Choice(L.T("Color format"), L.T("Used when a color is copied."), [.. Enum.GetValues<ColorCopyFormat>().Select(f => (f, f.ToString().ToUpperInvariant()))], C.ColorFormat, v => C.ColorFormat = v)),
         Group(L.T("Keys inside the capture screen")),
         Card([.. CanvasKeys.All.Select(CanvasRow)]),

@@ -26,7 +26,6 @@ public sealed partial class AppController(Action shutdown)
     {
         RegisterHotKeys();
         CreateTray();
-        MenuEvents.Watch(Updater.LookQuietly);
         if (FailedHotKeys.Count > 0)
             Toast.Show(L.T("Some shortcuts are used by another program: {0}", string.Join(", ", FailedHotKeys.Select(a => App.Config.HotKey(a)!.Value.Display))), ToastKind.Info, seconds: 8, actions: new ToastAction(L.T("Shortcuts"), () => Settings.SettingsView.Show(Settings.SettingsPage.Shortcuts)));
         StartServices();
@@ -76,7 +75,6 @@ public sealed partial class AppController(Action shutdown)
     {
         foreach (var action in FailedHotKeys.ToList()) if (Suggestion(action) is { } free) App.Config.SetHotKey(action, free);
         RegisterHotKeys();
-        RebuildMenu();
     }
 
     /// <summary>Also used while the settings window records a new shortcut.</summary>

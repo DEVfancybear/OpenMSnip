@@ -25,7 +25,6 @@ public static class App
         SaveConfig();
         L.SetLanguage(config.Language);
         Controller.RegisterHotKeys();
-        Controller.RebuildMenu();
         Controller.ApplySettings();
         Services.ToolWindow.Retheme();
     }

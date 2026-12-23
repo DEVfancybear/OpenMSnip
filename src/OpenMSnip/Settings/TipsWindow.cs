@@ -1,4 +1,5 @@
 using AwAUI;
+using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
@@ -11,6 +12,7 @@ namespace OpenMSnip.Settings;
 public sealed class TipsView : Component
 {
     static Window? s_window;
+    readonly Ref<Element> _root = new();
 
     public static void Show()
     {
@@ -22,8 +24,10 @@ public sealed class TipsView : Component
 
     static string Combo(GlobalAction action) => App.Config.HotKeysEnabled && App.Config.HotKey(action) is { } key ? key.Display : $"\"{action.Title()}\"";
 
+    protected override void OnMount() => Ui.FocusWhenReady(_root);
+
     protected override string GlobalStyleSheet => """
-        .tips { width: 100%; height: 100%; display: flex; flex-direction: column; }
+        .tips { width: 100%; height: 100%; display: flex; flex-direction: column; outline: none; }
         .tips-list { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 6px 20px; display: flex; flex-direction: column; gap: 14px; }
         .tip { display: flex; flex-direction: row; gap: 12px; }
         .tip-icon { width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #3b82f6; background-color: #3b82f626; }
@@ -35,7 +39,7 @@ public sealed class TipsView : Component
 
     protected override Node Build() => new Div
     {
-        Class = "tips", Children =
+        Class = "tips", Ref = _root, TabIndex = 0, OnKeyDown = e => { if (e.PhysicalKey == PhysicalKey.Escape && !e.IsRepeat) { e.PreventDefault(); HostWindow?.Close(); } }, Children =
         [
             new Div { Class = "tips-list", Children =
             [

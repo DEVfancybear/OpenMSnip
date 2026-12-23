@@ -2,6 +2,21 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-23
+
+### Changed
+
+- **The menu of the icon next to the clock has the look of the toolbar too.** It follows the light or dark setting of the tools and has symbols, and it does not appear in screenshots and recordings.
+- The entries of a menu move closer together when it would otherwise be higher than the display, for example with Full HD at 150 %.
+
+### Fixed
+
+- With "Open the menu" as the click on the icon next to the clock, a click with Alt opened the menu instead of the shelf.
+- A command of the capture screen that was given the backtick key in the settings did not run; the magnifier took the key.
+- In the picture editor the key K, which the button "Text background" names, did nothing. Ctrl+B works there now too, as in a capture.
+- Esc did not close the screenshot history, although it closes every other window that a shortcut opens. It closes the quick tips now too.
+- Vietnamese translations from Google consisted of letters with separate accents. They looked right, but searching and typing on in them went wrong. They are ordinary letters now.
+
 ## [0.3.1] - 2026-12-23
 
 ### Changed

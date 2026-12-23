@@ -17,6 +17,7 @@ public sealed class PopupMenu
     {
         MenuEntry.Command c => ((string?)(c.Key.Length > 0 ? $"{c.Text}\t{c.Key}" : c.Text), (Action?)c.Run), MenuEntry.Submenu s => (s.Text, null), MenuEntry.Line => (null, null),
     });
+    internal IReadOnlyList<MenuEntry> Entries => _entries;
     /// <summary>Tests receive the menu here instead of seeing it on the screen.</summary>
     internal static Action<PopupMenu>? Shown;
     readonly Dictionary<string, PopupMenu> _below = [];
@@ -38,9 +39,10 @@ public sealed class PopupMenu
     public PopupMenu Separator() { _entries.Add(new MenuEntry.Line()); return this; }
     public PopupMenu Submenu(string text, PopupMenu menu, string icon = "") { _entries.Add(new MenuEntry.Submenu(icon, text, menu._entries)); _below[text] = menu; return this; }
 
+    /// <param name="owner">Gets the keyboard back afterwards. Without one, the window has it again that had it before, unless something was chosen.</param>
     /// <param name="anchor">The button in pixels of the screen, or null for a menu at the pointer.</param>
     /// <param name="closed">Is called in every case, also when nothing was chosen.</param>
-    public void Show(Window owner, PixelRect? anchor = null, Action? closed = null)
+    public void Show(Window? owner, PixelRect? anchor = null, Action? closed = null)
     {
         if (Shown is { } shown) { shown(this); closed?.Invoke(); return; }
         s_open?.Close();
@@ -51,6 +53,7 @@ public sealed class PopupMenu
         while (_entries is [.., MenuEntry.Line]) _entries.RemoveAt(_entries.Count - 1);
         if (again || _entries.Count == 0) { closed?.Invoke(); return; }
 
+        nint before = Win32.GetForegroundWindow();
         IDisposable? watch = null;
         long pressed = -1000;
         FloatingMenu? menu = null;
@@ -61,11 +64,18 @@ public sealed class PopupMenu
             closed?.Invoke();
         }, place: anchor is null ? MenuPlace.Pointer : MenuPlace.Bar);
         menu.HideFromCaptures();
-        menu.GiveBack = () => { if (!owner.IsClosed && owner.Hwnd() is var hwnd and not 0) Win32.SetForegroundWindow(hwnd); };
+        // Tests have no real windows, and those of the person are none of their business.
+        if (menu.IsReal) menu.GiveBack = chosen =>
+        {
+            // The program has to stay in front, or Windows would open the window of the command behind the others.
+            if (owner is null && chosen) { TrayWindow.TakeKeyboard(); return; }
+            nint back = owner is null ? before : owner.IsClosed ? 0 : owner.Hwnd();
+            if (back != 0 && Win32.IsWindowVisible(back) != 0) Win32.SetForegroundWindow(back);
+        };
         menu.Focus(first: false);
         menu.WhenLeft(Leave);
         // Some windows never become active, so a press on them would leave the menu open. Tests have no real mouse.
-        if (owner.Hwnd() != 0) watch = OtherPrograms.Current.Watch(m =>
+        if (menu.IsReal) watch = OtherPrograms.Current.Watch(m =>
         {
             if (m.Kind is not (MouseKind.Down or MouseKind.Wheel)) return;
             // Known before the window of the button hears of the press and the menu of losing the keyboard.

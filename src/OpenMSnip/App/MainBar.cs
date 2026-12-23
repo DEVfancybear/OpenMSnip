@@ -237,11 +237,11 @@ sealed class MainBar : Component
     {
         if (s_current is not { } bar) return;
         new PopupMenu()
-            .Add(L.T("Last region again") + Key(GlobalAction.RepeatCapture), () => Later(() => App.Controller.Run(GlobalAction.RepeatCapture)), icon: "retry")
+            .Add(L.T("Last region again") + AppController.KeyOf(GlobalAction.RepeatCapture), () => Later(() => App.Controller.Run(GlobalAction.RepeatCapture)), icon: "retry")
             .Add(L.T("Save the full screen as a file"), () => Later(() => App.Controller.CaptureFullScreen(FullScreenOutput.Save)), icon: "save")
             .Separator()
             .Add(L.T("Translate text"), () => Translation.TranslateView.Show(""), icon: "translate")
-            .Add(L.T("Formula to LaTeX") + Key(GlobalAction.Latex), () => App.Controller.Run(GlobalAction.Latex), icon: "formula")
+            .Add(L.T("Formula to LaTeX") + AppController.KeyOf(GlobalAction.Latex), () => App.Controller.Run(GlobalAction.Latex), icon: "formula")
             .Separator()
             .Add(L.T("Join pictures"), () => Shelf.CollageView.Show([]), icon: "collage")
             .Add(L.T("Open screenshot folder"), AppController.OpenFolder, icon: "folder")
@@ -250,7 +250,6 @@ sealed class MainBar : Component
             .Add(L.T("Quit OpenMSnip"), App.Controller.Quit, icon: "close")
             .Show(bar._window, bar.Below("more"));
 
-        static string Key(GlobalAction action) => App.Config.HotKeysEnabled && App.Config.HotKey(action) is { } key ? "\t" + key.Display : "";
         // The window of the menu has to be gone from the screen.
         static void Later(Action action) => Ui.After(120, action);
     }

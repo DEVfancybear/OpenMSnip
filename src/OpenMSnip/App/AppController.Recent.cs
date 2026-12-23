@@ -11,26 +11,38 @@ using OpenMSnip.Shelf;
 
 namespace OpenMSnip;
 
-/// <summary>The last screenshots in the tray menu. A native menu of AwAUI has no pictures, so each one is named by its time and size.</summary>
+/// <summary>The last screenshots in the tray menu, each named by its time and size.</summary>
 public sealed partial class AppController
 {
     const int RecentShown = 15;
     readonly Dictionary<string, PixelSize?> _sizes = [];
 
-    NativeMenuItem RecentMenu()
+    void AddRecent(PopupMenu menu)
     {
         var all = Library.History.Items;
         var items = all.Take(RecentShown).ToList();
         foreach (var gone in _sizes.Keys.Except(items.Select(i => i.Id)).ToList()) _sizes.Remove(gone);
-        static NativeMenuItem Note(string text) => new(text) { IsEnabled = false };
-        var folder = Item(L.T("Open the folder of the history"), () => ImageActions.OpenFolder(Path.Combine(AppConfig.Directory, "history")));
-        if (items.Count == 0) return Submenu(L.T("Recent screenshots"), Note(App.Config.HistoryLimit == 0 ? L.T("The history is turned off in the settings") : L.T("New screenshots appear here")), NativeMenuItem.Separator(), folder);
-        return Submenu(L.T("Recent screenshots ({0})", all.Count),
-        [
-            Note(L.T("Click copies, Ctrl pins, Shift reads the text")), NativeMenuItem.Separator(),
-            .. items.Select((item, i) => new NativeMenuItem(Name(item), () => { var keys = Keys(); Ui.After(120, () => UseRecent(item, i, keys)); })),
-            NativeMenuItem.Separator(), Item(L.T("Open in the picture viewer"), () => ViewRecent(0)), folder, Item(L.T("Delete all…"), ClearRecent),
-        ]);
+        var recent = new PopupMenu();
+        void Note(string text) => recent.Add(text, () => { }, enabled: false).Separator();
+        void Folder() => Add(recent, "folder", L.T("Open the folder of the history"), () => ImageActions.OpenFolder(Path.Combine(AppConfig.Directory, "history")));
+        if (items.Count == 0)
+        {
+            Note(App.Config.HistoryLimit == 0 ? L.T("The history is turned off in the settings") : L.T("New screenshots appear here"));
+            Folder();
+            menu.Submenu(L.T("Recent screenshots"), recent, "image");
+            return;
+        }
+        Note(L.T("Click copies, Ctrl pins, Shift reads the text"));
+        for (int i = 0; i < items.Count; i++)
+        {
+            var (item, index) = (items[i], i);
+            recent.Add(Name(item), () => { var keys = Keys(); Ui.After(120, () => UseRecent(item, index, keys)); });
+        }
+        recent.Separator();
+        Add(recent, "eye", L.T("Open in the picture viewer"), () => ViewRecent(0));
+        Folder();
+        Add(recent, "trash", L.T("Delete all…"), ClearRecent);
+        menu.Submenu(L.T("Recent screenshots ({0})", all.Count), recent, "image");
     }
 
     string Name(StoredItem item)

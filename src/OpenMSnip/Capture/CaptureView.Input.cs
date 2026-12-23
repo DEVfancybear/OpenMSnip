@@ -325,7 +325,8 @@ public sealed partial class CaptureView
             case PhysicalKey.ArrowDown: Nudge(0, 1, ctrl, shift); return;
             case PhysicalKey.BracketLeft or PhysicalKey.Minus: StepLevel(-1); return;
             case PhysicalKey.BracketRight or PhysicalKey.Equal: StepLevel(1); return;
-            case PhysicalKey.Backquote: if (!e.IsRepeat) Run(CanvasAction.ToggleMagnifier, false, false); return;
+            // The settings can give this sign to another command.
+            case PhysicalKey.Backquote when CanvasKeys.Find(Config.CanvasKeyOverrides, e.PhysicalKey) is null: if (!e.IsRepeat) Run(CanvasAction.ToggleMagnifier, false, false); return;
             case PhysicalKey.Slash: if (!e.IsRepeat) Run(CanvasAction.ToggleTips, false, false); return;
         }
         if (_session.Immediate is not null)

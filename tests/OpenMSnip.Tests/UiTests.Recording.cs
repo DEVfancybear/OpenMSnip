@@ -258,15 +258,14 @@ public static partial class UiTests
         {
             await Recorded(); await Frames(400);
             RecordingSession.Leave(); True(!RecordingSession.IsActive); await Frames(200);
-            int changes = 0;
-            RecordingRecovery.Search(() => changes++);
+            RecordingRecovery.Search();
             await WaitFor(() => RecordingRecovery.HasAny && Titled("OpenMSnip") is { } t && Has(t, "Open"), "the offer");
-            Equal(1, changes); Save(Titled("OpenMSnip")!, "recording-recovery");
-            await Push(Titled("OpenMSnip")!, "Open"); await WaitFor(() => ClipEditor.IsOpen, "the editor"); True(!RecordingRecovery.HasAny); Equal(2, changes);
+            Save(Titled("OpenMSnip")!, "recording-recovery");
+            await Push(Titled("OpenMSnip")!, "Open"); await WaitFor(() => ClipEditor.IsOpen, "the editor"); True(!RecordingRecovery.HasAny);
             // The program ends while the editor is open: the clip is still there.
             ClipEditor.LeaveAll(); await Frames(100);
-            RecordingRecovery.Search(() => { }); await WaitFor(() => RecordingRecovery.HasAny, "the clip of the editor");
-            RecordingRecovery.Delete(() => changes++); Equal(0, Directory.GetFiles(FrameSpool.Folder, "recording-*").Length); Equal(3, changes);
+            RecordingRecovery.Search(); await WaitFor(() => RecordingRecovery.HasAny, "the clip of the editor");
+            RecordingRecovery.Delete(); Equal(0, Directory.GetFiles(FrameSpool.Folder, "recording-*").Length); True(!RecordingRecovery.HasAny);
         }));
         await TestAsync("ui recording: Enter and Esc work everywhere during the countdown only, and the tray ends a recording", () => WithRecorder(async _ =>
         {
@@ -274,7 +273,7 @@ public static partial class UiTests
             controller.Start();
             var tray = s_platform.TrayIcons.Icons[^1];
             bool Press(PhysicalKey key) => s_platform.GlobalHotKeys.Trigger(new GlobalHotKeyGesture(key, KeyModifiers.None));
-            async Task Menu(string text) { tray.Menu!.Items.First(i => i.Text == text).RaiseClick(); await Frames(250); }
+            async Task Menu(string text) { controller.TrayMenu().Entries.OfType<MenuEntry.Command>().First(c => c.Text == text).Run(); await Frames(250); }
             try
             {
                 var session = new RecordingSession(s_screen, s_recorded, _ => { });
@@ -284,7 +283,7 @@ public static partial class UiTests
                 True(!Press(PhysicalKey.Enter) && !Press(PhysicalKey.Escape), "the keys belong to the recorded program");
                 Equal("OpenMSnip is recording. Click to finish.", tray.ToolTip); int dot = tray.Icon!.Width * 22 / 32; True(tray.Icon.Sample(dot, dot) is { R: > 200, G: < 110 }, "a red dot");
                 await Frames(300); await Menu("Finish and copy the recording"); await WaitFor(() => !RecordingSession.IsActive, "the file", 20);
-                Equal("OpenMSnip", tray.ToolTip); True(tray.Menu!.Items.All(i => i.Text != "Discard the recording")); Equal(1, s_platform.HeadlessClipboard.Files.Count);
+                Equal("OpenMSnip", tray.ToolTip); True(!Labels(controller.TrayMenu().Entries).Contains("Discard the recording")); Equal(1, s_platform.HeadlessClipboard.Files.Count);
                 App.Config.Recording = App.Config.Recording with { Countdown = false }; await Recorded(); await Menu("Discard the recording"); True(!RecordingSession.IsActive);
             }
             finally { controller.Quit(); }
