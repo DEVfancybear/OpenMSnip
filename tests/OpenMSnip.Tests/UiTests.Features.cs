@@ -293,7 +293,41 @@ public static partial class UiTests
                 Directory.Delete(root, true);
             }
         });
-        Test("start menu: listed once, follows the program, and stays away when removed", () =>
+        Test("ui program place: out of the temporary folder of a browser", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-place").FullName;
+            var saved = (ProgramPlace.Folder, ProgramPlace.Program, ProgramPlace.Launch, StartMenu.Folder, Autostart.Key, LinkScheme.Key);
+            string download = Path.Combine(root, "download", "OpenMSnip.exe"), home = Path.Combine(root, "programs", "OpenMSnip.exe"), shortcut = Path.Combine(root, "OpenMSnip.lnk");
+            string windows = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "notepad.exe");
+            List<string> started = [];
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(download)!); File.WriteAllText(download, "one"); File.WriteAllText(download + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3");
+                (ProgramPlace.Folder, ProgramPlace.Launch, StartMenu.Folder) = (Path.GetDirectoryName(home)!, (program, args) => started.Add($"{program} {string.Join(' ', args)}"), root);
+                (Autostart.Key, LinkScheme.Key) = (@"Software\OpenMSnip.Tests\Run", @"Software\OpenMSnip.Tests\Scheme");
+                ProgramPlace.Program = windows; True(!ProgramPlace.MoveIn([]) && !Directory.Exists(ProgramPlace.Folder), "a program that somebody has put somewhere stays there");
+                ProgramPlace.Program = download; True(!ProgramPlace.MoveIn(["--data", "x"]) && !ProgramPlace.MoveIn(["--allow-second"]) && !File.Exists(home), "copies for tests");
+                using (var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Autostart.Key)) run.SetValue("OpenMSnip", $"\"{download}\" --background");
+                using (var link = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(LinkScheme.Key + @"\shell\open\command")) link.SetValue(null, $"\"{download}\" --link \"%1\"");
+                True(ProgramPlace.MoveIn(["--capture"])); Equal($"{home} --capture", started.Single()); Equal("one", File.ReadAllText(home)); True(File.Exists(shortcut)); True(!File.Exists(home + ":Zone.Identifier"));
+                using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Autostart.Key)!) Equal($"\"{home}\" --background", run.GetValue("OpenMSnip"));
+                using (var link = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(LinkScheme.Key + @"\shell\open\command")!) Equal($"\"{home}\" --link \"%1\"", link.GetValue(null));
+                ProgramPlace.Program = home; True(!ProgramPlace.MoveIn([]), "it has arrived");
+                // The next download replaces an older copy, and leaves the entry that somebody has removed alone.
+                ProgramPlace.Program = download; File.WriteAllText(download, "two"); File.Delete(shortcut);
+                True(ProgramPlace.MoveIn([])); Equal("two", File.ReadAllText(home)); True(!File.Exists(shortcut));
+                File.WriteAllText(download, "three"); using (File.Open(home, FileMode.Open, FileAccess.Read, FileShare.Read)) True(ProgramPlace.MoveIn([]), "the running copy gets the command"); Equal("two", File.ReadAllText(home));
+                File.Copy(windows, home, true); long length = new FileInfo(home).Length; True(ProgramPlace.MoveIn([])); Equal(length, new FileInfo(home).Length, "a newer copy stays");
+                Equal(1, Directory.GetFiles(ProgramPlace.Folder).Length, "nothing is left over"); Equal(4, started.Count);
+                ProgramPlace.Folder = Path.Combine(download, "impossible"); True(!ProgramPlace.MoveIn([]), "it runs where it is"); Equal(4, started.Count);
+            }
+            finally
+            {
+                (ProgramPlace.Folder, ProgramPlace.Program, ProgramPlace.Launch, StartMenu.Folder, Autostart.Key, LinkScheme.Key) = saved;
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\OpenMSnip.Tests", false); Directory.Delete(root, true);
+            }
+        });
+        Test("ui start menu: listed once, follows the program, and stays away when removed", () =>
         {
             var root = Directory.CreateTempSubdirectory("openmsnip-menu").FullName;
             var saved = (StartMenu.Folder, StartMenu.Program, App.Config.StartMenuFor);

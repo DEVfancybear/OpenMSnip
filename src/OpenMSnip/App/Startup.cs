@@ -56,6 +56,7 @@ public sealed class Startup : IDisposable
 
         // The unpacked new version replaces the files of the old one, and starts it again.
         if (args is ["--apply-update", ..]) { L.SetLanguage(AppConfig.Load().Language); return new(UpdateInstaller.Run(args)); }
+        if (Updater.Replaceable && ProgramPlace.MoveIn(args)) return new(0);
         return new(args);
     }
 

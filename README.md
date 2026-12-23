@@ -27,7 +27,9 @@ It is an **unofficial port** of the macOS app [MSnip](https://github.com/xy-tuor
 
 When you close the toolbar, OpenMSnip stays next to the clock and the shortcuts keep working. A click on that icon captures, a right click opens the menu with all functions, the toolbar and "Quit".
 
-The first start also puts OpenMSnip into the Start menu, so that Windows Search finds it by its name. Turn that off with "Show in the Start menu" under Settings > General. To remove OpenMSnip, turn off that switch and "Start with Windows", quit the program and delete the file.
+The first start also puts OpenMSnip into the Start menu, so that Windows Search finds it by its name. Turn that off with "Show in the Start menu" under Settings > General.
+
+The program runs from where you put it. Opened straight from the browser or from the zip file, it would lie in a temporary folder that Windows empties, so it copies itself to `%LOCALAPPDATA%\Programs\OpenMSnip` and goes on from there. To remove OpenMSnip, turn off "Show in the Start menu" and "Start with Windows", quit the program and delete the file.
 
 OpenMSnip needs 64-bit Windows 10 (version 2004) or later, but not .NET. The program is not signed, so Windows may warn before the first start ("More info", then "Run anyway"). The interface is in English and Vietnamese.
 

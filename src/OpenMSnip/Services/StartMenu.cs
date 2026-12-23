@@ -21,8 +21,8 @@ public static partial class StartMenu
     /// <summary>Lists the program at its first start and after it was moved. An entry that somebody has removed stays away.</summary>
     public static void Refresh()
     {
-        // A copy that is started inside a package or a download lies in the temporary folder and will be gone soon.
-        if (Program.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase)) return;
+        // Such a program could not move to a better place, and will be gone soon.
+        if (ProgramPlace.IsTemporary(Program)) return;
         bool removed = App.Config.StartMenuFor.Length > 0 && !IsListed;
         if (removed || string.Equals(App.Config.StartMenuFor, Program, StringComparison.OrdinalIgnoreCase)) return;
         Set(true);
@@ -32,19 +32,26 @@ public static partial class StartMenu
     {
         try
         {
-            if (on) Write(); else File.Delete(Shortcut);
+            if (on) Write(Program); else File.Delete(Shortcut);
             App.Config.StartMenuFor = Program;
             App.SaveConfig();
         }
         catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException) { Log.Warn("start", "The entry in the Start menu could not be changed", e); }
     }
 
-    static void Write()
+    /// <summary>For a program that was just put into its place and has not run there yet.</summary>
+    internal static void List(string program)
+    {
+        try { Write(program); }
+        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException) { Log.Warn("start", "The entry in the Start menu could not be written", e); }
+    }
+
+    static void Write(string program)
     {
         Directory.CreateDirectory(Folder);
         Marshal.ThrowExceptionForHR(CoCreateInstance(s_shellLink, 0, 1, typeof(IShellLink).GUID, out var link));
-        Marshal.ThrowExceptionForHR(link.SetPath(Program));
-        Marshal.ThrowExceptionForHR(link.SetWorkingDirectory(Path.GetDirectoryName(Program)!));
+        Marshal.ThrowExceptionForHR(link.SetPath(program));
+        Marshal.ThrowExceptionForHR(link.SetWorkingDirectory(Path.GetDirectoryName(program)!));
         Marshal.ThrowExceptionForHR(link.SetDescription(L.T("Screenshots, recording, text recognition and translation")));
         Marshal.ThrowExceptionForHR(((IPersistFile)link).Save(Shortcut, 1));
     }

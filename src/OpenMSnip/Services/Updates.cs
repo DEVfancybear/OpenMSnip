@@ -180,8 +180,9 @@ public static class Autostart
     const string Name = "OpenMSnip";
     // Replaced by tests.
     internal static string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    static string Program => $"\"{Environment.ProcessPath}\"";
-    static string Command => $"{Program} {Startup.Background}";
+    static string Program => Quoted(Environment.ProcessPath!);
+
+    static string Quoted(string program) => $"\"{program}\"";
 
     public static bool IsEnabled
     {
@@ -191,9 +192,18 @@ public static class Autostart
     /// <summary>Version 0.1.0 wrote the entry without the argument that keeps the window closed.</summary>
     public static void Refresh() { if (IsEnabled) Set(true); }
 
+    /// <summary>The program lies somewhere else now.</summary>
+    internal static void Move(string from, string to)
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key, writable: true);
+        if (key?.GetValue(Name) is string s && s.StartsWith(Quoted(from), StringComparison.OrdinalIgnoreCase)) key.SetValue(Name, Command(to));
+    }
+
+    static string Command(string program) => $"{Quoted(program)} {Startup.Background}";
+
     public static void Set(bool on)
     {
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key);
-        if (on) key.SetValue(Name, Command); else key.DeleteValue(Name, throwOnMissingValue: false);
+        if (on) key.SetValue(Name, Command(Environment.ProcessPath!)); else key.DeleteValue(Name, throwOnMissingValue: false);
     }
 }
