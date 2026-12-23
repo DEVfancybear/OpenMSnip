@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Platform;
@@ -36,18 +35,9 @@ public sealed partial class AppController
 
     string Name(StoredItem item)
     {
-        if (!_sizes.TryGetValue(item.Id, out var size)) _sizes[item.Id] = size = PngSize(item.Path);
+        if (!_sizes.TryGetValue(item.Id, out var size)) _sizes[item.Id] = size = PngHeader.Size(item.Path);
         var time = item.Added.Date == DateTime.Today ? item.Added.ToString("HH:mm:ss") : item.Added.ToString("g");
         return size is { } s ? $"{time}  ·  {s.Width} × {s.Height}" : time;
-    }
-
-    /// <summary>The size from the first bytes of the file, without decoding the picture.</summary>
-    internal static PixelSize? PngSize(string path)
-    {
-        Span<byte> head = stackalloc byte[24];
-        try { using var file = File.OpenRead(path); file.ReadExactly(head); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-        return head[1..4].SequenceEqual("PNG"u8) ? new PixelSize(BinaryPrimitives.ReadInt32BigEndian(head[16..]), BinaryPrimitives.ReadInt32BigEndian(head[20..])) : null;
     }
 
     void UseRecent(StoredItem item, int index, KeyModifiers keys)

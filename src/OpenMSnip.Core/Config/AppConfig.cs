@@ -225,7 +225,8 @@ public sealed class AppConfig
         TranslateTextSize = Clamp(TranslateTextSize, 11, 22, 13.5f);
         Recording = (Recording ?? new()).Limited();
         Watermark = Checked(Watermark);
-        Collage = Collage with { Gap = Math.Clamp(Collage.Gap, 0, 200), Padding = Math.Clamp(Collage.Padding, 0, 200), Corner = Math.Clamp(Collage.Corner, 0, 200), Columns = Math.Clamp(Collage.Columns, 0, 20), Watermark = Checked(Collage.Watermark) };
+        Collage = (Collage ?? new()).Checked();
+        Collage = Collage with { Watermark = Checked(Collage.Watermark) };
         if (!Enum.IsDefined(Latex.Engine)) Latex = Latex with { Engine = default };
         if (FilenameTemplate.Length > 300) FilenameTemplate = OpenMSnip.Core.FilenameTemplate.Default;
         var defaults = new AppConfig();

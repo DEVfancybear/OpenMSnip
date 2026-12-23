@@ -89,10 +89,14 @@ public sealed class CropFrame : Component
 
     protected override void OnMount() => Ui.FocusWhenReady(_root);
 
+    protected override string GlobalStyleSheet => """
+        .cf, .cf-paint { position: absolute; left: 0; top: 0; width: 100%; height: 100%; outline: none; }
+        """;
+
     protected override Node Build() => new Div
     {
-        Ref = _root, TabIndex = 0, AriaLabel = L.T("Crop frame"), Style = $"position:absolute;left:0;top:0;width:100%;height:100%;outline:none;cursor:{_cursor}",
-        Children = [new DrawingSurface(Paint) { Ref = _surface, Style = "position:absolute;left:0;top:0;width:100%;height:100%" }],
+        Ref = _root, TabIndex = 0, AriaLabel = L.T("Crop frame"), Class = "cf", Style = "cursor:" + _cursor,
+        Children = [new DrawingSurface(Paint) { Ref = _surface, Class = "cf-paint" }],
         OnPointerDown = Down, OnPointerMove = Move, OnPointerUp = Up, OnPointerCancel = _ => _drag = Drag.None,
         OnKeyDown = e => { if (KeyDown(e)) { e.PreventDefault(); e.StopPropagation(); } },
     };

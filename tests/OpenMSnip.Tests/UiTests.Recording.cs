@@ -112,7 +112,7 @@ public static partial class UiTests
     {
         await SessionScenarios();
         await DrawingScenarios();
-        await EditorScenarios();
+        await ClipEditorScenarios();
     }
 
     static async Task SessionScenarios()
@@ -358,7 +358,7 @@ public static partial class UiTests
         }, RecordingFormat.Gif));
     }
 
-    static async Task EditorScenarios()
+    static async Task ClipEditorScenarios()
     {
         await TestAsync("ui recording: cutting the middle out, undo and reset", () => WithRecorder(async folder =>
         {

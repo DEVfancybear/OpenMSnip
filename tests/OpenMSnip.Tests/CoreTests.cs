@@ -222,7 +222,7 @@ public static partial class CoreTests
             Equal((ShelfTrigger.ManualOnly, false, QuickAccessMode.SaveOnly, 3.5, 40, "vi", false), (c.ShelfTrigger, c.AutoAddToShelf, c.QuickAccess, c.ToastSeconds, c.HistoryLimit, c.OcrLanguage, c.OcrMergeParagraphs));
             Equal(("en", "vi", "ja", "Mine", 2), (c.TranslateFrom, c.TranslateTo, c.TranslateSecond, c.DefaultTranslator!.DisplayName, c.Translators.Count)); Equal("short", c.DefaultTranslator.Prompt);
             Equal(new LatexOptions { Engine = LatexEngine.Mathpix, ProfileId = "3f2a9c01d4e5", MathpixAppId = "app" }, c.Latex);
-            Equal(new CollageOptions { Layout = CollageLayout.Grid, Fit = CollageFit.Center, Background = CollageBackground.Gradient, Gradient = BackdropStyle.WarmSunset, Aspect = BackdropAspect.Ratio1x1, Badge = CollageBadge.Numbers, Gap = 8, Padding = 12, Corner = 4, Columns = 3 }, c.Collage);
+            Equal(new CollageOptions { Layout = CollageLayout.Grid, Fit = CollageFit.Center, Background = new CollageBackground.Gradient(CollageGradient.Sunset), Aspect = BackdropAspect.Ratio1x1, Badge = CollageBadge.Numbers, Gap = 8, Padding = 12, Corner = 4, Columns = 3 }, c.Collage);
             // What that version did not know has the usual value, and nothing is lost when it is written again.
             Equal((true, FullScreenOutput.Copy, 3), (c.ShowModeBar, c.FullScreenOutput, c.DelaySeconds)); Equal(c.ToJson(), AppConfig.Parse(c.ToJson()).ToJson()); True(!c.ToJson().Contains("defaultTranslator"));
         });

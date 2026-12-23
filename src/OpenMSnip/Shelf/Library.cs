@@ -143,12 +143,7 @@ public static class Library
         return data.IsEmpty ? null : data;
     }
 
-    public static void OpenCollage(IEnumerable<StoredItem> items) => Ui.Run("collage", async () =>
-    {
-        List<Bitmap> images = [];
-        foreach (var i in items.Where(IsPicture)) if (await ImageActions.LoadAsync(i.Path) is { } image) images.Add(image);
-        if (images.Count == 0) Toast.Show(L.T("Choose some pictures first"), ToastKind.Info); else CollageView.Show(images);
-    });
+    public static void OpenCollage(IEnumerable<StoredItem> items) => CollageView.Open(items);
 
     public static void AddFiles(IReadOnlyList<string> paths)
     {
