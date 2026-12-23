@@ -265,9 +265,12 @@ public static partial class UiTests
                 var w = await Opened(() => App.Controller.Receive(["--settings"])); True(Has(w, "General")); SettingsView.Show(SettingsPage.Shortcuts); await Frames(200);
                 await Push(w, "Copy"); True((await s_platform.Clipboard.GetTextAsync())!.EndsWith(" --capture"));
                 Save(w, "keys-links");
-                await Click(w, Tree(w).Last(e => e.Role == AwAUI.UI.Role.Switch).GetBoundingClientRect().Center); True(LinkScheme.IsEnabled);
+                AwAUI.UI.Element Links() => Tree(w).Last(e => e.Role == AwAUI.UI.Role.Switch);
+                for (int i = 0; i < 30 && Links().GetBoundingClientRect().Bottom > w.Framebuffer!.Height; i++) await Turn(w, new Point(w.Framebuffer!.Width * 0.6f, w.Framebuffer.Height * 0.5f), -1);
+                async Task Switch(bool on) { await Frames(300); await Click(w, Links().GetBoundingClientRect().Center); await WaitFor(() => LinkScheme.IsEnabled == on, on ? "the entry for links" : "the end of the entry"); }
+                await Switch(true);
                 App.Controller.Receive(["--link", "openmsnip://capture"]); App.Controller.Receive(["--link", "openmsnip://fullscreen"]); Equal(GlobalAction.Capture, run.Single());
-                await Click(w, Tree(w).Last(e => e.Role == AwAUI.UI.Role.Switch).GetBoundingClientRect().Center); True(!LinkScheme.IsEnabled); True(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(LinkScheme.Key) is null, "nothing is left behind");
+                await Switch(false); True(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(LinkScheme.Key) is null, "nothing is left behind");
             }
             finally { LinkScheme.Set(false); (LinkScheme.Key, AppController.Started) = (key, null); CloseAll(); }
         });

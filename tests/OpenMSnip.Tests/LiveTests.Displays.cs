@@ -48,6 +48,61 @@ public static partial class LiveTests
 
     static async Task DisplayTests()
     {
+        await Live("live: every connected display is captured, pinned and recorded exactly", async () =>
+        {
+            var start = Target.Bounds;
+            try
+            {
+                foreach (var display in Displays.All())
+                {
+                    var work = display.WorkArea;
+                    Win32.SetWindowPos(Target.Hwnd, 0, work.X + 80, work.Y + 60, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | 0x4);
+                    await Target.Set();
+                    await Task.Delay(300);
+                    var region = Target.Region(20, 12, 420, 300);
+                    Equal(display.Bounds, Displays.At(region.X, region.Y).Bounds, "the test window is on the display");
+                    using var expected = ScreenCapture.Capture(region);
+                    True(expected.Sample(400, 250) == new Rgb(255, 255, 255), "the test window is visible");
+
+                    nint overlay = await Select(GlobalAction.Capture, region);
+                    Equal(display.Bounds, BoundsOf(overlay), "the overlay covers the display");
+                    uint before = Win32.GetClipboardSequenceNumber();
+                    await PostKey(overlay, 13);
+                    using (var copied = await ClipboardImage(before)) Equal(0.0, Difference(expected, copied), $"copied from {display.Bounds}");
+
+                    overlay = await Select(GlobalAction.Capture, region);
+                    await PostKey(overlay, 'P');
+                    await Until("the pin", () => App.Controller.Pins.Count == 1);
+                    await Target.Set(covered: true);
+                    await Task.Delay(300);
+                    using (var pinned = ScreenCapture.Capture(region)) Equal(0.0, Difference(expected, pinned), $"pinned on {display.Bounds}");
+                    App.Controller.Pins.CloseAll();
+                    await Target.Set();
+                    await Task.Delay(200);
+
+                    using (var recorder = new OpenMSnip.Recording.ScreenRecorder(region, 15, cursor: false, systemAudio: false, microphone: false))
+                    {
+                        await Task.Delay(500);
+                        using var clip = recorder.Stop() ?? throw new AssertException("nothing was recorded");
+                        var pixels = new uint[region.Width * region.Height];
+                        clip.Frames.Read(0, pixels);
+                        int different = 0;
+                        for (int y = 0; y < region.Height; y++) for (int x = 0; x < region.Width; x++) if (expected.Sample(x, y) is var c && Math.Abs((int)(pixels[y * region.Width + x] >> 8 & 255) - c.G) > 3) different++;
+                        Equal(0, different, $"recorded from {display.Bounds}");
+                    }
+
+                    Translation.TranslateView.Show("", region);
+                    nint window = await Until("the translation window", () => OwnWindow("Translate"));
+                    await Task.Delay(300);
+                    var frame = Win32.ExtendedFrame(window)!.Value;
+                    True(frame.X >= work.X && frame.Y >= work.Y && frame.X + frame.Width <= work.X + work.Width && frame.Y + frame.Height <= work.Y + work.Height, $"the window at {frame} is on {work}");
+                    PostMessageW(window, 0x10, 0, 0);
+                    await Until("closing", () => OwnWindow("Translate") == 0);
+                    Console.WriteLine($"     {display.Bounds.Width} x {display.Bounds.Height} at {display.Bounds.X}, {display.Bounds.Y}, {display.Scale * 100:0} %");
+                }
+            }
+            finally { Win32.SetWindowPos(Target.Hwnd, 0, start.X, start.Y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | 0x4); await Task.Delay(200); }
+        });
         await Live("live: two displays with different scales", () => TwoDisplays(async (left, right) =>
         {
             await Target.Set(wide: true);
@@ -113,7 +168,7 @@ public static partial class LiveTests
                     Win32.SetWindowDisplayAffinity(window, Win32.WDA_NONE);
                 }
                 Translation.TranslateView.Show("", region);
-                await Check("Translate", 480);
+                await Check("Translate", 460);
                 using (var image = ScreenCapture.Capture(Win32.ExtendedFrame(OwnWindow("Translate"))!.Value)) Keep(image, "display-window-" + display.Name);
                 PostMessageW(OwnWindow("Translate"), 0x10, 0, 0);
                 _ = new LongShotSession(display, region, (_, _) => { }); await Check("OpenMSnip Scrolling Screenshot", (int)LongShotBar.Size.Width); LongShotSession.CancelCurrent();

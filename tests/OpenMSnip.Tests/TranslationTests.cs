@@ -140,9 +140,10 @@ public static class TranslationTests
         Test("translate: a slow service can be cancelled", () =>
         {
             var service = new FakeService(c => FakeService.Reply.Chat(c, i => i == 0 ? Task.CompletedTask : Task.Delay(Timeout.Infinite), "Xin ", "chào"));
-            using var cancel = new CancellationTokenSource(150);
+            // Cancelled once the first part has arrived, however slow the computer is.
+            using var cancel = new CancellationTokenSource(20_000);
             string last = "";
-            Fails<OperationCanceledException>(() => new Translator(new HttpClient(service)).TranslateAsync(Model("d"), "", "Hello", "auto", "vi", p => last = p, cancel.Token)); Equal("Xin ", last);
+            Fails<OperationCanceledException>(() => new Translator(new HttpClient(service)).TranslateAsync(Model("d"), "", "Hello", "auto", "vi", p => { last = p; cancel.CancelAfter(50); }, cancel.Token)); Equal("Xin ", last);
         });
         Test("translate: numbered pieces while they arrive", () =>
         {

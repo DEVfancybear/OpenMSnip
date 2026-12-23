@@ -79,7 +79,7 @@ public static partial class LiveTests
                 async Task<nint> Capture()
                 {
                     await Press(Ctrl, Alt, Shift, 0x78);
-                    nint overlay = await Until("the overlay", () => OwnWindow("OpenMSnip Capture"));
+                    nint overlay = await Until("the overlay", () => Overlay());
                     await Until("the keyboard for the overlay", () => Win32.GetForegroundWindow() == overlay);
                     await PostDrag(overlay, region);
                     return overlay;
@@ -119,7 +119,7 @@ public static partial class LiveTests
                 });
                 await PressIn(window, Ctrl, Shift, (ushort)'S');
                 await person;
-                await Until("the end of the capture", () => !CaptureSession.IsActive || OwnWindow("OpenMSnip Capture") != 0);
+                await Until("the end of the capture", () => !CaptureSession.IsActive || Overlay() != 0);
                 CaptureSession.CancelCurrent();
 
                 // Esc goes back one step at a time, and with Enter the picture is copied.

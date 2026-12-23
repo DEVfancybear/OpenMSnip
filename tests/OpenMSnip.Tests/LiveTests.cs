@@ -159,6 +159,9 @@ public static partial class LiveTests
         return 0;
     }
 
+    /// <summary>The capture window of the display with the test window. A computer may have several displays.</summary>
+    static nint Overlay() => OwnWindows("OpenMSnip Capture").FirstOrDefault(w => BoundsOf(w) is var b && Target.Bounds is var t && t.X >= b.X && t.Y >= b.Y && t.X < b.X + b.Width && t.Y < b.Y + b.Height);
+
     static nint At(int x, int y) => (nint)((y << 16) | (x & 0xFFFF));
 
     static async Task PostDrag(nint window, PixelRect from)
@@ -182,7 +185,7 @@ public static partial class LiveTests
     static async Task<nint> Select(GlobalAction action, PixelRect region)
     {
         App.Controller.Run(action);
-        nint overlay = await Until("the overlay", () => OwnWindow("OpenMSnip Capture"));
+        nint overlay = await Until("the overlay", () => Overlay());
         await Task.Delay(250);
         await PostDrag(overlay, region);
         return overlay;
@@ -272,7 +275,7 @@ public static partial class LiveTests
             uint before = Win32.GetClipboardSequenceNumber();
             var clock = Stopwatch.StartNew();
             App.Controller.Run(GlobalAction.Capture);
-            nint overlay = await Until("the overlay", () => OwnWindow("OpenMSnip Capture"));
+            nint overlay = await Until("the overlay", () => Overlay());
             Console.WriteLine($"     first overlay after {clock.ElapsedMilliseconds} ms");
             await Task.Delay(250);
             await PostDrag(overlay, region);
@@ -291,7 +294,7 @@ public static partial class LiveTests
         {
             var clock = Stopwatch.StartNew();
             App.Controller.Run(GlobalAction.Capture);
-            nint overlay = await Until("the overlay", () => OwnWindow("OpenMSnip Capture"));
+            nint overlay = await Until("the overlay", () => Overlay());
             long ms = clock.ElapsedMilliseconds;
             await PostKey(overlay, 27);
             await Until("the end", () => !CaptureSession.IsActive);
@@ -347,7 +350,7 @@ public static partial class LiveTests
             pin.SetClickThrough(true);
             await Task.Delay(200);
             Equal(Target.Hwnd, Under(200, 150), "a click-through pin does not");
-            using (var shown = ScreenCapture.Capture(region)) Equal(new Rgb(0, 0xaa, 0), shown.Sample(200, 150));
+            using (var shown = ScreenCapture.Capture(region)) True(shown.Sample(200, 150) is { R: > 30 and < 120, G: > 0xaa, B: > 30 and < 120 }, "it is paler, so that nobody waits for it to react");
             pin.SetClickThrough(false);
             await Task.Delay(200);
             Equal(pin.Window.Hwnd(), Under(200, 150), "and back");

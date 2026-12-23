@@ -170,9 +170,17 @@ public static partial class LiveTests
                 }
                 return (double)different / all;
             }
+            string Where(int frame, Bitmap picture)
+            {
+                clip.Frames.Read(frame, pixels);
+                int x0 = int.MaxValue, y0 = int.MaxValue, x1 = 0, y1 = 0;
+                for (int py = 0; py < region.Height; py++) for (int px = 0; px < region.Width; px++)
+                    if (picture.Sample(px, py) is var c && Math.Abs((int)(pixels[py * region.Width + px] & 255) - c.B) > 6) (x0, y0, x1, y1) = (Math.Min(x0, px), Math.Min(y0, py), Math.Max(x1, px), Math.Max(y1, py));
+                return $"different from {x0}, {y0} to {x1}, {y1} in picture {frame} of {clip.Frames.Count}";
+            }
             bool AtClick(int px, int py) => Math.Abs(px - 480) < 30 && Math.Abs(py - 200) < 30;
             Equal(0.0, Share(0, before, (_, _) => true), "the first picture is what was on the screen");
-            Equal(0.0, Share(clip.Frames.Count - 1, after, (px, py) => !AtClick(px, py)), "the last picture is what was on the screen");
+            Equal(0.0, Share(clip.Frames.Count - 1, after, (px, py) => !AtClick(px, py)), "the last picture is what was on the screen, " + Where(clip.Frames.Count - 1, after));
             True(Enumerable.Range(0, clip.Frames.Count).Any(i => clip.Frames.TimeOf(i) > 700 && Share(i, after, AtClick) > 0.05), "the click is marked");
             True(clip.Frames.Duration is > 1800 and < 6000, $"{clip.Frames.Duration} ms");
         });
@@ -184,13 +192,19 @@ public static partial class LiveTests
             var text = await Translator.Shared.TranslateAsync(google, "", "Good morning, how are you?", "en", "vi");
             Console.WriteLine("     " + text);
             True(text.Any(c => c > 0x7F) && !text.Contains("morning"), text);
-            using var original = ScreenCapture.Capture(region);
-            await Select(GlobalAction.Translate, region);
-            await Until("the translated picture", () => App.Controller.Pins.Count == 1, 20_000);
-            await Task.Delay(300);
-            using var translated = ScreenCapture.Capture(region);
+            // It appears inside the open capture. The frame around the region is not compared.
+            var inner = new PixelRect(region.X + 16, region.Y + 16, region.Width - 32, region.Height - 32);
+            using var original = ScreenCapture.Capture(inner);
+            nint overlay = await Select(GlobalAction.Translate, region);
+            await Until("the translated picture", () => { using var now = ScreenCapture.Capture(inner); return Difference(original, now) > 0.02; }, 20_000);
+            await Task.Delay(600);
+            uint before = Win32.GetClipboardSequenceNumber();
+            await PostKey(overlay, 13);
+            using var translated = await ClipboardImage(before);
             Keep(translated, "translated");
-            True(Difference(original, translated) > 0.02, "the translation is visible at the original place");
+            using var whole = ScreenCapture.Capture(region);
+            True(Difference(whole, translated) > 0.02, "the picture on the clipboard is translated");
+            await Until("the end", () => !CaptureSession.IsActive);
         });
         await Live("live: the tray icon starts a capture and opens its menu", async () =>
         {
@@ -199,7 +213,7 @@ public static partial class LiveTests
             True(id != 99, "Windows shows the icon");
             const uint tray = 0x8000 + 3;
             PostMessageW(window, tray, (nint)id, 0x202);
-            nint overlay = await Until("the overlay", () => OwnWindow("OpenMSnip Capture"));
+            nint overlay = await Until("the overlay", () => Overlay());
             await PostKey(overlay, 27);
             await Until("the end", () => !CaptureSession.IsActive);
             // The menu blocks the UI thread until it closes.
