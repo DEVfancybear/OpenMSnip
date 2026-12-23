@@ -63,7 +63,7 @@ public static partial class UiTests
         {
             using var picture = Article(); await Library.AddPictureAsync(Library.Shelf, picture, keep: true); Library.Shelf.AddText("Some words"); var file = Written("table.csv", "a;b"u8.ToArray()); Library.Shelf.AddFile(file);
             async Task Fresh() { App.Controller.Pins.CloseAll(); foreach (var w in Application.Current!.WindowManager!.Windows.ToList()) if (w.Title != "OpenMSnip Shelf") w.Close(); if (!shelf.IsOpen) shelf.Toggle(); await Frames(300); }
-            async Task Menu(int card, string text) { await Fresh(); await Click(ShelfWindow, CardAt(card), PointerButtons.Right); await Choose(text); await Frames(200); }
+            async Task Menu(int card, string text) { await Fresh(); await Click(ShelfWindow, CardAt(card), PointerButtons.Right); await Pick(text); await Frames(200); }
             async Task Button(int card, string name) { await Fresh(); await PointAt(card); await Push(ShelfWindow, name); await Frames(300); }
             int Others() => s_platform.Windows.Count(w => !w.IsClosed && w.Options.Title is not ("OpenMSnip Shelf" or "OpenMSnip" or "OpenMSnip Tip"));
             await Button(2, "Copy"); True(Same(picture, (await CopiedPicture())!)); await Button(2, "Pin to desktop"); Equal(620, ThePin.Content.Image.Width);

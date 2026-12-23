@@ -23,7 +23,7 @@ public static partial class UiTests
     /// <summary>A language model on this computer that "translates" by adding a prefix. No test uses the internet.</summary>
     sealed class LocalModel : IDisposable
     {
-        readonly HttpListener _listener = new();
+        readonly HttpListener _listener;
         public string Address { get; }
         public List<string> Requests { get; } = [];
         /// <summary>The answer comes after this.</summary>
@@ -31,9 +31,7 @@ public static partial class UiTests
 
         public LocalModel()
         {
-            Address = $"http://localhost:{Random.Shared.Next(20000, 50000)}/";
-            _listener.Prefixes.Add(Address);
-            _listener.Start();
+            (_listener, Address) = Listen();
             _ = Task.Run(async () =>
             {
                 while (_listener.IsListening)
@@ -52,6 +50,18 @@ public static partial class UiTests
                     c.Response.Close();
                 }
             });
+        }
+
+        /// <summary>Another program can own the port, so several are tried.</summary>
+        static (HttpListener, string) Listen()
+        {
+            for (int left = 20; ; left--)
+            {
+                var (listener, address) = (new HttpListener(), $"http://localhost:{Random.Shared.Next(20000, 50000)}/");
+                listener.Prefixes.Add(address);
+                try { listener.Start(); return (listener, address); }
+                catch (HttpListenerException) when (left > 0) { listener.Close(); }
+            }
         }
 
         public void Dispose() => _listener.Stop();

@@ -72,7 +72,7 @@ public static partial class UiTests
         return PinBar;
     }
 
-    static async Task Choose(string text, string? below = null)
+    static async Task Pick(string text, string? below = null)
     {
         var menu = below is null ? s_menu! : s_menu!.Below(below) ?? throw new AssertException($"there is no menu \"{below}\"");
         var item = menu.Items.FirstOrDefault(i => i.Text?.Split('\t')[0] == text);
@@ -86,7 +86,7 @@ public static partial class UiTests
         var r = ThePin.ImageBounds;
         Reach(PinWindow, RawPointerEventType.Down, r.X + r.Width / 2, r.Y + r.Height / 2, PointerButtons.Right, PointerButtons.Right);
         Reach(PinWindow, RawPointerEventType.Up, r.X + r.Width / 2, r.Y + r.Height / 2, PointerButtons.Right);
-        await Choose(text, below);
+        await Pick(text, below);
     }
 
     static PinWindow PinAt(int x, int y, int w = 300, int h = 200) => App.Controller.Pins.Pin(Desktop(w, h), 1, new PixelRect(x, y, w, h));
@@ -135,7 +135,7 @@ public static partial class UiTests
             await Push(await Hover(pin), "Crop"); True(pin.View.Cropping); await Stroke(PinWindow, PhysicalKey.Escape); True(!pin.View.Cropping);
             App.Config.OcrPresentation = OcrPresentation.DualPane;
             var before = s_platform.Windows.Count; await Push(await Hover(pin), "Recognize text"); True(s_platform.Windows.Count > before, "the window with the text"); App.Config.OcrPresentation = OcrPresentation.Auto;
-            await Push(await Hover(pin), "Translate"); await WaitFor(() => Shown("Translate") is not null, "the window with the translation");
+            await Push(await Hover(pin), "Translate"); await WaitFor(() => Shown("Picture and translation") is not null, "the window with the translation");
             await Push(await Hover(pin), "More"); True(s_menu is not null, "the menu");
             bar = await Hover(pin); await Haul(bar, ((int)bar.Position.X + 12, (int)bar.Position.Y + 18), ((int)bar.Position.X + 112, (int)bar.Position.Y + 98), Alt);
             Equal(new PixelRect(700, 480, 300, 200), pin.ImageBounds, "the handle moves the pin"); True(Place(PinBar).Right > 995, "and the bar goes with it");
@@ -186,7 +186,7 @@ public static partial class UiTests
             await Stroke(PinWindow, PhysicalKey.KeyE); True(pin.View.Editing, "E draws"); await Stroke(PinWindow, PhysicalKey.Escape); await Stroke(PinWindow, PhysicalKey.Escape);
             await Stroke(PinWindow, PhysicalKey.KeyC); True(pin.View.Cropping, "C crops"); await Stroke(PinWindow, PhysicalKey.Escape);
             App.Config.OcrPresentation = OcrPresentation.DualPane; int windows = s_platform.Windows.Count; await Stroke(PinWindow, PhysicalKey.KeyT); True(s_platform.Windows.Count > windows, "T reads the text"); App.Config.OcrPresentation = OcrPresentation.Auto;
-            await Stroke(PinWindow, PhysicalKey.KeyY); await WaitFor(() => Shown("Translate") is not null, "Y translates");
+            await Stroke(PinWindow, PhysicalKey.KeyY); await WaitFor(() => Shown("Picture and translation") is not null, "Y translates");
             await Stroke(PinWindow, PhysicalKey.KeyH); Equal(pin.Content.Image.Sample(0, 0), Desktop(300, 200).Sample(299, 0), "H flips"); True(Message().Contains("Flipped"));
             await Stroke(PinWindow, PhysicalKey.KeyR); Equal(200, pin.Content.Image.Width, "R rotates"); True(Message().Contains("Rotated"));
             await Stroke(PinWindow, PhysicalKey.KeyP); True(pin.ClickThrough, "P lets clicks through"); Close(0.68, pin.Opacity); Save(PinWindow, "pin-through");
@@ -214,8 +214,8 @@ public static partial class UiTests
             pin = pins.Pin(Desktop(2600, 1500), 1, new PixelRect(0, 0, 2600, 1500)); await Frames(60);
             await ChooseFromMenu("Fit to the screen"); True(pin.ImageBounds is { X: > 0, Y: > 0, Right: < 1920, Bottom: < 1040 }, pin.ImageBounds.ToString());
             var second = PinAt(100, 100); s_menu = null;
-            Pointer(s_platform.Windows.Last(x => x.Options.Title == "OpenMSnip Pin"), RawPointerEventType.Down, new Point(100, 100), PointerButtons.Right, PointerButtons.Right); await Choose("Close other pins"); Equal(second, pins.All.Single());
-            PinAt(100, 100); await Choose("Close all pins"); Equal(0, pins.Count);
+            Pointer(s_platform.Windows.Last(x => x.Options.Title == "OpenMSnip Pin"), RawPointerEventType.Down, new Point(100, 100), PointerButtons.Right, PointerButtons.Right); await Pick("Close other pins"); Equal(second, pins.All.Single());
+            PinAt(100, 100); await Pick("Close all pins"); Equal(0, pins.Count);
         }));
         await TestAsync("ui pins: the light around pins can be changed and leaves the picture alone", () => OnDesk(async () =>
         {
