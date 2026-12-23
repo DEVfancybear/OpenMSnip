@@ -46,7 +46,7 @@ sealed partial class PinView : Component
     public void ContentChanged() { _renderer?.Dispose(); (_renderer, _corner) = (null, null); ForgetText(); Refresh(); }
     /// <summary>The pin has moved or changed its size.</summary>
     public void Follow() { _panel?.Place(); _crop?.Refresh(); }
-    public void Closed() { EndTools(); _renderer?.Dispose(); _painter?.Forget(); (_renderer, _painter) = (null, null); }
+    public void Closed() { EndTools(); _renderer?.Dispose(); _painter?.Forget(); (_renderer, _painter) = (null, null); Housekeeping.WindowClosed(); }
 
     Rect ImageRect
     {

@@ -58,12 +58,7 @@ public static class Library
 
     static async Task<Miniature?> PreviewAsync(string path, bool picture)
     {
-        if (picture && await ImageActions.LoadAsync(path) is { } image)
-        {
-            float scale = Math.Min(1, 320f / Math.Max(image.Width, image.Height));
-            if (scale == 1) return new Miniature(image, image.Size);
-            using (image) return new Miniature(image.Resize(Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale))), image.Size);
-        }
+        if (picture && await PictureCodecs.LoadSmallAsync(path, 320) is (var small, var whole)) return new Miniature(small, whole);
         return await PictureCodecs.PreviewAsync(path) is { } preview ? new Miniature(preview, null) : null;
     }
 
@@ -71,7 +66,7 @@ public static class Library
     /// <returns>Null when the picture was not added.</returns>
     public static async Task<Addition?> AddPictureAsync(ItemStore store, Bitmap image, bool keep = false)
     {
-        var png = await Task.Run(() => PngCodec.Encode(image));
+        var png = await Task.Run(() => PngWriter.Encode(image));
         return await Task.Run(() => store.AddPicture(png, keep));
     }
 

@@ -216,5 +216,6 @@ public sealed class CaptureSession
         _closed = true;
         if (s_current == this) s_current = null;
         foreach (var (window, view) in _overlays) { view.Dispose(); if (!window.IsClosed) window.Close(); }
+        Services.Housekeeping.WorkEnded();
     }
 }

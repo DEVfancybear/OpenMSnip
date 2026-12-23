@@ -58,7 +58,7 @@ sealed class QuickCardView(CardContent content, Action close) : Component
     int _round;
 
     protected override void OnMount() => CloseAfter(Stay);
-    protected override void OnUnmount() => _round++;
+    protected override void OnUnmount() { _round++; Housekeeping.WindowClosed(); }
 
     void CloseAfter(int time)
     {

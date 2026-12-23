@@ -114,7 +114,7 @@ public sealed class PictureSurface(IPictureHost host) : Component
         Ui.After(900, () => { if (flash != _flashes) return; _flash = null; Repaint(); });
     }
 
-    protected override void OnUnmount() { _flashes++; _painter?.Forget(); PicturePainter.Release(Picture); }
+    protected override void OnUnmount() { _flashes++; _painter?.Forget(); PicturePainter.Release(Picture); _painter = null; }
 
     protected override string GlobalStyleSheet => """
         .ps { position: relative; width: 100%; height: 100%; overflow: hidden; }

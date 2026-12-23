@@ -525,7 +525,7 @@ public sealed class LongShotSession
         _previewWindow.Close();
         Changed?.Invoke();
         // The capture thread may still be in the middle of a frame.
-        _ = _capture.ContinueWith(_ => { _stage.Dispose(); _wake.Dispose(); }, TaskScheduler.Default);
+        _ = _capture.ContinueWith(_ => { _stage.Dispose(); _wake.Dispose(); Services.Housekeeping.WorkEnded(); }, TaskScheduler.Default);
     }
 }
 

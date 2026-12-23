@@ -70,6 +70,7 @@ public static class Ui
         try { await action(); }
         catch (OperationCanceledException) { }
         catch (Exception e) { Log.Error(area, "Unhandled error", e); Post(() => Services.Toast.Show(L.T("Something went wrong: {0}", e.Message), Services.ToastKind.Error)); }
+        finally { Services.Housekeeping.WorkEnded(); }
     }
 
     public static Div Row(params ReadOnlySpan<Node?> children) => Box("row", children);

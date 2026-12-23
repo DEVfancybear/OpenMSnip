@@ -505,7 +505,8 @@ public static partial class UiTests
             int before = Windows();
             var w = await Opened(() => PictureViewer.Show([new PictureItem("a", () => Task.FromResult<Bitmap?>(picture))])); await Frames(200);
             PictureViewer.Show(Plates(3), 2); await Frames(300); Equal(before + 1, Windows()); True(Has(w, "Picture 3")); Save(w, "viewer-again");
-            CloseAll();
+            CloseAll(); await Frames(50);
+            True(PictureViewer.Current is (null, null), "a closed window does not keep its pictures");
         });
     }
 

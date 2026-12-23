@@ -9,7 +9,7 @@ public static class PixelBytes
 {
     static ReadOnlySpan<uint> Row(Bitmap image, int y) => MemoryMarshal.Cast<byte, uint>(image.GetRow(y))[..image.Width];
 
-    static bool IsOpaque(ReadOnlySpan<uint> row)
+    internal static bool IsOpaque(ReadOnlySpan<uint> row)
     {
         var all = Vector<uint>.AllBitsSet;
         var blocks = MemoryMarshal.Cast<uint, Vector<uint>>(row);
@@ -59,19 +59,32 @@ public static class PixelBytes
         var result = new byte[image.Width * image.Height * 4];
         var pixels = MemoryMarshal.Cast<byte, uint>(result.AsSpan());
         bool rgba = image.Format == PixelFormat.Rgba8888;
-        for (int y = 0; y < image.Height; y++)
-        {
-            var from = Row(image, y);
-            var to = pixels.Slice(y * image.Width, image.Width);
-            for (int x = 0; x < from.Length; x++)
-            {
-                uint p = rgba ? Swapped(from[x]) : from[x], a = p >> 24;
-                to[x] = a == 255 ? p : a == 0 ? 0 : a << 24 | Straight(p >> 16 & 255, a) << 16 | Straight(p >> 8 & 255, a) << 8 | Straight(p & 255, a);
-            }
-        }
+        for (int y = 0; y < image.Height; y++) Straight(Row(image, y), pixels.Slice(y * image.Width, image.Width), rgba);
         return result;
+    }
 
-        static uint Straight(uint color, uint alpha) => Math.Min(255, (color * 255 + alpha / 2) / alpha);
+    /// <summary>One row with red first, as files have it, and the colors as they are without their transparency.</summary>
+    internal static void StraightRgba(this Bitmap image, int y, Span<uint> to) => Straight(Row(image, y), to, image.Format != PixelFormat.Rgba8888);
+
+    static void Straight(ReadOnlySpan<uint> from, Span<uint> to, bool swap)
+    {
+        if (IsOpaque(from)) { if (swap) Swap(from, to); else from.CopyTo(to); return; }
+        for (int x = 0; x < from.Length; x++)
+        {
+            uint p = swap ? Swapped(from[x]) : from[x], a = p >> 24;
+            to[x] = a == 255 ? p : a == 0 ? 0 : a << 24 | Color(p >> 16 & 255, a) << 16 | Color(p >> 8 & 255, a) << 8 | Color(p & 255, a);
+        }
+
+        static uint Color(uint color, uint alpha) => Math.Min(255, (color * 255 + alpha / 2) / alpha);
+    }
+
+    /// <summary>Exchanges red and blue in a row.</summary>
+    internal static void Swap(ReadOnlySpan<uint> from, Span<uint> to)
+    {
+        var source = MemoryMarshal.Cast<uint, Vector<uint>>(from);
+        var target = MemoryMarshal.Cast<uint, Vector<uint>>(to);
+        for (int i = 0; i < source.Length; i++) target[i] = Swapped(source[i]);
+        for (int x = source.Length * Vector<uint>.Count; x < from.Length; x++) to[x] = Swapped(from[x]);
     }
 
     /// <summary>Exchanges red and blue.</summary>

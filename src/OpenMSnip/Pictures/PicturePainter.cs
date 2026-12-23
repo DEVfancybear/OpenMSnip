@@ -22,6 +22,8 @@ public sealed class PicturePainter(Bitmap image, Action? repaint = null)
 
     /// <summary>While the size changes faster than this, making copies would hold the movement up.</summary>
     const int Rest = 120;
+    /// <summary>In so many milliseconds a window has certainly drawn something else.</summary>
+    const int Frames = 250;
     const long LargestCopy = 4_000_000;
     Bitmap? _copy;
     /// <summary>What the copy shows, in its own pixels.</summary>
@@ -149,21 +151,17 @@ public sealed class PicturePainter(Bitmap image, Action? repaint = null)
 
     /// <summary>
     /// Lets a picture go that is no longer shown. Its owner may still use it and a frame may still be on its way to the
-    /// display, so it is not freed here: the garbage collector does that, which does not know how large pictures are.
+    /// display, so it is not freed here: the garbage collector does that.
     /// </summary>
     public static void Release(params IEnumerable<Bitmap?> pictures)
     {
         List<Bitmap> kept = [.. pictures.OfType<Bitmap>()];
         long bytes = kept.Sum(b => (long)b.RowBytes * b.Height);
         if (bytes == 0) return;
-        Controls.Ui.After(1500, () =>
+        Controls.Ui.After(Frames, () =>
         {
             kept.Clear();
-            if (Interlocked.Add(ref s_released, bytes) < 48 << 20) return;
-            s_released = 0;
-            Task.Run(static () => GC.Collect());
+            Services.Housekeeping.Released(bytes);
         });
     }
-
-    static long s_released;
 }

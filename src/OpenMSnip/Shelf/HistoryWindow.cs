@@ -26,6 +26,8 @@ public sealed class HistoryView : Component
     {
         if (s_window is { IsClosed: false } open) { open.ForceForeground(); return; }
         s_window = ToolWindow.Show(L.T("Screenshot history"), new HistoryView(), new Size(820, 560), min: new Size(480, 320));
+        // A closed window would keep everything that it has shown.
+        s_window.Closed += w => { if (s_window == w) s_window = null; };
     }
 
     protected override void OnMount() { Library.History.Changed += Changed; Ui.FocusWhenReady(_root); }
@@ -96,7 +98,7 @@ sealed class HistoryCard(StoredItem item) : Component
 
     protected override Node Build()
     {
-        var children = new NodeList { new LazyThumb(_item.Id, () => ImageActions.LoadAsync(_item.Path), 320, "hs-thumb", cover: false), new Text(Caption) { Class = "muted" } };
+        var children = new NodeList { new LazyThumb(_item.Id, async () => (await PictureCodecs.LoadSmallAsync(_item.Path, 320))?.Picture, 320, "hs-thumb", cover: false), new Text(Caption) { Class = "muted" } };
         if (_hover)
             children.Add(new Div { Class = "hs-tools", Children =
             [

@@ -48,7 +48,7 @@ public static class PictureCodecs
     /// <exception cref="NotSupportedException">Windows has no codec for the format, or the codec refuses this picture.</exception>
     public static async Task<byte[]> EncodeAsync(Bitmap image, ExportFormat format)
     {
-        if (format == ExportFormat.Png) return await Task.Run(() => PngCodec.Encode(image));
+        if (format == ExportFormat.Png) return await Task.Run(() => PngWriter.Encode(image));
         if (format.Info().NeedsCodec && !(await WritableAsync()).Contains(format)) throw Refused(null);
         try { return await Encoder(image, format); }
         catch (COMException e) { throw Refused(e); }
@@ -78,9 +78,28 @@ public static class PictureCodecs
         return bytes;
     }
 
+    /// <summary>Whole pictures are read for some of the small ones, so few at a time.</summary>
+    static readonly SemaphoreSlim s_whole = new(2);
+
+    /// <summary>A picture for a card and the size of the whole one. Null when neither AwAUI nor Windows can read the file.</summary>
+    public static async Task<(Bitmap Picture, PixelSize Whole)?> LoadSmallAsync(string path, int longest)
+    {
+        if (await Task.Run(() => SmallPng.Read(path, longest)) is { } small) return small;
+        await s_whole.WaitAsync();
+        try
+        {
+            if (await LoadAsync(path) is not { } whole) return null;
+            float scale = Math.Min(1, (float)longest / Math.Max(whole.Width, whole.Height));
+            if (scale == 1) return (whole, whole.Size);
+            using (whole) return (await Task.Run(() => whole.Resize(Math.Max(1, (int)(whole.Width * scale)), Math.Max(1, (int)(whole.Height * scale)))), whole.Size);
+        }
+        finally { s_whole.Release(); }
+    }
+
     /// <summary>Null when neither AwAUI nor Windows can read the file.</summary>
     public static async Task<Bitmap?> LoadAsync(string path)
     {
+        if (await Task.Run(() => PngReader.Read(path)) is { } png) return png;
         byte[] bytes;
         try { bytes = await File.ReadAllBytesAsync(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("image", "Reading an image file failed", e); return null; }
@@ -90,16 +109,19 @@ public static class PictureCodecs
     /// <summary>Null when neither AwAUI nor Windows can read the content of the file.</summary>
     public static Task<Bitmap?> DecodeAsync(byte[] file) => Task.Run<Bitmap?>(async () =>
     {
-        if (ImageDecoder.CanDecode(file)) try { return ImageDecoder.Decode(file); } catch (Exception e) { Log.Info("image", $"Windows reads this file instead: {e.GetType().Name}"); }
-        // TIFF, HEIC and AVIF, and unusual files of the other kinds.
         try
         {
+            using (var content = new MemoryStream(file, writable: false)) if (PngReader.Read(content) is { } png) return png;
+            if (ImageDecoder.CanDecode(file)) try { return ImageDecoder.Decode(file); } catch (Exception e) { Log.Info("image", $"Windows reads this file instead: {e.GetType().Name}"); }
+            // TIFF, HEIC and AVIF, and unusual files of the other kinds.
             using var stream = new InMemoryRandomAccessStream();
             using (var writer = new DataWriter(stream)) { writer.WriteBytes(file); await writer.StoreAsync(); writer.DetachStream(); }
             stream.Seek(0);
             return await ReadAsync(stream);
         }
         catch (Exception e) { Log.Warn("image", "Decoding a picture failed", e); return null; }
+        // The unpacked rows of the file are as large as the picture and of no use now.
+        finally { Housekeeping.WorkEnded(); }
     });
 
     /// <summary>What Explorer shows for a file: a frame of a video, the first page of a document or the icon of the program.</summary>

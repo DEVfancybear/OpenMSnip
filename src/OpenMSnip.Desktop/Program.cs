@@ -17,6 +17,7 @@ public static class Program
         try
         {
             return AwAppBuilder.Create().UsePlatform(platform).UseGpuRenderer().UseShutdownMode(ShutdownMode.OnExplicitShutdown)
+                .ConfigureHost((_, context) => (Services.Housekeeping.Renderer, Services.Housekeeping.TrimGraphics) = (context.Renderer, GraphicsMemory.Trim))
                 .RunApplication(new OpenMSnipApplication(platform, startup), args);
         }
         finally { (platform as IDisposable)?.Dispose(); }

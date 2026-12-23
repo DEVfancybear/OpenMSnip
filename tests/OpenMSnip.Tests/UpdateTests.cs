@@ -92,15 +92,15 @@ static class UpdateTests
             var r = UpdateFeed.Parse(Json(), "x64")!;
             Equal(new Version(1, 2, 0), r.Version); Equal("OpenMSnip-1.2.0-win-x64.zip", r.Asset!.Name); Equal(Sha, r.Asset.Sha256); Equal(1000L, r.Asset.Size);
             // The page never comes from the answer.
-            Equal("https://github.com/DEVfancybear/OpenMSnip/releases/tag/v1.2.0", r.Page);
+            Equal("https://github.com/FablePeak/OpenMSnip/releases/tag/v1.2.0", r.Page);
             True(UpdateFeed.Parse(Json(), "x86")!.Asset is null, "other computers");
             foreach (var bad in new[] { "", "[]", "{", "{}", Json("v1.2.0-beta"), Json(extra: ",\"draft\":false"), Json().Replace("\"prerelease\":false", "\"prerelease\":true"), Json().Replace("\"draft\":false", "\"draft\":true") }) True(UpdateFeed.Parse(bad, "x64") is null, bad);
         });
         Test("update: only packages of this repository with a digest are accepted", () =>
         {
             const string file = "/OpenMSnip-1.2.0-win-x64.zip";
-            foreach (var url in new[] { "https://evil.example/DEVfancybear/OpenMSnip/releases/download/v1.2.0" + file, "http://github.com/DEVfancybear/OpenMSnip/releases/download/v1.2.0" + file, "https://github.com/someone/OpenMSnip/releases/download/v1.2.0" + file,
-                "https://github.com:444/DEVfancybear/OpenMSnip/releases/download/v1.2.0" + file, "https://github.com@evil.example/DEVfancybear/OpenMSnip/releases/download" + file, "https://github.com/DEVfancybear/OpenMSnip/releases/download/../../../../someone/x" + file, "file:///c:/x.zip", "" })
+            foreach (var url in new[] { "https://evil.example/FablePeak/OpenMSnip/releases/download/v1.2.0" + file, "http://github.com/FablePeak/OpenMSnip/releases/download/v1.2.0" + file, "https://github.com/someone/OpenMSnip/releases/download/v1.2.0" + file,
+                "https://github.com:444/FablePeak/OpenMSnip/releases/download/v1.2.0" + file, "https://github.com@evil.example/FablePeak/OpenMSnip/releases/download" + file, "https://github.com/FablePeak/OpenMSnip/releases/download/../../../../someone/x" + file, "file:///c:/x.zip", "" })
                 True(UpdateFeed.Parse(Json(url: url), "x64") is { Asset: null }, url);
             foreach (var digest in new[] { "", "sha256:short", "md5:" + Sha, "sha256:" + Sha[..63] + "g" }) True(UpdateFeed.Parse(Json(digest: digest), "x64") is { Asset: null }, digest);
             foreach (long size in new[] { 0, -1, UpdateFeed.MaxSize + 1 }) True(UpdateFeed.Parse(Json(size: size), "x64") is { Asset: null }, size.ToString());

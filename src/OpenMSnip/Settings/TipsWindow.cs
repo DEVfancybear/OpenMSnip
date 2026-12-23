@@ -20,6 +20,8 @@ public sealed class TipsView : Component
         App.SaveConfig();
         if (s_window is { IsClosed: false } open) { open.ForceForeground(); return; }
         s_window = ToolWindow.Show(L.T("Quick tips"), new TipsView(), new Size(520, 560), min: new Size(400, 320), remember: "tips");
+        // A closed window would keep everything that it has shown.
+        s_window.Closed += w => { if (s_window == w) s_window = null; };
     }
 
     static string Combo(GlobalAction action) => App.Config.HotKeysEnabled && App.Config.HotKey(action) is { } key ? key.Display : $"\"{action.Title()}\"";

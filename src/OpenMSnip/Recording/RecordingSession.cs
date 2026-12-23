@@ -402,5 +402,6 @@ public sealed class RecordingSession
         if (_setup is { IsClosed: false }) _setup.Close();
         _panel?.Close();
         Changed?.Invoke();
+        Housekeeping.WorkEnded();
     }
 }

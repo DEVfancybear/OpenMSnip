@@ -46,7 +46,7 @@ public static class SmartClipboard
         {
             var pixels = ClipboardBytes.Picture(image, out bool transparent);
             var items = new List<ClipboardItem>();
-            if (transparent) items.Add(new(raw.Format(Png), PngCodec.Encode(image)));
+            if (transparent) items.Add(new(raw.Format(Png), PngWriter.Encode(image)));
             items.AddRange([new(Picture, pixels), new(raw.Format(Token), copied.Id)]);
             if (path is not null) items.Add(BorrowedClipboard.TextItem(path));
             return raw.Use(c => { c.Replace(items); copied.Version = raw.Version; });
@@ -132,7 +132,7 @@ public static class SmartClipboard
             var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "OpenMSnip", "clipboard"));
             foreach (var old in folder.EnumerateFiles("*.png")) if (DateTime.UtcNow - old.LastWriteTimeUtc > s_keep) Delete(old);
             var path = FilenameTemplate.UniquePath(folder.FullName, FilenameTemplate.Render(App.Config.FilenameTemplate, DateTime.Now, image.Width, image.Height, "png"));
-            File.WriteAllBytes(path, png ?? PngCodec.Encode(image));
+            File.WriteAllBytes(path, png ?? PngWriter.Encode(image));
             return path;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("clipboard", "Writing the picture for pasting failed", e); return null; }

@@ -406,6 +406,6 @@ public sealed partial class ViewerView : Component, IPictureHost
     Div CellNode(Cell cell) => new()
     {
         Class = ClassValue.Cx("pv-cell", ("on", cell.Current)), Role = Role.Button, AriaLabel = L.T("Picture {0}", cell.Index + 1), OnClick = _ => { if (cell.Index != _index) Go(cell.Index, 1); },
-        Children = [new LazyThumb((object?)cell.Changed ?? cell.Picture, () => cell.Changed is { } changed ? Task.FromResult<Bitmap?>(changed) : cell.Picture.Load(), 96, "pv-thumb", cover: true)],
+        Children = [new LazyThumb((object?)cell.Changed ?? cell.Picture, () => cell.Changed is { } changed ? Task.FromResult<Bitmap?>(changed) : cell.Picture.LoadSmall(96), 96, "pv-thumb", cover: true)],
     };
 }

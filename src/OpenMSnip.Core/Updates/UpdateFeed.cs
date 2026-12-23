@@ -13,8 +13,10 @@ public sealed record ReleaseInfo(Version Version, string Page, UpdateAsset? Asse
 /// <summary>Reads GitHub's answer about the newest release. Only addresses of this repository are accepted.</summary>
 public static class UpdateFeed
 {
-    public const string Repository = "https://github.com/DEVfancybear/OpenMSnip";
-    public const string LatestRelease = "https://api.github.com/repos/DEVfancybear/OpenMSnip/releases/latest";
+    /// <summary>GitHub leads from the former name to this one, but its answers contain only addresses with the present name.</summary>
+    const string Name = "FablePeak/OpenMSnip";
+    public const string Repository = "https://github.com/" + Name;
+    public const string LatestRelease = "https://api.github.com/repos/" + Name + "/releases/latest";
     /// <summary>No package of this program is near this size; it stops a broken or hostile answer from filling the disk.</summary>
     public const long MaxSize = 400_000_000;
     static readonly SearchValues<char> s_hex = SearchValues.Create("0123456789abcdefABCDEF");
@@ -62,5 +64,5 @@ public static class UpdateFeed
     }
 
     public static bool IsTrusted(Uri url) =>
-        url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.UserInfo.Length == 0 && url.Host == "github.com" && url.AbsolutePath.StartsWith("/DEVfancybear/OpenMSnip/releases/download/", StringComparison.Ordinal);
+        url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.UserInfo.Length == 0 && url.Host == "github.com" && url.AbsolutePath.StartsWith("/" + Name + "/releases/download/", StringComparison.Ordinal);
 }

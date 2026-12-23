@@ -28,6 +28,8 @@ public sealed partial class SettingsView : Component
         if (s_window is { IsClosed: false } open) { s_view!._page = page; s_view.Invalidate(); if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal; open.ForceForeground(); return; }
         s_view = new SettingsView { _page = page };
         s_window = ToolWindow.Show("OpenMSnip", s_view, new Size(880, 716), min: new Size(720, 460), remember: "settings");
+        // A closed window would keep everything that it has shown.
+        s_window.Closed += w => { if (s_window == w) (s_window, s_view) = (null, null); };
     }
 
     public static void CloseWindow() { if (s_window is { IsClosed: false } open) open.Close(); }

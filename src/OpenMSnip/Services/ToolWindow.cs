@@ -17,7 +17,7 @@ public static class ToolWindow
     {
         protected override string GlobalStyleSheet => Theme.Css;
         protected override void OnMount() { s_shells.Add(this); Retheme(); }
-        protected override void OnUnmount() => s_shells.Remove(this);
+        protected override void OnUnmount() { s_shells.Remove(this); Housekeeping.WindowClosed(); }
         public void Retheme() => Theme.Apply(Root);
         protected override Node Build() => new Div { Class = "root window themed", Children = [content] };
     }

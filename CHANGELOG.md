@@ -2,6 +2,19 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.4] - 2026-12-24
+
+### Changed
+
+- **The program gives memory back.** After pictures were shown, it could keep them in memory for hours, although their windows were closed. It now returns that memory about two seconds after the work has ended, but never during a capture or a recording. With 15 pictures of 1920 × 1080 on a computer with Intel graphics it needs 21 MB instead of 31 MB while it waits next to the clock, 22 MB instead of 86 MB after a capture of the full screen, 23 MB instead of 98 MB after the history was closed, and 26 MB instead of 303 MB after the shelf was closed.
+- **The shelf and the history need much less memory while they are open**: the shelf at most 42 MB instead of 366 MB, the history 42 MB instead of 116 MB. Their small pictures are made while a PNG file is read, without the whole picture in memory.
+- **The project is now at [FablePeak/OpenMSnip](https://github.com/FablePeak/OpenMSnip).** Versions up to 0.3.3 look for updates at the former address and cannot install this one by themselves: download it once. From 0.3.4 on, updates install by themselves again.
+- PNG files are written about twice as fast and read a quarter faster. The pixels are exactly the same, and the files are as large as before.
+
+### Fixed
+
+- The picture viewer, the history, the settings and the quick tips kept everything that they had shown after they were closed.
+
 ## [0.3.3] - 2026-12-23
 
 ### Added

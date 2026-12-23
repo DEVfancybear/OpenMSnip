@@ -20,7 +20,7 @@ public static class ServicePicture
         float zoom = MathF.Min(1, limit.Edge / (float)Math.Max(image.Width, image.Height));
         using var reduced = zoom < 1 ? await Task.Run(() => image.Resize(Math.Max(1, (int)(image.Width * zoom)), Math.Max(1, (int)(image.Height * zoom)))) : null;
         var small = reduced ?? image;
-        var bytes = await Task.Run(() => PngCodec.Encode(small));
+        var bytes = await Task.Run(() => PngWriter.Encode(small));
         if (bytes.Length <= limit.Bytes) return new EncodedImage(bytes);
         var pixels = ImageActions.OpaqueBgra(small);
         foreach (float quality in s_qualities)
