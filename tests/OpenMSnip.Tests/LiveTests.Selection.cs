@@ -54,6 +54,42 @@ public static partial class LiveTests
         public void Dispose() => Stop(_process);
     }
 
+    /// <summary>
+    /// The person who runs the tests often has OpenMSnip running as well. It would see the same drag, take the text first and show
+    /// its own bar. While this exists, the clicks of the tests reach the hooks that are installed later, which are those of the test,
+    /// but none that was there before. The program under the pointer and the real mouse notice nothing.
+    /// </summary>
+    sealed class Alone : IDisposable
+    {
+        const uint Injected = 1;
+        readonly Thread _thread;
+        uint _id;
+
+        public Alone()
+        {
+            using var ready = new ManualResetEventSlim();
+            _thread = new Thread(() => Loop(ready)) { IsBackground = true, Name = "Only this test" };
+            _thread.Start();
+            ready.Wait();
+        }
+
+        unsafe void Loop(ManualResetEventSlim ready)
+        {
+            _id = Win32.GetCurrentThreadId();
+            nint hook = Win32.SetWindowsHookExW(14, &OnMouse, Win32.GetModuleHandleW(0), 0);
+            ready.Set();
+            Win32.MSG msg;
+            while (Win32.GetMessageW(&msg, 0, 0, 0) > 0) { }
+            if (hook != 0) Win32.UnhookWindowsHookEx(hook);
+        }
+
+        [System.Runtime.InteropServices.UnmanagedCallersOnly]
+        static unsafe nint OnMouse(int code, nuint message, nint data) =>
+            code >= 0 && (((Win32.MSLLHOOKSTRUCT*)data)->flags & Injected) != 0 ? 0 : Win32.CallNextHookEx(0, code, message, data);
+
+        public void Dispose() { Win32.PostThreadMessageW(_id, 0x12, 0, 0); _thread.Join(2000); }
+    }
+
     static async Task SelectionTests()
     {
         const string first = "Selected words in a program\nand a second line", second = "Đã thay bằng tiếng Việt\nvà dòng thứ hai";
@@ -91,6 +127,7 @@ public static partial class LiveTests
 
             // The bar for text that is selected with the mouse.
             await program.Focus();
+            using var alone = new Alone();
             using var bar = new SelectionBar();
             var origin = new POINT { X = start.X, Y = start.Y };
             ClientToScreen(program.Window, ref origin);
