@@ -52,6 +52,7 @@ public sealed class PopupMenu
         if (again || _entries.Count == 0) { closed?.Invoke(); return; }
 
         IDisposable? watch = null;
+        long pressed = -1000;
         FloatingMenu? menu = null;
         menu = s_open = new FloatingMenu([.. _entries.Select(Posted)], at, closed: () =>
         {
@@ -64,13 +65,20 @@ public sealed class PopupMenu
         menu.Focus(first: false);
         menu.WhenLeft(Leave);
         // Some windows never become active, so a press on them would leave the menu open. Tests have no real mouse.
-        if (owner.Hwnd() != 0) watch = OtherPrograms.Current.Watch(m => { if (m.Kind is MouseKind.Down or MouseKind.Wheel) Ui.Post(() => { if (!menu.Covers(m.X, m.Y)) Leave(); }); });
+        if (owner.Hwnd() != 0) watch = OtherPrograms.Current.Watch(m =>
+        {
+            if (m.Kind is not (MouseKind.Down or MouseKind.Wheel)) return;
+            // Known before the window of the button hears of the press and the menu of losing the keyboard.
+            if (m.Kind == MouseKind.Down && WindowFinder.Contains(at, m.X, m.Y)) Volatile.Write(ref pressed, Environment.TickCount64);
+            Ui.Post(() => { if (!menu.Covers(m.X, m.Y)) Leave(); });
+        });
 
         void Leave()
         {
             if (!menu.IsOpen) return;
             var now = Win32.CursorPosition;
-            if (anchor is not null && WindowFinder.Contains(at, now.X, now.Y)) s_dismissed = (at, Environment.TickCount64);
+            bool onButton = watch is null ? WindowFinder.Contains(at, now.X, now.Y) : Environment.TickCount64 - Volatile.Read(ref pressed) < 500;
+            if (anchor is not null && onButton) s_dismissed = (at, Environment.TickCount64);
             menu.Close();
         }
 
