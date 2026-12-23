@@ -216,9 +216,9 @@ public static partial class RecordingTests
         });
         Test("rec: marks are undone, cleared, and fade by themselves", () =>
         {
-            Annotation Box(float x) => new() { Tool = ToolKind.Rect, Box = new Rect(x, 10, 40, 40) };
+            Annotation Box(float x) => new Annotation.Shape(ToolKind.Rect, new Rect(x, 10, 40, 40));
             var ink = new RecordingInk();
-            True(!ink.Add(new Annotation { Tool = ToolKind.Rect, Box = new Rect(1, 1, 2, 2) }, false, 0), "a click is no rectangle");
+            True(!ink.Add(new Annotation.Shape(ToolKind.Rect, new Rect(1, 1, 2, 2)), false, 0), "a click is no rectangle");
             ink.Add(Box(0), false, 0); ink.Add(Box(100), false, 0); ink.Clear(0); True(ink.Marks.IsEmpty); ink.Undo(0); Equal(2, ink.Marks.Count); ink.Undo(0); Equal(1, ink.Marks.Count); ink.Redo(0); Equal(2, ink.Marks.Count);
             ink.Add(Box(200), true, 1000); True(ink.IsFading);
             Equal(1f, RecordingInk.Opacity(ink.Marks[2], 1500)); Near(0.5, RecordingInk.Opacity(ink.Marks[2], 1000 + RecordingInk.FadeMilliseconds - RecordingInk.FadeTail / 2), 0.02);
@@ -226,18 +226,18 @@ public static partial class RecordingTests
             ink.Undo(9000); Equal(1, ink.Marks.Count, "the faded mark is no step any more");
             for (int i = 0; i < 100; i++) ink.Add(Box(i), false, 9000);
             Equal(RecordingInk.MaxMarks, ink.Marks.Count);
-            var steps = new RecordingInk(); steps.Add(new Annotation { Tool = ToolKind.Step, Number = steps.NextStep }, false, 0); Equal(2, steps.NextStep);
+            var steps = new RecordingInk(); steps.Add(new Annotation.Step(steps.NextStep, Point.Zero), false, 0); Equal(2, steps.NextStep);
         });
         Test("rec: marks are drawn with a light edge, and a spotlight darkens the rest", () =>
         {
             Bitmap Draw(long now, params InkMark[] marks) => Pixels.Render(new PixelSize(200, 120), 1, dc => { dc.FillRect(new Rect(0, 0, 200, 120), Color.Parse("#404040")); InkRenderer.Draw(dc, new Rect(0, 0, 200, 120), marks, now); });
             var red = new AnnotationStyle { Color = Color.Parse("#e02020"), LineWidth = 4 };
-            using var box = Draw(0, new InkMark(new Annotation { Tool = ToolKind.Rect, Style = red, Box = new Rect(50, 30, 100, 60) }, false, 0));
+            using var box = Draw(0, new InkMark(new Annotation.Shape(ToolKind.Rect, new Rect(50, 30, 100, 60)) { Style = red }, false, 0));
             Rgb line = box.Sample(100, 30), edge = box.Sample(100, 27), inside = box.Sample(100, 60);
             True(line.R > 200 && line.G < 60, $"line {line}"); True(edge.G > 90, $"edge {edge}"); Equal(0x40, inside.R);
-            using var light = Draw(0, new InkMark(new Annotation { Tool = ToolKind.Spotlight, Style = red, Box = new Rect(50, 30, 100, 60) }, false, 0));
+            using var light = Draw(0, new InkMark(new Annotation.Shape(ToolKind.Spotlight, new Rect(50, 30, 100, 60)) { Style = red }, false, 0));
             Equal(0x40, light.Sample(100, 60).R); True(light.Sample(10, 10).R < 0x26, "dark outside");
-            var pen = new InkMark(new Annotation { Tool = ToolKind.Pen, Style = red, Points = [new Point(10, 60), new Point(100, 60), new Point(190, 60)] }, true, 0);
+            var pen = new InkMark(new Annotation.Freehand(ToolKind.Pen, [new Point(10, 60), new Point(100, 60), new Point(190, 60)]) { Style = red }, true, 0);
             using var gone = Draw(RecordingInk.FadeMilliseconds + 1, pen); Equal(0x40, gone.Sample(100, 60).R);
             using var half = Draw(RecordingInk.FadeMilliseconds - RecordingInk.FadeTail / 2, pen); using var full = Draw(0, pen); True(half.Sample(100, 60).R < full.Sample(100, 60).R && half.Sample(100, 60).R > 0x50, "half faded");
         });

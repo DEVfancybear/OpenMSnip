@@ -70,6 +70,9 @@ public sealed class AppConfig
     public Dictionary<CanvasAction, char> CanvasKeyOverrides { get; set; } = [];
     public int ColorIndex { get; set; }
     public float LineWidth { get; set; } = 3;
+    /// <summary>The last size of text marks, and the last strength of mosaic and blur.</summary>
+    public float FontSize { get; set; } = 18;
+    public float BlockSize { get; set; } = 10;
     public bool TextCapsule { get; set; }
     public string? SaveDirectory { get; set; }
     /// <summary>Folders chosen in the save dialog, newest first.</summary>
@@ -167,7 +170,7 @@ public sealed class AppConfig
     public AnnotationStyle DefaultStyle() => new()
     {
         Color = AnnotationStyle.Presets[Math.Clamp(ColorIndex, 0, AnnotationStyle.Presets.Length - 1)],
-        LineWidth = Math.Clamp(LineWidth, 1, 18), TextCapsule = TextCapsule,
+        LineWidth = Math.Clamp(LineWidth, 1, 18), FontSize = Math.Clamp(FontSize, 10, 96), BlockSize = Math.Clamp(BlockSize, 4, 40), TextCapsule = TextCapsule,
     };
 
     // ---- persistence ----

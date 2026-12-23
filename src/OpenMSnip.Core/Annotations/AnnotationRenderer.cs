@@ -7,7 +7,7 @@ namespace OpenMSnip.Core;
 /// Draws marks for both the live overlay and the exported image, so what is shown is what is saved.
 /// Coordinates are logical points of the captured display; the source bitmap is in physical pixels.
 /// </summary>
-public sealed class AnnotationRenderer(Bitmap source, float scale) : IDisposable
+public sealed partial class AnnotationRenderer(Bitmap source, float scale) : IDisposable
 {
     readonly record struct EffectKey(PixelRect Region, int Size, bool Blur);
     readonly Dictionary<EffectKey, Bitmap> _effects = [];
@@ -16,25 +16,25 @@ public sealed class AnnotationRenderer(Bitmap source, float scale) : IDisposable
     public Bitmap Source => source;
     public float Scale => scale;
 
-    public void Draw(DrawingContext dc, IEnumerable<Annotation> items, Rect area)
+    public void Draw(DrawingContext dc, IReadOnlyCollection<Annotation> items, Rect area)
     {
-        var list = items as IReadOnlyList<Annotation> ?? [.. items];
         dc.Save();
         dc.ClipRect(area);
-        var lights = list.Where(a => a.Tool == ToolKind.Spotlight && !a.IsTrivial).ToList();
-        if (lights.Count > 0) DrawSpotlightMask(dc, area, lights);
-        foreach (var item in list) DrawOne(dc, item);
+        if (items.Any(IsLight)) DrawSpotlightMask(dc, area, items);
+        foreach (var item in items) DrawOne(dc, item);
         dc.Restore();
     }
 
+    static bool IsLight(Annotation a) => a is Annotation.Shape { Kind: ToolKind.Spotlight, IsTrivial: false };
+
     static float SpotRadius(Rect r) => MathF.Min(6, MathF.Min(r.Width, r.Height) * 0.2f);
 
-    static void DrawSpotlightMask(DrawingContext dc, Rect area, List<Annotation> lights)
+    static void DrawSpotlightMask(DrawingContext dc, Rect area, IReadOnlyCollection<Annotation> items)
     {
         // Cut each light out of one dimmed layer, so overlapping lights stay fully lit.
         dc.PushLayer(new LayerOptions(1, BlendMode.SrcOver, area));
         dc.FillRect(area, Color.Black.WithAlpha(0.48f));
-        foreach (var light in lights) dc.FillRoundRect(new RoundRect(light.Box, SpotRadius(light.Box)), new Paint(Color.Black, BlendMode.DstOut));
+        foreach (var item in items) if (item is Annotation.Shape { Box: var box } && IsLight(item)) dc.FillRoundRect(new RoundRect(box, SpotRadius(box)), new Paint(Color.Black, BlendMode.DstOut));
         dc.PopLayer();
     }
 
@@ -43,19 +43,23 @@ public sealed class AnnotationRenderer(Bitmap source, float scale) : IDisposable
         var style = a.Style;
         var color = style.Color;
         var stroke = new Stroke(style.LineWidth, StrokeCap.Round, StrokeJoin.Round);
-        switch (a.Tool)
+        switch (a)
         {
-            case ToolKind.Rect: dc.StrokeRoundRect(new RoundRect(a.Box, 3), color, stroke); break;
-            case ToolKind.Ellipse: dc.StrokePath(VectorPath.FromEllipse(a.Box), color, stroke); break;
-            case ToolKind.Line: dc.DrawLine(a.Start, a.End, color, stroke); break;
-            case ToolKind.Arrow: DrawArrow(dc, a.Start, a.End, color, style.LineWidth); break;
-            case ToolKind.Pen: DrawStroke(dc, a.Points.AsSpan(), color, stroke); break;
-            case ToolKind.Highlighter: DrawHighlighter(dc, a); break;
-            case ToolKind.Step: DrawStep(dc, a); break;
-            case ToolKind.Mosaic: DrawEffect(dc, a.Box, style.BlockSize, blur: false); break;
-            case ToolKind.Blur: DrawEffect(dc, a.Box, style.BlockSize, blur: true); break;
-            case ToolKind.Spotlight: dc.StrokeRoundRect(new RoundRect(a.Box, SpotRadius(a.Box)), Color.White.WithAlpha(0.85f), new Stroke(1.5f)); break;
-            case ToolKind.Text: DrawText(dc, a); break;
+            case Annotation.Shape { Box: var box } shape:
+                switch (shape.Kind)
+                {
+                    case ToolKind.Ellipse: dc.StrokePath(VectorPath.FromEllipse(box), color, stroke); break;
+                    case ToolKind.Mosaic or ToolKind.Blur: DrawEffect(dc, box, style.BlockSize, blur: shape.Kind == ToolKind.Blur); break;
+                    case ToolKind.Spotlight: dc.StrokeRoundRect(new RoundRect(box, SpotRadius(box)), Color.White.WithAlpha(0.85f), new Stroke(1.5f)); break;
+                    default: dc.StrokeRoundRect(new RoundRect(box, 3), color, stroke); break;
+                }
+                break;
+            case Annotation.Line { Kind: ToolKind.Arrow } l: DrawArrow(dc, l.Start, l.End, color, style.LineWidth); break;
+            case Annotation.Line l: dc.DrawLine(l.Start, l.End, color, stroke); break;
+            case Annotation.Freehand { Kind: ToolKind.Highlighter } f: DrawHighlighter(dc, f); break;
+            case Annotation.Freehand f: DrawStroke(dc, f.Points.AsSpan(), color, stroke); break;
+            case Annotation.Step s: DrawStep(dc, s); break;
+            case Annotation.Label l: DrawText(dc, l); break;
         }
     }
 
@@ -75,39 +79,40 @@ public sealed class AnnotationRenderer(Bitmap source, float scale) : IDisposable
         dc.StrokePath(path.LineTo(pts[^1]).ToPath(), color, stroke);
     }
 
-    void DrawHighlighter(DrawingContext dc, Annotation a)
+    void DrawHighlighter(DrawingContext dc, Annotation.Freehand a)
     {
         if (a.Points.Length < 2) return;
         var mid = a.Points[a.Points.Length / 2];
         // Multiply keeps dark text crisp on light pages; on dark pages it would be invisible.
         bool light = source.Sample((int)MathF.Round(mid.X * scale), (int)MathF.Round(mid.Y * scale)).Luma > 135;
-        dc.PushLayer(light ? new LayerOptions(0.42f, BlendMode.Multiply, a.Bounds) : new LayerOptions(0.38f, BlendMode.SrcOver, a.Bounds));
+        var area = a.Bounds;
+        dc.PushLayer(light ? new LayerOptions(0.42f, BlendMode.Multiply, area) : new LayerOptions(0.38f, BlendMode.SrcOver, area));
         DrawStroke(dc, a.Points.AsSpan(), a.Style.Color.WithAlpha(1), new Stroke(a.Style.HighlighterWidth, StrokeCap.Round, StrokeJoin.Round));
         dc.PopLayer();
     }
 
     static double Luma(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) * 255;
 
-    static void DrawStep(DrawingContext dc, Annotation a)
+    static void DrawStep(DrawingContext dc, Annotation.Step a)
     {
         float r = a.Style.StepRadius;
-        var color = a.Style.Color;
+        var (color, at) = (a.Style.Color, a.Center);
         bool light = Luma(color) > 200;
-        var badge = new Rect(a.Start.X - r, a.Start.Y - r, r * 2, r * 2);
+        var badge = new Rect(at.X - r, at.Y - r, r * 2, r * 2);
         dc.DrawBoxShadow(new RoundRect(badge, r), new BoxShadow(0, 1.5f, 3.5f, 0, Color.Black.WithAlpha(0.34f)));
-        if (a.HasTail && Geometry.Distance(a.Start, a.End) is var d && d > r + 5)
+        if (a.Tail is { } tail && Geometry.Distance(at, tail) is var d && d > r + 5)
         {
-            var from = new Point(a.Start.X + (a.End.X - a.Start.X) / d * (r - 1), a.Start.Y + (a.End.Y - a.Start.Y) / d * (r - 1));
-            DrawArrow(dc, from, a.End, color, MathF.Max(2.5f, a.Style.LineWidth));
+            var from = new Point(at.X + (tail.X - at.X) / d * (r - 1), at.Y + (tail.Y - at.Y) / d * (r - 1));
+            DrawArrow(dc, from, tail, color, MathF.Max(2.5f, a.Style.LineWidth));
         }
-        dc.FillCircle(a.Start, r, color);
+        dc.FillCircle(at, r, color);
         dc.StrokePath(VectorPath.FromEllipse(badge.Inflate(-0.5f)), light ? new Color(0.12f, 0.14f, 0.18f, 0.35f) : Color.White.WithAlpha(0.94f), new Stroke(1.8f));
         float font = MathF.Max(11, r * (a.Number >= 100 ? 0.82f : a.Number >= 10 ? 0.94f : 1.08f));
         var label = TextRendering.Layout(Math.Max(1, a.Number).ToString(), font, light ? new Color(0.11f, 0.12f, 0.15f) : Color.White, bold: true);
-        label.Paint(dc, new Point(a.Start.X - label.Width / 2, a.Start.Y - label.Height / 2));
+        label.Paint(dc, new Point(at.X - label.Width / 2, at.Y - label.Height / 2));
     }
 
-    static void DrawText(DrawingContext dc, Annotation a)
+    static void DrawText(DrawingContext dc, Annotation.Label a)
     {
         var style = a.Style;
         if (!style.TextCapsule)
@@ -186,8 +191,10 @@ public sealed class AnnotationRenderer(Bitmap source, float scale) : IDisposable
             dc.Translate(left - region.X / scale, top - region.Y / scale);
             var area = new Rect(region.X / scale, region.Y / scale, card.Width, card.Height);
             renderer.Draw(dc, items, area);
-            DrawWatermark(dc, options.Watermark, area, source.IsDark(region));
+            DrawWatermark(dc, options.Watermark, area, source.IsDark(region), radius);
             dc.Restore();
+            // A hairline separates a light picture from a light gradient.
+            if (backdrop) dc.StrokeRoundRect(shape, Color.White.WithAlpha(0.24f), new Stroke(0.85f));
         });
     }
 
@@ -195,30 +202,5 @@ public sealed class AnnotationRenderer(Bitmap source, float scale) : IDisposable
     {
         int x0 = (int)MathF.Round(r.X * scale), y0 = (int)MathF.Round(r.Y * scale);
         return new PixelRect(x0, y0, Math.Max(1, (int)MathF.Round(r.Right * scale) - x0), Math.Max(1, (int)MathF.Round(r.Bottom * scale) - y0));
-    }
-
-    public static void DrawWatermark(DrawingContext dc, WatermarkConfig config, Rect area, bool darkBackground)
-    {
-        if (config.Style == WatermarkStyle.None || area.IsEmpty) return;
-        float font = Math.Clamp(MathF.Min(area.Width, area.Height) * 0.035f, 11, 26) * Math.Clamp(config.SizeScale, 0.32f, 5.8f);
-        float opacity = Math.Clamp(config.Opacity, 0.15f, 1);
-        var ink = darkBackground ? Color.White : new Color(0.08f, 0.1f, 0.14f);
-        if (config.Style == WatermarkStyle.Corner)
-        {
-            var text = TextRendering.Layout(config.ResolvedText(), font, ink.WithAlpha(opacity), bold: true);
-            float margin = MathF.Max(8, font * 0.8f);
-            text.Paint(dc, new Point(area.Right - text.Width - margin, area.Bottom - text.Height - margin));
-            return;
-        }
-        var tile = TextRendering.Layout(config.ResolvedText(), font, ink.WithAlpha(opacity * 0.35f), bold: true);
-        float stepX = tile.Width + font * 4, stepY = tile.Height + font * 4, reach = Geometry.Hypot(area.Width, area.Height) / 2;
-        dc.Save();
-        dc.ClipRect(area);
-        dc.Translate(area.Center.X, area.Center.Y);
-        dc.Transform(System.Numerics.Matrix3x2.CreateRotation(-MathF.PI / 7));
-        int row = 0;
-        for (float y = -reach; y < reach; y += stepY, row++)
-            for (float x = -reach - (row % 2) * stepX / 2; x < reach; x += stepX) tile.Paint(dc, new Point(x, y));
-        dc.Restore();
     }
 }

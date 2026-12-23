@@ -88,8 +88,6 @@ public sealed class LongShotSession
     internal LongShotState State { get; private set; } = LongShotState.Empty;
 
     /// <summary>Tells whether a page can be followed in a region of this size, in logical pixels.</summary>
-    public static bool IsLargeEnough(float width, float height) => width >= MinWidth - 0.5f && height >= MinHeight - 0.5f;
-    public static string TooSmall => L.T("A scrolling screenshot needs at least {0} × {1}", MinWidth, MinHeight);
 
     public LongShotSession(Display display, PixelRect region, Action<Bitmap, LongShotOutcome> completed)
     {

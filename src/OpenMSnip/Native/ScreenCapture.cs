@@ -46,6 +46,9 @@ public static class ScreenCapture
             if (includeCursor) DrawCursor(x, y);
         }
 
+        /// <summary>Asks a window to draw itself with everything the graphics card adds to it (PW_RENDERFULLCONTENT).</summary>
+        public bool GrabWindow(nint hwnd) => WindowPicture.PrintWindow(hwnd, _memory, 2) != 0;
+
         unsafe void DrawCursor(int x, int y)
         {
             Win32.CURSORINFO cursor;

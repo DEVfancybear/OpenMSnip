@@ -121,9 +121,10 @@ public sealed partial class CaptureView
     }
 
     /// <summary>Finishes with the translated picture. True when there is nothing else to do for the capture.</summary>
-    bool FinishTranslated(CaptureAction action, string? folder)
+    bool FinishTranslated(CaptureCommand command)
     {
         if (_translation is not { } t || _selection is not { } selection) return false;
+        var action = command.Action;
         if (action is CaptureAction.Ocr or CaptureAction.Latex or CaptureAction.LongShot or CaptureAction.Record) { t.Cancel.Cancel(); return false; }
         // An unfinished picture is never copied or saved.
         if (t.Result is not { } result) return true;
@@ -140,7 +141,7 @@ public sealed partial class CaptureView
             dc.DrawImage(_shot, new Rect(0, 0, _shot.Width, _shot.Height), ImageSampling.Nearest);
             dc.DrawImage(result.Picture, new Rect(at.X, at.Y, at.Width, at.Height), ImageSampling.Nearest);
         });
-        _session.Complete(new CaptureResult(action, _display, shot, selection, [], Options, Folder: folder));
+        _session.Complete(new CaptureResult(command, _display, shot, selection, [], Options));
         return true;
     }
 

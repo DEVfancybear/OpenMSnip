@@ -292,7 +292,7 @@ public static partial class UiTests
             await Frames(1500);
             Save(w, "redact-after");
             await Press(w, PhysicalKey.Enter);
-            Equal(1, result!.Items.Count); True(result.Items[0].Tool == ToolKind.Mosaic && result.Items[0].Box.X > 280 && result.Items[0].Box.Y < 170, result.Items[0].Box.ToString());
+            Equal(1, result!.Items.Count); var cover = (Annotation.Shape)result.Items[0]; True(cover.Kind == ToolKind.Mosaic && cover.Box.X > 280 && cover.Box.Y < 170, cover.Box.ToString());
         });
         await TestAsync("ui selection: links and paths are recognized", () =>
         {

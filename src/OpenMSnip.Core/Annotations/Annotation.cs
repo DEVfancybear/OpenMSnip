@@ -13,7 +13,6 @@ public sealed record AnnotationStyle
         Color.FromRgb(255, 59, 48), Color.FromRgb(255, 149, 0), Color.FromRgb(255, 204, 0),
         Color.FromRgb(52, 199, 89), Color.FromRgb(0, 122, 255), Color.FromRgb(255, 255, 255),
     ];
-    public static readonly float[] StrokePresets = [2, 4, 7];
 
     public Color Color { get; init; } = Presets[0];
     public float LineWidth { get; init; } = 3;
@@ -26,103 +25,107 @@ public sealed record AnnotationStyle
     public float EraserRadius => MathF.Max(6, 4 + LineWidth * 1.8f);
 }
 
-/// <summary>
-/// One immutable mark. Box tools use <see cref="Box"/>; arrow and line use <see cref="Start"/>/<see cref="End"/>;
-/// pen and highlighter use <see cref="Points"/>; a step uses Start as its center and End as an optional tail.
-/// </summary>
-public sealed record Annotation
+/// <summary>One immutable mark. Each kind has only the values that it needs.</summary>
+public closed record Annotation
 {
     public Guid Id { get; init; } = Guid.NewGuid();
-    public required ToolKind Tool { get; init; }
     public AnnotationStyle Style { get; init; } = new();
-    public Rect Box { get; init; }
-    public Point Start { get; init; }
-    public Point End { get; init; }
-    public bool HasTail { get; init; }
-    public int Number { get; init; }
-    public string Text { get; init; } = "";
-    public ImmutableArray<Point> Points { get; init; } = [];
 
-    public bool IsBox => Tool is ToolKind.Rect or ToolKind.Ellipse or ToolKind.Mosaic or ToolKind.Blur or ToolKind.Spotlight;
-    public bool IsLine => Tool is ToolKind.Arrow or ToolKind.Line;
-    public bool IsStroke => Tool is ToolKind.Pen or ToolKind.Highlighter;
+    /// <summary>Rectangle, ellipse, mosaic, blur and spotlight.</summary>
+    public sealed record Shape(ToolKind Kind, Rect Box) : Annotation;
+
+    /// <summary>Arrow and line.</summary>
+    public sealed record Line(ToolKind Kind, Point Start, Point End) : Annotation;
+
+    /// <summary>Pen and highlighter.</summary>
+    public sealed record Freehand(ToolKind Kind, ImmutableArray<Point> Points) : Annotation
+    {
+        // An immutable array compares its reference, but undo has to know whether a drag changed anything.
+        public bool Equals(Freehand? o) => base.Equals(o) && Kind == o.Kind && Points.AsSpan().SequenceEqual(o.Points.AsSpan());
+        public override int GetHashCode() => Id.GetHashCode();
+    }
+
+    /// <summary>A numbered badge, which points somewhere when it has a tail.</summary>
+    public sealed record Step(int Number, Point Center, Point? Tail = null) : Annotation;
+
+    /// <summary>Text and the frame that it needs.</summary>
+    public sealed record Label(string Text, Rect Box) : Annotation;
+
+    /// <summary>What a press with a tool begins to draw. Text has its own editor, and the eraser leaves no mark.</summary>
+    public static Annotation? Begin(ToolKind tool, AnnotationStyle style, Point at, int number) => tool switch
+    {
+        ToolKind.Rect or ToolKind.Ellipse or ToolKind.Mosaic or ToolKind.Blur or ToolKind.Spotlight => new Shape(tool, new Rect(at.X, at.Y, 0, 0)) { Style = style },
+        ToolKind.Arrow or ToolKind.Line => new Line(tool, at, at) { Style = style },
+        ToolKind.Pen or ToolKind.Highlighter => new Freehand(tool, [at]) { Style = style },
+        ToolKind.Step => new Step(number, at) { Style = style },
+        _ => null,
+    };
+
+    public ToolKind Tool => this switch { Shape s => s.Kind, Line l => l.Kind, Freehand f => f.Kind, Step => ToolKind.Step, Label => ToolKind.Text };
 
     /// <summary>Editable box: the shape itself, the text frame or the stroke's extent. Null for lines and steps.</summary>
-    public Rect? HandleBox
+    public Rect? HandleBox => this switch
     {
-        get
-        {
-            if (IsBox) return Box;
-            if (Tool == ToolKind.Text) return new Rect(Box.X, Box.Y, MathF.Max(20, Box.Width), MathF.Max(20, Box.Height));
-            if (!IsStroke || Points.IsEmpty) return null;
-            var b = Geometry.Bounds(Points);
-            return new Rect(b.X, b.Y, MathF.Max(8, b.Width), MathF.Max(8, b.Height));
-        }
-    }
+        Shape s => s.Box,
+        Label l => new Rect(l.Box.X, l.Box.Y, MathF.Max(20, l.Box.Width), MathF.Max(20, l.Box.Height)),
+        Freehand { Points: [_, ..] points } when Geometry.Bounds(points.AsSpan()) is var b => new Rect(b.X, b.Y, MathF.Max(8, b.Width), MathF.Max(8, b.Height)),
+        Freehand or Line or Step => null,
+    };
 
     public Rect Bounds
     {
         get
         {
+            static Rect Around(Point p, float r) => new(p.X - r, p.Y - r, r * 2, r * 2);
             float pad = Style.LineWidth * 0.5f + 2;
-            switch (Tool)
+            return this switch
             {
-                case ToolKind.Rect or ToolKind.Ellipse: return Box.Inflate(pad);
-                case ToolKind.Mosaic or ToolKind.Blur or ToolKind.Spotlight: return Box;
-                case ToolKind.Line: return Geometry.Normalized(Start, End).Inflate(pad);
-                case ToolKind.Arrow: return Geometry.Normalized(Start, End).Inflate(MathF.Max(pad, MathF.Max(12, Style.LineWidth * 4.2f) * 0.5f));
-                case ToolKind.Pen: return Geometry.Bounds(Points, pad);
-                case ToolKind.Highlighter: return Geometry.Bounds(Points, Style.HighlighterWidth * 0.5f + 2);
-                case ToolKind.Step:
-                    float r = Style.StepRadius + 4;
-                    var box = new Rect(Start.X - r, Start.Y - r, r * 2, r * 2);
-                    return HasTail ? box.Union(new Rect(End.X - 10, End.Y - 10, 20, 20)) : box;
-                default: return HandleBox!.Value.Inflate(4, 2);
-            }
+                Shape { Kind: ToolKind.Rect or ToolKind.Ellipse } s => s.Box.Inflate(pad),
+                Shape s => s.Box,
+                Line l => Geometry.Normalized(l.Start, l.End).Inflate(l.Kind == ToolKind.Arrow ? MathF.Max(pad, MathF.Max(12, Style.LineWidth * 4.2f) * 0.5f) : pad),
+                Freehand f => Geometry.Bounds(f.Points.AsSpan(), f.Kind == ToolKind.Highlighter ? Style.HighlighterWidth * 0.5f + 2 : pad),
+                Step { Tail: { } tail } s => Around(s.Center, Style.StepRadius + 4).Union(Around(tail, 10)),
+                Step s => Around(s.Center, Style.StepRadius + 4),
+                Label => HandleBox!.Value.Inflate(4, 2),
+            };
         }
     }
 
     /// <summary>Too small to be intended. A step is always valid because one click places it.</summary>
-    public bool IsTrivial => Tool switch
+    public bool IsTrivial => this switch
     {
-        ToolKind.Arrow or ToolKind.Line => Geometry.Distance(Start, End) < 4,
-        ToolKind.Pen or ToolKind.Highlighter => Points.Length < 2,
-        ToolKind.Step => false,
-        ToolKind.Text => string.IsNullOrWhiteSpace(Text),
-        _ => Box.Width < 3 || Box.Height < 3,
+        Shape s => s.Box.Width < 3 || s.Box.Height < 3,
+        Line l => Geometry.Distance(l.Start, l.End) < 4,
+        Freehand f => f.Points.Length < 2,
+        Step => false,
+        Label l => string.IsNullOrWhiteSpace(l.Text),
     };
 
     public bool HitTest(Point p, float tolerance = 6)
     {
         float half = Style.LineWidth * 0.5f + tolerance;
-        switch (Tool)
+        return this switch
         {
-            case ToolKind.Rect:
-                var inner = Box.Inflate(-half);
-                return Box.Inflate(half).Contains(p) && (inner.IsEmpty || !inner.Contains(p));
-            case ToolKind.Ellipse: return Geometry.HitEllipseOutline(p, Box, half);
-            case ToolKind.Mosaic or ToolKind.Blur or ToolKind.Spotlight: return Box.Inflate(tolerance).Contains(p);
-            case ToolKind.Line or ToolKind.Arrow: return Geometry.DistanceToSegment(p, Start, End) <= half;
-            case ToolKind.Pen: return Geometry.DistanceToPolyline(p, Points) <= half;
-            case ToolKind.Highlighter: return Geometry.DistanceToPolyline(p, Points) <= Style.HighlighterWidth * 0.5f + tolerance;
-            case ToolKind.Step:
-                return Geometry.Distance(p, Start) <= Style.StepRadius + tolerance
-                    || (HasTail && Geometry.DistanceToSegment(p, Start, End) <= half);
-            default: return Bounds.Contains(p);
-        }
+            Shape { Kind: ToolKind.Rect } s => s.Box.Inflate(half).Contains(p) && !(s.Box.Inflate(-half) is { IsEmpty: false } inner && inner.Contains(p)),
+            Shape { Kind: ToolKind.Ellipse } s => Geometry.HitEllipseOutline(p, s.Box, half),
+            Shape s => s.Box.Inflate(tolerance).Contains(p),
+            Line l => Geometry.DistanceToSegment(p, l.Start, l.End) <= half,
+            Freehand f => Geometry.DistanceToPolyline(p, f.Points.AsSpan()) <= (f.Kind == ToolKind.Highlighter ? Style.HighlighterWidth * 0.5f + tolerance : half),
+            Step s => Geometry.Distance(p, s.Center) <= Style.StepRadius + tolerance || s.Tail is { } tail && Geometry.DistanceToSegment(p, s.Center, tail) <= half,
+            Label => Bounds.Contains(p),
+        };
     }
 
-    public Annotation Translate(float dx, float dy) => this with
+    public Annotation Translate(float dx, float dy)
     {
-        Box = Box.Offset(dx, dy),
-        Start = new Point(Start.X + dx, Start.Y + dy),
-        End = new Point(End.X + dx, End.Y + dy),
-        Points = Points.IsEmpty ? Points : [.. Points.Select(p => new Point(p.X + dx, p.Y + dy))],
-    };
-
-    public bool Equals(Annotation? o) => o is not null && Id == o.Id && Tool == o.Tool && Style == o.Style && Box == o.Box
-        && Start == o.Start && End == o.End && HasTail == o.HasTail && Number == o.Number && Text == o.Text
-        && Points.AsSpan().SequenceEqual(o.Points.AsSpan());
-
-    public override int GetHashCode() => Id.GetHashCode();
+        Point Move(Point p) => new(p.X + dx, p.Y + dy);
+        return this switch
+        {
+            Shape s => s with { Box = s.Box.Offset(dx, dy) },
+            Line l => l with { Start = Move(l.Start), End = Move(l.End) },
+            Freehand f => f with { Points = Geometry.Map(f.Points, Move) },
+            Step s => s with { Center = Move(s.Center), Tail = s.Tail is { } tail ? Move(tail) : null },
+            Label l => l with { Box = l.Box.Offset(dx, dy) },
+        };
+    }
 }

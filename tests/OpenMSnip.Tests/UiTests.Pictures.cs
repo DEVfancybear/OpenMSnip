@@ -267,10 +267,10 @@ public static partial class UiTests
             await Push(t.Window, "Mosaic"); await Push(t.Window, "Covers e-mail addresses");
             for (int i = 0; i < 20; i++) { await Frames(200); await t.Finish(); if (t.Results[0]!.Marks.Count > 0) break; }
             Save(t.Window, "editor-private");
-            var mark = t.Results[0]!.Marks.Single(); True(mark.Tool == ToolKind.Mosaic && mark.Box.X > 80 && mark.Box.Y is > 40 and < 80, mark.Box.ToString());
+            var mark = (Annotation.Shape)t.Results[0]!.Marks.Single(); True(mark.Kind == ToolKind.Mosaic && mark.Box.X > 80 && mark.Box.Y is > 40 and < 80, mark.Box.ToString());
             await Stroke(t.Window, PhysicalKey.KeyZ, Ctrl);
             await Stroke(t.Window, PhysicalKey.KeyW); await Click(t.Window, t.At(400, 200)); await Frames(150); t.Window.TypeText("Hello"); await Frames(); Save(t.Window, "editor-text");
-            await Click(t.Window, t.At(700, 280)); await t.Finish(); mark = t.Results[0]!.Marks.Single(); Equal(("Hello", ToolKind.Text), (mark.Text, mark.Tool)); T.Near(400, mark.Box.X, 1.5); T.Near(200, mark.Box.Y, 1.5);
+            await Click(t.Window, t.At(700, 280)); await t.Finish(); var label = (Annotation.Label)t.Results[0]!.Marks.Single(); Equal("Hello", label.Text); T.Near(400, label.Box.X, 1.5); T.Near(200, label.Box.Y, 1.5);
             CloseAll();
         });
         await TestAsync("ui pictures: keys of the editor choose tools and zoom", async () =>

@@ -320,7 +320,7 @@ public static partial class UiTests
         {
             var (w, _) = await OpenCapture(); await Drag(w, s_text1, s_text2);
             await Press(w, PhysicalKey.Digit8);
-            await Drag(w, new Point(112, 124), new Point(690, 212)); await Press(w, PhysicalKey.KeyY); await WaitFor(() => Words(w).Contains("Translated into"), "the translation"); Save(w, "translation-region-covered");
+            await Drag(w, new Point(119, 131), new Point(690, 212)); await Press(w, PhysicalKey.KeyY); await WaitFor(() => Words(w).Contains("Translated into"), "the translation"); Save(w, "translation-region-covered");
             var sent = fake.Calls[^1].User; True(!sent.Contains("Line 1") && !sent.Contains("Line 2"), sent); True(sent.Contains("Line 5"), sent); CaptureSession.CancelCurrent();
         });
         await WithServices("problems with a region", [Llm("a")], call => FakeService.Reply.Error("no more credit", HttpStatusCode.PaymentRequired), async fake =>

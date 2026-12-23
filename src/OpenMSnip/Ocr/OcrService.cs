@@ -63,7 +63,8 @@ public static class OcrService
         return new OcrOutput(new OcrPage(lines, image.Width, image.Height), await found);
     }
 
-    static Task<List<QrCode>> CodesAsync(Bitmap image)
+    /// <summary>QR codes, and the other kinds unless the settings leave them out.</summary>
+    public static Task<List<QrCode>> CodesAsync(Bitmap image)
     {
         bool bars = App.Config.OcrBarcodes;
         return Task.Run(() => bars ? BarcodeReader.Decode(image) : QrDecoder.Decode(image));

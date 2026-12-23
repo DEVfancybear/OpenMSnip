@@ -10,13 +10,36 @@ namespace OpenMSnip.Capture;
 
 public enum CaptureAction { Copy, CopyPath, QuickSave, SaveAs, Pin, Ocr, Translate, Latex, LongShot, Record, Shelf }
 
-/// <summary>What the user confirmed: the frozen display, the region on it and the marks drawn over it.</summary>
-public sealed record CaptureResult(CaptureAction Action, Display Display, Bitmap Shot, Rect Selection, IReadOnlyList<Annotation> Items, ExportOptions Options, bool Alternate = false, string? Folder = null)
+/// <summary>An action with the choice that belongs to it. Most actions have none.</summary>
+public closed record CaptureCommand(CaptureAction Action)
 {
+    public sealed record Simple(CaptureAction Action) : CaptureCommand(Action);
+    /// <summary>Saves at once, in this folder instead of the usual one.</summary>
+    public sealed record SaveIn(string Folder) : CaptureCommand(CaptureAction.QuickSave);
+    /// <summary>Recognizes or translates text and shows it in the view that is not the usual one.</summary>
+    public sealed record OtherView(CaptureAction Action) : CaptureCommand(Action);
+
+    public static implicit operator CaptureCommand(CaptureAction action) => new Simple(action);
+}
+
+/// <summary>What the user confirmed: the frozen display, the region on it and the marks drawn over it.</summary>
+public sealed record CaptureResult(CaptureCommand Command, Display Display, Bitmap Shot, Rect Selection, IReadOnlyList<Annotation> Items, ExportOptions Options)
+{
+    public CaptureAction Action => Command.Action;
+    public bool Alternate => Command is CaptureCommand.OtherView;
+    public string? Folder => (Command as CaptureCommand.SaveIn)?.Folder;
     public PixelRect Region => Display.ToPhysical(Selection);
-    public Bitmap Render() => AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, Options);
-    /// <summary>Pixels without any mark, used for text recognition.</summary>
-    public Bitmap RenderPlain() => Shot.Crop(AnnotationRenderer.ToPixels(Selection, Display.Scale));
+    /// <summary>The finished picture of a single window. The region is then the place of that window.</summary>
+    public Bitmap? Window { get; init; }
+    /// <summary>Where the picture lies on the desktop, or null when its frame makes it larger than what it shows.</summary>
+    public PixelRect? Place => Options.Backdrop != BackdropStyle.None ? null
+        : Window is { } w ? new PixelRect(Region.X - WindowCard.Margin(WindowCard.Side, Display.Scale), Region.Y - WindowCard.Margin(WindowCard.Top, Display.Scale), w.Width, w.Height) : Region;
+    public Bitmap Render() => Window ?? AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, Options);
+    /// <summary>
+    /// The region for text recognition and translation: without decoration, but with its marks. What the user covered must
+    /// stay covered, because the picture may go to a service.
+    /// </summary>
+    public Bitmap RenderPlain() => AnnotationRenderer.Export(Shot, Display.Scale, Selection, Items, new ExportOptions());
 }
 
 /// <summary>One capture: every display is frozen first, then covered by its own overlay window.</summary>
@@ -32,7 +55,16 @@ public sealed class CaptureSession
     public CaptureAction? Immediate { get; private set; }
     public IReadOnlyList<WindowInfo> Windows { get; private set; } = [];
     public static bool IsActive => s_current is not null;
+    /// <summary>Takes the picture of a window. Tests have no real windows and put their own function here.</summary>
+    internal static Func<WindowInfo, (Bitmap Picture, float Corner)?> WindowSource { get; set; } = static w => WindowPicture.Capture(w.Handle) is { } picture ? (picture, WindowPicture.Corner(w.Handle)) : null;
     public static PixelRect? LastRegion { get; private set; }
+    static readonly Dictionary<nint, PixelRect> s_lastOn = [];
+
+    /// <summary>The last region on this display, or the visible part of the last one anywhere.</summary>
+    internal static PixelRect? LastRegionOn(Display display) =>
+        (s_lastOn.TryGetValue(display.Handle, out var own) ? own : LastRegion) is { } last && WindowFinder.Intersect(last, display.Bounds) is { Width: > 2, Height: > 2 } visible ? visible : null;
+
+    internal void ForEach(Action<CaptureView> change) { foreach (var (_, view) in _overlays) change(view); }
 
     CaptureSession(CaptureAction? immediate, Action<CaptureResult> completed) => (Immediate, _completed) = (immediate, completed);
 
@@ -152,7 +184,7 @@ public sealed class CaptureSession
 
     public void Complete(CaptureResult result)
     {
-        LastRegion = result.Region;
+        LastRegion = s_lastOn[result.Display.Handle] = result.Region;
         Close();
         Ui.Guard("capture", () => _completed(result));
     }

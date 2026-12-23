@@ -38,7 +38,7 @@ public static partial class CoreTests
         Test("geometry: distance to segment", () => Near(5, Geometry.DistanceToSegment(new Point(5, 5), new Point(0, 0), new Point(10, 0))));
     }
 
-    static Annotation Box(ToolKind tool, Rect r) => new() { Tool = tool, Box = r };
+    static Annotation Box(ToolKind tool, Rect r) => new Annotation.Shape(tool, r);
 
     static void AnnotationTests()
     {
@@ -51,8 +51,8 @@ public static partial class CoreTests
         Test("annotation: trivial marks", () =>
         {
             True(Box(ToolKind.Rect, new Rect(0, 0, 2, 50)).IsTrivial);
-            True(!new Annotation { Tool = ToolKind.Step, Start = new Point(5, 5) }.IsTrivial);
-            True(new Annotation { Tool = ToolKind.Text, Text = "  " }.IsTrivial);
+            True(!new Annotation.Step(1, new Point(5, 5)).IsTrivial);
+            True(new Annotation.Label("  ", default).IsTrivial);
         });
         Test("document: undo and redo", () =>
         {
@@ -75,15 +75,15 @@ public static partial class CoreTests
         Test("document: erasing the middle splits a stroke", () =>
         {
             var d = new AnnotationDocument();
-            d.Add(new Annotation { Tool = ToolKind.Pen, Points = [.. Enumerable.Range(0, 41).Select(i => new Point(i * 5, 0))] });
+            d.Add(new Annotation.Freehand(ToolKind.Pen, [.. Enumerable.Range(0, 41).Select(i => new Point(i * 5, 0))]));
             d.Begin(); True(d.Erase(new Point(100, -5), new Point(100, 5), 8)); d.Commit();
             Equal(2, d.Items.Count);
         });
         Test("document: step numbers continue", () =>
         {
             var d = new AnnotationDocument();
-            d.Add(new Annotation { Tool = ToolKind.Step, Number = d.NextStepNumber() });
-            d.Add(new Annotation { Tool = ToolKind.Step, Number = d.NextStepNumber() });
+            d.Add(new Annotation.Step(d.NextStepNumber(), default));
+            d.Add(new Annotation.Step(d.NextStepNumber(), default));
             Equal(3, d.NextStepNumber());
         });
     }

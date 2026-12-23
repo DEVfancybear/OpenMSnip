@@ -225,7 +225,8 @@ public static partial class UiTests
             var (w, result) = await OpenCapture();
             await Drag(w, s_from, s_to); await Stroke(w, PhysicalKey.KeyR); await Drag(w, new Point(250, 200), new Point(300, 240));
             var right = new Point(400, 300);
-            await Click(w, right, PointerButtons.Right); await Click(w, right, PointerButtons.Right); True(CaptureSession.IsActive, "the tool and the region first");
+            for (int i = 0; i < 3; i++) await Click(w, right, PointerButtons.Right);
+            True(CaptureSession.IsActive, "the chosen mark, the tool and the region first");
             await Click(w, right, PointerButtons.Right); True(!CaptureSession.IsActive && result() is null);
         });
 
@@ -262,7 +263,7 @@ public static partial class UiTests
             // Ruler, magnifier and tips are seen, not returned.
             await After(async w =>
             {
-                Pointer(w, RawPointerEventType.Move, over); await Frames();
+                Pointer(w, RawPointerEventType.Move, over); await Frames(500);
                 foreach (var key in new[] { PhysicalKey.KeyZ, PhysicalKey.KeyO, PhysicalKey.KeyH })
                 {
                     var before = Picture(w);

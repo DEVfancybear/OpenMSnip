@@ -121,7 +121,7 @@ public static partial class UiTests
             string[] Files() => Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
             async Task<bool> Copied() => await s_platform.Clipboard.GetImageAsync() is { Width: 320, Height: 200 };
             await s_platform.Clipboard.SetTextAsync("before"); App.Controller.DeliverFullScreen(shot, FullScreenOutput.Copy); await Frames(400); True(await Copied()); Equal(0, Files().Length);
-            await s_platform.Clipboard.SetTextAsync("before"); App.Controller.DeliverFullScreen(shot with { Action = CaptureAction.QuickSave }, FullScreenOutput.Save); await WaitFor(() => Files().Length == 1, "the file"); Equal("before", await s_platform.Clipboard.GetTextAsync());
+            await s_platform.Clipboard.SetTextAsync("before"); App.Controller.DeliverFullScreen(shot with { Command = CaptureAction.QuickSave }, FullScreenOutput.Save); await WaitFor(() => Files().Length == 1, "the file"); Equal("before", await s_platform.Clipboard.GetTextAsync());
             App.Controller.DeliverFullScreen(shot, FullScreenOutput.CopyAndSave); await WaitFor(() => Files().Length == 2, "the second file"); True(await Copied());
             CloseAll();
         }));

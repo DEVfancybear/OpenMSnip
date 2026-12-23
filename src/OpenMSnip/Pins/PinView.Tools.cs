@@ -131,16 +131,7 @@ sealed partial class PinView
         _panel?.Refresh();
         try
         {
-            float scale = _pin.Content.Scale;
-            var output = await Ocr.OcrService.RecognizeAsync(_below, codes: false);
-            // The drawing may have ended in the meantime.
-            if (_ink != ink) return;
-            var marks = SensitiveText.Boxes(output.Page).Select(b => new Annotation
-            {
-                Tool = ink.Tool == ToolKind.Blur ? ToolKind.Blur : ToolKind.Mosaic, Style = ink.Style with { BlockSize = MathF.Max(14, ink.Style.BlockSize) }, Box = new Rect(b.X / scale, b.Y / scale, b.Width / scale, b.Height / scale),
-            }).ToList();
-            ink.Doc.AddRange(marks);
-            Toast.Show(marks.Count == 0 ? L.T("No private data was found. Please check the picture yourself") : L.T("Covered {0} places. Please check the picture yourself", marks.Count), marks.Count == 0 ? ToastKind.Info : ToastKind.Success, seconds: 3);
+            await AnnotationRedaction.CoverAsync(_below, Point.Zero, _pin.Content.Scale, ink, () => _ink == ink);
         }
         finally { _hiding = false; Refresh(); _panel?.Refresh(); }
     });

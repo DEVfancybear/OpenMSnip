@@ -29,7 +29,7 @@ public static class InkRenderer
             // Lights are cut out of one dark layer, so overlapping ones stay fully lit.
             dc.PushLayer(new LayerOptions(1, BlendMode.SrcOver, area));
             dc.FillRect(area, Color.Black.WithAlpha(0.48f * dim));
-            foreach (var m in marks) if (m.Shape.Tool == ToolKind.Spotlight) dc.FillRoundRect(Light(m.Shape.Box), new Paint(Color.Black, BlendMode.DstOut));
+            foreach (var m in marks) if (m.Shape is Annotation.Shape { Kind: ToolKind.Spotlight } s) dc.FillRoundRect(Light(s.Box), new Paint(Color.Black, BlendMode.DstOut));
             dc.PopLayer();
         }
         foreach (var m in marks)
@@ -50,10 +50,11 @@ public static class InkRenderer
     {
         var color = a.Style.Color;
         float w = a.Style.LineWidth;
-        switch (a.Tool)
+        switch (a)
         {
-            case ToolKind.Pen when a.Points.Length > 1:
-                var path = Smooth(a.Points.AsSpan());
+            case Annotation.Freehand { Points.Length: < 2 }: break;
+            case Annotation.Freehand { Kind: ToolKind.Pen } f:
+                var path = Smooth(f.Points.AsSpan());
                 if (laser)
                 {
                     dc.StrokePath(path, color.WithAlpha(0.28f), Line(w * 2.5f));
@@ -64,43 +65,43 @@ public static class InkRenderer
                 dc.StrokePath(path, Halo(color), Line(w + 2.4f));
                 dc.StrokePath(path, color, Line(w));
                 break;
-            case ToolKind.Highlighter when a.Points.Length > 1:
+            case Annotation.Freehand f:
                 float wide = MathF.Max(12, w * 4);
-                dc.PushLayer(new LayerOptions(0.36f, BlendMode.SrcOver, Geometry.Bounds(a.Points, wide)));
-                dc.StrokePath(Smooth(a.Points.AsSpan()), color, Line(wide));
+                dc.PushLayer(new LayerOptions(0.36f, BlendMode.SrcOver, Geometry.Bounds(f.Points.AsSpan(), wide)));
+                dc.StrokePath(Smooth(f.Points.AsSpan()), color, Line(wide));
                 dc.PopLayer();
                 break;
-            case ToolKind.Arrow:
-                DrawArrow(dc, a.Start, a.End, color, w);
+            case Annotation.Line l:
+                DrawArrow(dc, l.Start, l.End, color, w);
                 break;
-            case ToolKind.Rect:
-                var box = new RoundRect(a.Box, MathF.Min(4, MathF.Min(a.Box.Width, a.Box.Height) * 0.2f));
+            case Annotation.Shape { Kind: ToolKind.Rect } s:
+                var box = new RoundRect(s.Box, MathF.Min(4, MathF.Min(s.Box.Width, s.Box.Height) * 0.2f));
                 dc.StrokeRoundRect(box, Halo(color), new Stroke(w + 2.2f));
                 dc.StrokeRoundRect(box, color, new Stroke(w));
                 break;
-            case ToolKind.Ellipse:
-                dc.StrokePath(VectorPath.FromEllipse(a.Box), Halo(color), new Stroke(w + 2.2f));
-                dc.StrokePath(VectorPath.FromEllipse(a.Box), color, new Stroke(w));
+            case Annotation.Shape { Kind: ToolKind.Ellipse } s:
+                dc.StrokePath(VectorPath.FromEllipse(s.Box), Halo(color), new Stroke(w + 2.2f));
+                dc.StrokePath(VectorPath.FromEllipse(s.Box), color, new Stroke(w));
                 break;
-            case ToolKind.Step:
+            case Annotation.Step { Center: var at } s:
                 float r = StepRadius(w);
-                if (a.HasTail && Geometry.Distance(a.Start, a.End) is var d && d > r + 5)
-                    DrawArrow(dc, new Point(a.Start.X + (a.End.X - a.Start.X) / d * (r - 1), a.Start.Y + (a.End.Y - a.Start.Y) / d * (r - 1)), a.End, color, w);
-                dc.FillCircle(a.Start, r + 1, Color.Black.WithAlpha(0.3f));
-                dc.FillCircle(a.Start, r, color);
-                dc.StrokePath(VectorPath.FromEllipse(new Rect(a.Start.X - r + 0.9f, a.Start.Y - r + 0.9f, r * 2 - 1.8f, r * 2 - 1.8f)), IsLight(color) ? new Color(0.12f, 0.14f, 0.18f, 0.5f) : Color.White, new Stroke(1.8f));
-                var number = TextRendering.Layout(a.Number.ToString(CultureInfo.InvariantCulture), r * (a.Number >= 10 ? 0.98f : 1.15f), Ink(color), bold: true);
-                number.Paint(dc, new Point(a.Start.X - number.Width / 2, a.Start.Y - number.Height / 2));
+                if (s.Tail is { } tail && Geometry.Distance(at, tail) is var d && d > r + 5)
+                    DrawArrow(dc, new Point(at.X + (tail.X - at.X) / d * (r - 1), at.Y + (tail.Y - at.Y) / d * (r - 1)), tail, color, w);
+                dc.FillCircle(at, r + 1, Color.Black.WithAlpha(0.3f));
+                dc.FillCircle(at, r, color);
+                dc.StrokePath(VectorPath.FromEllipse(new Rect(at.X - r + 0.9f, at.Y - r + 0.9f, r * 2 - 1.8f, r * 2 - 1.8f)), IsLight(color) ? new Color(0.12f, 0.14f, 0.18f, 0.5f) : Color.White, new Stroke(1.8f));
+                var number = TextRendering.Layout(s.Number.ToString(CultureInfo.InvariantCulture), r * (s.Number >= 10 ? 0.98f : 1.15f), Ink(color), bold: true);
+                number.Paint(dc, new Point(at.X - number.Width / 2, at.Y - number.Height / 2));
                 break;
-            case ToolKind.Text:
-                var capsule = new RoundRect(a.Box, MathF.Min(10, a.Box.Height * 0.44f));
+            case Annotation.Label l:
+                var capsule = new RoundRect(l.Box, MathF.Min(10, l.Box.Height * 0.44f));
                 dc.FillRoundRect(capsule, color.WithAlpha(0.94f));
                 dc.StrokeRoundRect(capsule, IsLight(color) ? new Color(0.1f, 0.12f, 0.16f, 0.25f) : Color.White.WithAlpha(0.35f), new Stroke(1));
-                var text = TextRendering.Layout(a.Text, a.Style.FontSize, Ink(color), bold: true, maxWidth: 2000);
-                text.Paint(dc, new Point(a.Box.X + (a.Box.Width - text.Width) / 2, a.Box.Y + (a.Box.Height - text.Height) / 2));
+                var text = TextRendering.Layout(l.Text, a.Style.FontSize, Ink(color), bold: true, maxWidth: 2000);
+                text.Paint(dc, new Point(l.Box.X + (l.Box.Width - text.Width) / 2, l.Box.Y + (l.Box.Height - text.Height) / 2));
                 break;
-            case ToolKind.Spotlight:
-                dc.StrokeRoundRect(Light(a.Box), Color.White.WithAlpha(0.88f), new Stroke(1.6f));
+            case Annotation.Shape s:
+                dc.StrokeRoundRect(Light(s.Box), Color.White.WithAlpha(0.88f), new Stroke(1.6f));
                 break;
         }
     }

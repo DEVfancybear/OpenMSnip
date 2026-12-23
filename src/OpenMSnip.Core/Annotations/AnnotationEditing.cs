@@ -18,36 +18,29 @@ public static class AnnotationEditing
     public static bool HitMoveTarget(this Annotation a, Point p, bool selected, float tolerance = 7) =>
         (selected && a.HandleBox is { } box && box.Inflate(tolerance).Contains(p)) || a.HitTest(p, tolerance);
 
-    static Point StepRadiusHandle(Annotation a)
+    static Point RadiusHandle(Annotation.Step s)
     {
-        float r = a.Style.StepRadius;
-        if (a.HasTail && Geometry.Distance(a.Start, a.End) is var d and > 1)
-            return new Point(a.Start.X - (a.End.X - a.Start.X) / d * r, a.Start.Y - (a.End.Y - a.Start.Y) / d * r);
-        return new Point(a.Start.X + r * 0.70710678f, a.Start.Y + r * 0.70710678f);
+        float r = s.Style.StepRadius;
+        if (s.Tail is { } tail && Geometry.Distance(s.Center, tail) is var d and > 1)
+            return new Point(s.Center.X - (tail.X - s.Center.X) / d * r, s.Center.Y - (tail.Y - s.Center.Y) / d * r);
+        return new Point(s.Center.X + r * 0.70710678f, s.Center.Y + r * 0.70710678f);
     }
 
-    public static IReadOnlyList<(AnnotationHandle Handle, Point Point)> Handles(this Annotation a)
+    public static IReadOnlyList<(AnnotationHandle Handle, Point Point)> Handles(this Annotation a) => a switch
     {
-        if (a.IsLine) return [(AnnotationHandle.Start, a.Start), (AnnotationHandle.End, a.End)];
-        if (a.Tool == ToolKind.Step)
-            return a.HasTail ? [(AnnotationHandle.StepTail, a.End), (AnnotationHandle.StepRadius, StepRadiusHandle(a))] : [(AnnotationHandle.StepRadius, StepRadiusHandle(a))];
-        if (a.HandleBox is not { } r) return [];
-        var list = new List<(AnnotationHandle, Point)>
-        {
-            (AnnotationHandle.TopLeft, r.TopLeft), (AnnotationHandle.TopRight, r.TopRight),
-            (AnnotationHandle.BottomLeft, r.BottomLeft), (AnnotationHandle.BottomRight, r.BottomRight),
-        };
-        if (!a.IsBox) return list;
-        if (r.Width >= 24)
-        {
-            list.Add((AnnotationHandle.Top, new Point(r.Center.X, r.Y)));
-            list.Add((AnnotationHandle.Bottom, new Point(r.Center.X, r.Bottom)));
-        }
-        if (r.Height >= 24)
-        {
-            list.Add((AnnotationHandle.Left, new Point(r.X, r.Center.Y)));
-            list.Add((AnnotationHandle.Right, new Point(r.Right, r.Center.Y)));
-        }
+        Annotation.Line l => [(AnnotationHandle.Start, l.Start), (AnnotationHandle.End, l.End)],
+        Annotation.Step { Tail: { } tail } s => [(AnnotationHandle.StepTail, tail), (AnnotationHandle.StepRadius, RadiusHandle(s))],
+        Annotation.Step s => [(AnnotationHandle.StepRadius, RadiusHandle(s))],
+        Annotation.Shape s => BoxHandles(s.Box, edges: true),
+        Annotation.Freehand or Annotation.Label => a.HandleBox is { } box ? BoxHandles(box, edges: false) : [],
+    };
+
+    static List<(AnnotationHandle, Point)> BoxHandles(Rect r, bool edges)
+    {
+        List<(AnnotationHandle, Point)> list =
+            [with(capacity: 8), (AnnotationHandle.TopLeft, r.TopLeft), (AnnotationHandle.TopRight, r.TopRight), (AnnotationHandle.BottomLeft, r.BottomLeft), (AnnotationHandle.BottomRight, r.BottomRight)];
+        if (edges && r.Width >= 24) list.AddRange([(AnnotationHandle.Top, new Point(r.Center.X, r.Y)), (AnnotationHandle.Bottom, new Point(r.Center.X, r.Bottom))]);
+        if (edges && r.Height >= 24) list.AddRange([(AnnotationHandle.Left, new Point(r.X, r.Center.Y)), (AnnotationHandle.Right, new Point(r.Right, r.Center.Y))]);
         return list;
     }
 
@@ -59,15 +52,14 @@ public static class AnnotationEditing
             var reserve = box.Inflate(-MathF.Min(radius, box.Width * 0.28f), -MathF.Min(radius, box.Height * 0.28f));
             if (!reserve.IsEmpty && reserve.Contains(p)) return null;
         }
-        else if (a.Tool == ToolKind.Step && Geometry.Distance(p, a.Start) < a.Style.StepRadius * 0.6f) return null;
+        else if (a is Annotation.Step step && Geometry.Distance(p, step.Center) < a.Style.StepRadius * 0.6f) return null;
 
         AnnotationHandle? best = null;
         float bestDistance = radius + 0.001f;
         foreach (var (handle, point) in a.Handles())
             if (Geometry.Distance(p, point) is var d && d < bestDistance) (best, bestDistance) = (handle, d);
-        if (best is not null || !a.IsBox) return best;
+        if (best is not null || a is not Annotation.Shape { Box: var r }) return best;
 
-        var r = a.Box;
         float edge = Math.Clamp(radius * 0.6f, 3.5f, 5.5f), guard = MathF.Max(radius, 9);
         if (r.Width >= 24 && p.X >= r.X + guard && p.X <= r.Right - guard)
         {
@@ -80,6 +72,22 @@ public static class AnnotationEditing
             if (MathF.Abs(p.X - r.Right) <= edge) return AnnotationHandle.Right;
         }
         return null;
+    }
+
+    /// <summary>What is being changed while a handle is dragged: size in pixels, text size, or length and angle.</summary>
+    public static string Readout(this Annotation a, AnnotationHandle handle, float scale)
+    {
+        int Px(float v) => (int)MathF.Round(v * scale);
+        static int Degrees(Annotation.Line l) => ((int)MathF.Round(MathF.Atan2(l.Start.Y - l.End.Y, l.End.X - l.Start.X) * 180 / MathF.PI) + 360) % 360;
+        var box = a.HandleBox ?? a.Bounds;
+        return a switch
+        {
+            Annotation.Label => $"{(int)MathF.Round(a.Style.FontSize)} pt",
+            Annotation.Step { Tail: { } tail } s when handle == AnnotationHandle.StepTail => $"{Px(Geometry.Distance(s.Center, tail))} px",
+            Annotation.Step => $"{Px(a.Style.StepRadius * 2)} px",
+            Annotation.Line l => $"{Px(Geometry.Distance(l.Start, l.End))} px · {Degrees(l)}°",
+            Annotation.Shape or Annotation.Freehand => $"{Px(box.Width)} × {Px(box.Height)}",
+        };
     }
 
     /// <summary>Limits a move so that part of the mark always stays inside the selection.</summary>
@@ -96,24 +104,19 @@ public static class AnnotationEditing
     public static Annotation Resize(this Annotation a, AnnotationHandle handle, Point target, bool shift = false,
         Func<string, AnnotationStyle, Size>? measureText = null, float minSize = 6)
     {
-        switch (a.Tool)
+        Point Snapped(Point from) => shift ? Geometry.AngleSnappedEnd(from, target) : target;
+        return a switch
         {
-            case ToolKind.Text: return ResizeText(a, handle, target, measureText);
-            case ToolKind.Step when handle == AnnotationHandle.StepRadius:
-                float width = Math.Clamp(MathF.Round((Geometry.Distance(target, a.Start) - 9) / 1.4f), 1, 18);
-                return a with { Style = a.Style with { LineWidth = width } };
-            case ToolKind.Step:
-                return a.HasTail ? a with { End = shift ? Geometry.AngleSnappedEnd(a.Start, target) : target } : a;
-            case ToolKind.Arrow or ToolKind.Line:
-                return handle == AnnotationHandle.Start
-                    ? a with { Start = shift ? Geometry.AngleSnappedEnd(a.End, target) : target }
-                    : a with { End = shift ? Geometry.AngleSnappedEnd(a.Start, target) : target };
-            case ToolKind.Pen or ToolKind.Highlighter: return ResizeStroke(a, handle, target, shift, MathF.Max(8, minSize));
-            default: return a with { Box = ResizeBox(a.Box, handle, target, shift, minSize) };
-        }
+            Annotation.Label l => ResizeText(l, handle, target, measureText),
+            Annotation.Step s when handle == AnnotationHandle.StepRadius => s with { Style = s.Style with { LineWidth = Math.Clamp(MathF.Round((Geometry.Distance(target, s.Center) - 9) / 1.4f), 1, 18) } },
+            Annotation.Step s => s.Tail is null ? s : s with { Tail = Snapped(s.Center) },
+            Annotation.Line l => handle == AnnotationHandle.Start ? l with { Start = Snapped(l.End) } : l with { End = Snapped(l.Start) },
+            Annotation.Freehand f => ResizeStroke(f, handle, target, shift, MathF.Max(8, minSize)),
+            Annotation.Shape s => s with { Box = ResizeBox(s.Box, handle, target, shift, minSize) },
+        };
     }
 
-    static Annotation ResizeText(Annotation a, AnnotationHandle handle, Point target, Func<string, AnnotationStyle, Size>? measure)
+    static Annotation.Label ResizeText(Annotation.Label a, AnnotationHandle handle, Point target, Func<string, AnnotationStyle, Size>? measure)
     {
         if (handle is not (AnnotationHandle.TopLeft or AnnotationHandle.TopRight or AnnotationHandle.BottomLeft or AnnotationHandle.BottomRight)) return a;
         var box = a.HandleBox!.Value;
@@ -127,10 +130,10 @@ public static class AnnotationEditing
         return a with { Style = style, Box = new Rect(left ? anchor.X - size.Width : anchor.X, top ? anchor.Y - size.Height : anchor.Y, size.Width, size.Height) };
     }
 
-    static Annotation ResizeStroke(Annotation a, AnnotationHandle handle, Point target, bool keepAspect, float minSize)
+    static Annotation.Freehand ResizeStroke(Annotation.Freehand a, AnnotationHandle handle, Point target, bool keepAspect, float minSize)
     {
         if (a.Points.Length < 2) return a;
-        var b = Geometry.Bounds(a.Points);
+        var b = Geometry.Bounds(a.Points.AsSpan());
         var orig = new Rect(b.X, b.Y, MathF.Max(1, b.Width), MathF.Max(1, b.Height));
         var anchor = CornerAnchor(orig, handle);
         if (keepAspect)
@@ -145,9 +148,9 @@ public static class AnnotationEditing
         float sx = next.Width / orig.Width, sy = next.Height / orig.Height;
         return a with
         {
-            Points = [.. a.Points.Select(p => new Point(
+            Points = Geometry.Map(a.Points, p => new Point(
                 flipX ? next.Right - (p.X - orig.X) * sx : next.X + (p.X - orig.X) * sx,
-                flipY ? next.Bottom - (p.Y - orig.Y) * sy : next.Y + (p.Y - orig.Y) * sy))],
+                flipY ? next.Bottom - (p.Y - orig.Y) * sy : next.Y + (p.Y - orig.Y) * sy)),
         };
     }
 

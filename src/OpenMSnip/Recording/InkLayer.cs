@@ -151,19 +151,19 @@ sealed class InkView(Size size, InkLayer.Commands commands) : Component
     {
         if (_from is not { } a) return;
         p = Geometry.Clamp(p, new Rect(0, 0, size.Width, size.Height));
-        var shape = new Annotation { Tool = s_tool, Style = Style, Start = a, End = p };
-        switch (s_tool)
+        if (s_tool is ToolKind.Pen or ToolKind.Highlighter)
         {
-            case ToolKind.Pen or ToolKind.Highlighter:
-                bool straight = shift && s_tool == ToolKind.Highlighter;
-                if (straight) _points.RemoveRange(1, _points.Count - 1);
-                if (straight || Geometry.Distance(_points[^1], p) >= 2) _points.Add(straight ? new Point(p.X, a.Y) : p);
-                _draft = shape with { Points = [.. _points] };
-                break;
-            case ToolKind.Arrow: _draft = shape with { End = shift ? Geometry.AngleSnappedEnd(a, p) : p }; break;
-            case ToolKind.Step: _draft = shape with { Number = _ink.NextStep, HasTail = Geometry.Distance(a, p) > 18 }; break;
-            default: _draft = shape with { Box = Geometry.Normalized(a, shift ? Geometry.SquareEnd(a, p) : p) }; break;
+            bool straight = shift && s_tool == ToolKind.Highlighter;
+            if (straight) _points.RemoveRange(1, _points.Count - 1);
+            if (straight || Geometry.Distance(_points[^1], p) >= 2) _points.Add(straight ? new Point(p.X, a.Y) : p);
         }
+        _draft = s_tool switch
+        {
+            ToolKind.Pen or ToolKind.Highlighter => new Annotation.Freehand(s_tool, [.. _points]) { Style = Style },
+            ToolKind.Arrow => new Annotation.Line(s_tool, a, shift ? Geometry.AngleSnappedEnd(a, p) : p) { Style = Style },
+            ToolKind.Step => new Annotation.Step(_ink.NextStep, a, Geometry.Distance(a, p) > 18 ? p : null) { Style = Style },
+            _ => new Annotation.Shape(s_tool, Geometry.Normalized(a, shift ? Geometry.SquareEnd(a, p) : p)) { Style = Style },
+        };
         Repaint();
     }
 
@@ -183,7 +183,7 @@ sealed class InkView(Size size, InkLayer.Commands commands) : Component
         if (_typing is not { } t) return;
         _typing = null;
         var text = t.Text.Trim();
-        if (text.Length > 0) Add(new Annotation { Tool = ToolKind.Text, Style = Style, Text = text, Box = new Rect(t.At, TextRendering.MeasureAnnotation(text, Style)) });
+        if (text.Length > 0) Add(new Annotation.Label(text, new Rect(t.At, TextRendering.MeasureAnnotation(text, Style))) { Style = Style });
         Invalidate();
         Focus();
     }

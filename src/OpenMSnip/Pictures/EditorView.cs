@@ -157,16 +157,7 @@ public sealed class EditorView : Component, IPictureHost
         try
         {
             var image = _base;
-            var output = await Ocr.OcrService.RecognizeAsync(image, codes: false);
-            if (_closed || !ReferenceEquals(image, _base)) return;
-            float scale = _request.Scale;
-            var tool = _ink.Tool == ToolKind.Blur ? ToolKind.Blur : ToolKind.Mosaic;
-            var marks = SensitiveText.Boxes(output.Page).Select(b => new Annotation
-            {
-                Tool = tool, Style = _ink.Style with { BlockSize = MathF.Max(14, _ink.Style.BlockSize) }, Box = new Rect(b.X / scale, b.Y / scale, b.Width / scale, b.Height / scale),
-            }).ToList();
-            _ink.Doc.AddRange(marks);
-            Toast.Show(marks.Count == 0 ? L.T("No private data was found. Please check the picture yourself") : L.T("Covered {0} places. Please check the picture yourself", marks.Count), marks.Count == 0 ? ToastKind.Info : ToastKind.Success, seconds: 3);
+            await AnnotationRedaction.CoverAsync(image, Point.Zero, _request.Scale, _ink, () => !_closed && ReferenceEquals(image, _base));
         }
         finally { _hiding = false; if (!_closed) Changed(); }
     });

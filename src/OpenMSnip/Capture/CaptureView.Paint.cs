@@ -3,6 +3,7 @@ using AwAUI.Graphics;
 using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
+using OpenMSnip.Native;
 
 namespace OpenMSnip.Capture;
 
@@ -15,7 +16,7 @@ public sealed partial class CaptureView
         var dc = context.DrawingContext;
         dc.DrawImage(_shot, Bounds, ImageSampling.Nearest);
         if (!_drawn) { _drawn = true; _session.Drawn(); }
-        if (_selection is { } selection) PaintSelection(dc, selection); else PaintHover(dc);
+        if (_selection is { } selection) PaintSelection(dc, selection); else if (!_caliper && _nextClick is null) PaintHover(dc);
         if (_caliper && _hasMouse) PaintCaliper(dc);
         if (ShowsMagnifier) PaintMagnifier(dc);
     }
@@ -30,24 +31,51 @@ public sealed partial class CaptureView
     void PaintSelection(DrawingContext dc, Rect s)
     {
         float radius = CornerRadius;
-        if (_backdrop != BackdropStyle.None && _drag == Drag.None) PaintBackdropPreview(dc, s, ref radius);
+        if (_backdrop != BackdropStyle.None && _drag is null) PaintBackdropPreview(dc, s, ref radius);
         else Dim(dc, Bounds, s, radius, 0.46f);
         _ink.Paint(dc, _renderer, s);
         PaintTranslation(dc, s, radius);
         if (_watermark != WatermarkStyle.None)
             AnnotationRenderer.DrawWatermark(dc, Options.Watermark, s, _shot.IsDark(AnnotationRenderer.ToPixels(s, _display.Scale)));
         dc.StrokeRoundRect(new RoundRect(s.Inflate(0.5f), radius), s_accent, new Stroke(1.5f));
-        if (_ink.Tool is null && _session.Immediate is null && _translation is null)
+        if (_session.Immediate is null && _translation is null)
             foreach (var handle in Geometry.AllHandles)
             {
                 var p = Geometry.HandlePoint(handle, s);
                 dc.FillCircle(p, 4.6f, Color.White);
                 dc.FillCircle(p, 3.4f, s_accent);
             }
+        PaintCodes(dc);
+        Pill(dc, SizeLabel(s).TopLeft, SizeText(s));
+    }
+
+    AwAUI.Text.TextLayout SizeText(Rect s)
+    {
         var px = AnnotationRenderer.ToPixels(s, _display.Scale);
-        var label = TextRendering.Layout($"{px.Width} × {px.Height}", 12, Color.White, bold: true);
-        float y = s.Y >= 28 ? s.Y - 26 : s.Y + 6;
-        Pill(dc, new Point(MathF.Max(4, s.X), y), label);
+        string purpose = _session.Immediate is { } mode ? ModeName(mode) + " · " : "", corners = _radiusRatio > 0 && _session.Immediate is null ? " · " + L.T("corners {0}%", (int)MathF.Round(_radiusRatio * 100)) : "";
+        return TextRendering.Layout($"{purpose}{px.Width} × {px.Height}{corners}", 12, Color.White, bold: true);
+    }
+
+    /// <summary>The size of the region above its corner, or inside it where the bars or the edge of the screen are in the way.</summary>
+    Rect SizeLabel(Rect s)
+    {
+        float width = SizeText(s).Width + 14, x = Math.Clamp(s.X, 4, MathF.Max(4, Bounds.Width - width - 4));
+        var above = new Rect(x, s.Y - 26, width, 21);
+        return s.Y >= 28 && _barsBox.Intersect(above).IsEmpty ? above : new Rect(MathF.Min(x + 6, MathF.Max(4, Bounds.Width - width - 4)), s.Y + 6, width, 21);
+    }
+
+    static string ModeName(CaptureAction mode) => mode switch
+    {
+        CaptureAction.Record => L.T("Record"), CaptureAction.LongShot => L.T("Scrolling"), CaptureAction.Ocr => L.T("Text"), CaptureAction.Latex => L.T("Formula to LaTeX"), CaptureAction.Translate => L.T("Translate"),
+        CaptureAction.Pin => L.T("Pin to desktop"), CaptureAction.Shelf => L.T("Add to shelf"), CaptureAction.QuickSave or CaptureAction.SaveAs => L.T("Save"), _ => L.T("Copy"),
+    };
+
+    /// <summary>What kind of element a click would take, and how many larger and smaller ones the wheel reaches.</summary>
+    string LevelText(Rect hover)
+    {
+        static bool Close(Rect a, Rect b, float d) => MathF.Abs(a.X - b.X) <= d && MathF.Abs(a.Y - b.Y) <= d && MathF.Abs(a.Right - b.Right) <= d && MathF.Abs(a.Bottom - b.Bottom) <= d;
+        string kind = Close(hover, Bounds, 4) ? L.T("Screen") : _session.Windows.Any(w => Close(_display.ToLocal(w.Bounds), hover, 6)) ? L.T("Window") : hover is { Width: <= 160, Height: <= 72 } ? L.T("Control") : L.T("Area");
+        return _candidates.Count > 1 ? $"{kind} {Math.Clamp(_level, 0, _candidates.Count - 1) + 1}/{_candidates.Count} · {L.T("wheel")}" : kind;
     }
 
     static void Pill(DrawingContext dc, Point p, AwAUI.Text.TextLayout text)
@@ -69,73 +97,44 @@ public sealed partial class CaptureView
         dc.FillPath(ring.ToPath(), new LinearGradientBrush(frame.TopLeft, frame.BottomRight, [.. stops.Select((c, i) => new GradientStop(i / (float)(stops.Length - 1), c))]));
     }
 
+    readonly bool _noMotion = Motion.IsReduced;
+    SnapGlide _glide;
+    float _pull = SnapGlide.Hover;
+    long _glideAt;
+    bool _gliding;
+
+    /// <summary>The frame slides to the next element, so that the eye can follow. What a click takes changes at once.</summary>
+    Rect Glide(Rect goal)
+    {
+        _glide.To(goal, _noMotion);
+        if (_glide.Resting) { _pull = SnapGlide.Hover; return goal; }
+        if (!_gliding) { (_gliding, _glideAt) = (true, Environment.TickCount64); Ui.After(12, StepGlide); }
+        return _glide.Shown;
+    }
+
+    void StepGlide()
+    {
+        _gliding = false;
+        if (_closing.IsCancellationRequested) return;
+        _glide.Step(_pull, (Environment.TickCount64 - _glideAt) / 1000f);
+        Repaint();
+    }
+
     void PaintHover(DrawingContext dc)
     {
         if (!_hasMouse) { dc.FillRect(Bounds, Color.Black.WithAlpha(0.46f)); return; }
         if (HoverRect is { } hover)
         {
-            Dim(dc, Bounds, hover, 0, 0.38f);
-            dc.StrokeRect(hover.Inflate(-1), s_accent, new Stroke(2));
+            var frame = Glide(hover);
+            Dim(dc, Bounds, frame, 0, 0.38f);
+            dc.StrokeRect(frame.Inflate(-1), s_accent, new Stroke(2));
             var px = AnnotationRenderer.ToPixels(hover, _display.Scale);
-            Pill(dc, new Point(MathF.Max(4, hover.X + 4), hover.Y >= 28 ? hover.Y - 25 : hover.Y + 6), TextRendering.Layout($"{px.Width} × {px.Height}", 12, Color.White, bold: true));
+            Pill(dc, new Point(MathF.Max(4, hover.X + 4), hover.Y >= 28 ? hover.Y - 25 : hover.Y + 6), TextRendering.Layout($"{(_session.Immediate is { } mode ? ModeName(mode) + " · " : "")}{px.Width} × {px.Height} · {LevelText(hover)}", 12, Color.White, bold: true));
         }
         else dc.FillRect(Bounds, Color.Black.WithAlpha(0.3f));
-        if (_drag != Drag.None || HoverRect is not null) return;
+        if (_drag is not null || HoverRect is not null) return;
         var line = Color.White.WithAlpha(0.65f);
         dc.FillRect(new Rect(_mouse.X, 0, 1 / _display.Scale, Bounds.Height), line);
         dc.FillRect(new Rect(0, _mouse.Y, Bounds.Width, 1 / _display.Scale), line);
-    }
-
-    bool ShowsMagnifier => _hasMouse && (_eyedropper || _magnifierForced
-        || (_magnifier && _ink.Tool is null && !_ink.IsDragging && (_selection is null || _drag is Drag.Create or Drag.Resize)));
-
-    void PaintMagnifier(DrawingContext dc)
-    {
-        const int cells = 17, rows = 11;
-        const float cell = 9, width = cells * cell, view = rows * cell, info = 46;
-        var (cx, cy) = MousePixel;
-        float x = _mouse.X + 18, y = _mouse.Y + 22;
-        if (x + width > Bounds.Width - 6) x = _mouse.X - 18 - width;
-        if (y + view + info > Bounds.Height - 6) y = _mouse.Y - 22 - view - info;
-        x = Math.Clamp(x, 6, Bounds.Width - width - 6);
-        y = Math.Clamp(y, 6, Bounds.Height - view - info - 6);
-        var card = new RoundRect(new Rect(x, y, width, view + info), 9);
-        dc.DrawBoxShadow(card, new BoxShadow(0, 4, 14, 0, Color.Black.WithAlpha(0.5f)));
-        dc.Save();
-        dc.ClipRoundRect(card);
-        dc.FillRect(card.Rect, s_panel);
-        // Whole pixels only: the source window is cut at the screen edge and its target is moved by the same amount.
-        int sx = cx - cells / 2, sy = cy - rows / 2;
-        int x0 = Math.Max(0, sx), y0 = Math.Max(0, sy), x1 = Math.Min(_shot.Width, sx + cells), y1 = Math.Min(_shot.Height, sy + rows);
-        dc.DrawImage(_shot, new Rect(x0, y0, x1 - x0, y1 - y0), new Rect(x + (x0 - sx) * cell, y + (y0 - sy) * cell, (x1 - x0) * cell, (y1 - y0) * cell), ImageSampling.Nearest);
-        var center = new Rect(x + cells / 2 * cell, y + rows / 2 * cell, cell, cell);
-        var guide = s_accent.WithAlpha(0.35f);
-        dc.FillRect(new Rect(x, center.Y, center.X - x, cell), guide);
-        dc.FillRect(new Rect(center.Right, center.Y, x + width - center.Right, cell), guide);
-        dc.FillRect(new Rect(center.X, y, cell, center.Y - y), guide);
-        dc.FillRect(new Rect(center.X, center.Bottom, cell, y + view - center.Bottom), guide);
-        dc.StrokeRect(center, Color.White, new Stroke(1.2f));
-        var color = MouseColor;
-        var (px, py) = Coordinates;
-        dc.FillRoundRect(new RoundRect(new Rect(x + 8, y + view + 8, 12, 12), 3), color.ToColor());
-        TextRendering.Layout(color.Format(_format), 11.5f, Color.White, bold: true).Paint(dc, new Point(x + 26, y + view + 5));
-        TextRendering.Layout($"{(_relative ? "Δ " : "")}{px}, {py}", 11, Color.Parse("#a9b1c2")).Paint(dc, new Point(x + 8, y + view + 25));
-        dc.Restore();
-        dc.StrokeRoundRect(card, Color.White.WithAlpha(0.25f), new Stroke(1));
-    }
-
-    void PaintCaliper(DrawingContext dc)
-    {
-        var (x, y) = MousePixel;
-        var c = Caliper.Measure(_shot, x, y);
-        float s = _display.Scale;
-        var color = Color.Parse("#ff3b6b");
-        float my = (c.Y + 0.5f) / s, mx = (c.X + 0.5f) / s, left = c.Left / s, right = (c.Right + 1) / s, top = c.Top / s, bottom = (c.Bottom + 1) / s;
-        var pen = new Stroke(1.2f);
-        dc.DrawLine(new Point(left, my), new Point(right, my), color, pen);
-        dc.DrawLine(new Point(mx, top), new Point(mx, bottom), color, pen);
-        foreach (float vx in (ReadOnlySpan<float>)[left, right]) dc.DrawLine(new Point(vx, my - 5), new Point(vx, my + 5), color, pen);
-        foreach (float vy in (ReadOnlySpan<float>)[top, bottom]) dc.DrawLine(new Point(mx - 5, vy), new Point(mx + 5, vy), color, pen);
-        Pill(dc, new Point(mx + 12, my - 30), TextRendering.Layout($"{c.WidthPx} × {c.HeightPx} px", 12, Color.White, bold: true));
     }
 }

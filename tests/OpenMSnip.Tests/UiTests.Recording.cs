@@ -351,9 +351,9 @@ public static partial class UiTests
             var session = await Recorded(_ => { });
             session.ToggleDrawing();
             var (ink, view) = (InkWindow, session.Ink!);
-            view.Tool = ToolKind.Rect; await Drag(ink, new Point(50, 50), new Point(150, 90), Shift); Equal(view.Marks[^1].Shape.Box.Width, view.Marks[^1].Shape.Box.Height);
-            view.Tool = ToolKind.Highlighter; await Drag(ink, new Point(50, 200), new Point(250, 230), Shift); True(view.Marks[^1].Shape.Points.All(p => p.Y == 200), "horizontal");
-            view.Tool = ToolKind.Arrow; await Drag(ink, new Point(300, 100), new Point(400, 104), Shift); Equal(100f, view.Marks[^1].Shape.End.Y);
+            view.Tool = ToolKind.Rect; await Drag(ink, new Point(50, 50), new Point(150, 90), Shift); var square = (Annotation.Shape)view.Marks[^1].Shape; Equal(square.Box.Width, square.Box.Height);
+            view.Tool = ToolKind.Highlighter; await Drag(ink, new Point(50, 200), new Point(250, 230), Shift); True(((Annotation.Freehand)view.Marks[^1].Shape).Points.All(p => p.Y == 200), "horizontal");
+            view.Tool = ToolKind.Arrow; await Drag(ink, new Point(300, 100), new Point(400, 104), Shift); Equal(100f, ((Annotation.Line)view.Marks[^1].Shape).End.Y);
             await Stroke(ink, PhysicalKey.Enter); await WaitFor(() => !RecordingSession.IsActive, "Enter finishes", 20);
         }, RecordingFormat.Gif));
     }

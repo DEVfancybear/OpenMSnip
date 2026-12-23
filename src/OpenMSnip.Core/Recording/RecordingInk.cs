@@ -20,7 +20,7 @@ public sealed class RecordingInk
     public ImmutableList<InkMark> Marks { get; private set; } = [];
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    public int NextStep => Marks.Where(m => m.Shape.Tool == ToolKind.Step).Select(m => m.Shape.Number).DefaultIfEmpty(0).Max() + 1;
+    public int NextStep => Marks.Select(m => m.Shape).OfType<Annotation.Step>().Select(s => s.Number).DefaultIfEmpty(0).Max() + 1;
 
     static bool Alive(InkMark m, long now) => !m.Fades || now - m.Changed <= FadeMilliseconds;
 
@@ -28,10 +28,10 @@ public sealed class RecordingInk
         !m.Fades ? 1 : Math.Clamp((FadeMilliseconds - (now - m.Changed)) / (float)FadeTail, 0, 1);
 
     /// <summary>Too small to be meant, like the trace of a click.</summary>
-    static bool Accidental(Annotation a) => a.Tool switch
+    static bool Accidental(Annotation a) => a switch
     {
-        ToolKind.Step => false, ToolKind.Text => string.IsNullOrWhiteSpace(a.Text), ToolKind.Pen or ToolKind.Highlighter => a.Points.Length < 2,
-        ToolKind.Arrow => Geometry.Distance(a.Start, a.End) < 6, _ => a.Box.Width < 6 || a.Box.Height < 6,
+        Annotation.Step => false, Annotation.Label l => string.IsNullOrWhiteSpace(l.Text), Annotation.Freehand f => f.Points.Length < 2,
+        Annotation.Line l => Geometry.Distance(l.Start, l.End) < 6, Annotation.Shape s => s.Box.Width < 6 || s.Box.Height < 6,
     };
 
     public bool Add(Annotation shape, bool fades, long now)
