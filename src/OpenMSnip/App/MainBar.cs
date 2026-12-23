@@ -88,14 +88,17 @@ sealed class MainBar : Component
 
     // ---- window ----
 
+    public static bool IsOpen => s_current is not null;
+
     /// <summary>Opens the bar, or brings it back to the front.</summary>
-    public static void Open()
+    public static void Open(bool activate = true)
     {
         Updater.LookQuietly();
         var bar = s_current ??= new MainBar();
         if (IsBusy) { bar.Follow(); return; }
         if (bar._window.WindowState == WindowState.Minimized) bar._window.WindowState = WindowState.Normal;
         bar._window.BringToTop();
+        if (!activate) return;
         bar._window.ForceForeground();
         Ui.FocusWhenReady(bar._root);
     }

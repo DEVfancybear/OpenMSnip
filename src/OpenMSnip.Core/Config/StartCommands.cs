@@ -5,8 +5,8 @@ namespace OpenMSnip.Core;
 /// <summary>What the command line, a second start of the program or a link can ask for. There is no way to pass anything else, such as a path or a text.</summary>
 public closed record StartCommand
 {
-    /// <summary>The toolbar with all functions, as after a double click on the program.</summary>
-    public sealed record Home : StartCommand;
+    /// <summary>The toolbar with all functions, as after a double click on the program. When quiet, it does not take the keyboard.</summary>
+    public sealed record Home(bool Quiet = false) : StartCommand;
     public sealed record Settings : StartCommand;
     /// <summary>Only the icon next to the clock.</summary>
     public sealed record Idle : StartCommand;
@@ -23,7 +23,7 @@ public static class StartCommands
     // The names of the original, whose scripts keep working.
     static readonly FrozenDictionary<string, StartCommand> s_names = new Dictionary<string, StartCommand>
     {
-        ["home"] = new StartCommand.Home(), ["settings"] = new StartCommand.Settings(), ["prefs"] = new StartCommand.Settings(), ["preferences"] = new StartCommand.Settings(),
+        ["home"] = new StartCommand.Home(), ["toolbar"] = new StartCommand.Home(Quiet: true), ["settings"] = new StartCommand.Settings(), ["prefs"] = new StartCommand.Settings(), ["preferences"] = new StartCommand.Settings(),
         ["tray"] = new StartCommand.Idle(), ["idle"] = new StartCommand.Idle(), ["background"] = new StartCommand.Idle(),
         ["capture"] = Run(GlobalAction.Capture), ["snip"] = Run(GlobalAction.Capture), ["shot"] = Run(GlobalAction.Capture), ["area"] = Run(GlobalAction.Capture),
         ["fullscreen"] = Run(GlobalAction.FullScreen), ["full"] = Run(GlobalAction.FullScreen), ["screen"] = Run(GlobalAction.FullScreen),

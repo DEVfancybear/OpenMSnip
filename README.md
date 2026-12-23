@@ -27,6 +27,8 @@ It is an **unofficial port** of the macOS app [MSnip](https://github.com/xy-tuor
 
 When you close the toolbar, OpenMSnip stays next to the clock and the shortcuts keep working. A click on that icon captures, a right click opens the menu with all functions, the toolbar and "Quit".
 
+The first start also puts OpenMSnip into the Start menu, so that Windows Search finds it by its name. Turn that off with "Show in the Start menu" under Settings > General. To remove OpenMSnip, turn off that switch and "Start with Windows", quit the program and delete the file.
+
 OpenMSnip needs 64-bit Windows 10 (version 2004) or later, but not .NET. The program is not signed, so Windows may warn before the first start ("More info", then "Run anyway"). The interface is in English and Vietnamese.
 
 ## What it does
@@ -70,7 +72,7 @@ Inside a capture: `Enter` or `C` copies, `S` saves, `P` pins, `T` reads the text
 Capturing, recording, drawing, pinning, history, codes and text recognition with Windows stay on your computer. Data leaves it only in these cases:
 
 - **Translation, formulas and other recognition services** send the text or the picture to the service that you use. Google is the default for translation. Keys are stored encrypted for your Windows account.
-- **New versions**: OpenMSnip asks GitHub for the number of the newest release when you open the toolbar, the settings or the menu next to the clock, at most every ten minutes, and when you press "Check now". Nothing about you or your pictures is sent with it. Turn it off with "Tell me about new versions" under Settings > About.
+- **New versions**: OpenMSnip asks GitHub for the number of the newest release when you open the toolbar, the settings or the menu next to the clock, at most every ten minutes, when you press "Check now", and every six hours while it installs new versions automatically. Nothing about you or your pictures is sent with it. Turn it off with "Tell me about new versions" under Settings > About.
 - **Pictures from a web page** that you drag onto the shelf are loaded from their address when the browser does not hand over the picture itself.
 - **Links and searches** open in your browser when you click them.
 
@@ -83,7 +85,11 @@ On your computer:
 
 ## Updates
 
-A newer version appears at the top of the menu next to the clock and, with its notes, under Settings > About. "Install" downloads the package, compares it with the SHA-256 value that GitHub publishes for the file, replaces the program and starts it again. If a file cannot be replaced, the old version is put back. OpenMSnip never installs an update on its own.
+OpenMSnip installs new versions by itself. It downloads the package, compares it with the SHA-256 value that GitHub publishes for the file, replaces the program and starts it again. If a file cannot be replaced, the old version is put back.
+
+It waits until nothing can be lost and nobody is disturbed: mouse and keyboard were not used for a minute, no picture is open or pinned, no capture, recording or window of OpenMSnip is open except the toolbar, and no program fills the screen. It does not download over connections that Windows knows as metered. Afterwards the toolbar is there again if it was open before.
+
+To decide yourself, turn off "Install new versions automatically" under Settings > About. A newer version then only appears there, with its notes, and at the top of the menu next to the clock, until you press "Install".
 
 This works in a folder that you may write to. Copies built from source get a link to the release page instead.
 

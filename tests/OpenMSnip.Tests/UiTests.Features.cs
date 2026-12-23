@@ -219,7 +219,7 @@ public static partial class UiTests
             try
             {
                 UpdateInstaller.Folder = Path.Combine(root, "update"); Updater.Replaceable = false;
-                (Updater.Target, Updater.Busy, Updater.Install) = (Directory.CreateDirectory(Path.Combine(root, "app")).FullName, () => busy, p => installed = p);
+                (Updater.Target, Updater.Busy, Updater.Install) = (Directory.CreateDirectory(Path.Combine(root, "app")).FullName, () => busy, (p, _) => installed = p);
                 Updater.Http = new HttpClient(new UpdateTests.Server(u => u.AbsoluteUri == UpdateFeed.LatestRelease ? System.Text.Encoding.UTF8.GetBytes(answer) : damaged ? [.. zip.Reverse()] : zip));
                 SettingsView.Show(SettingsPage.About); await Frames(200); Save(Newest, "update-idle");
                 await Updater.CheckAsync(); True(Updater.State is UpdateState.Current);
@@ -241,6 +241,75 @@ public static partial class UiTests
                 (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder, Updater.Replaceable) = saved;
                 Directory.Delete(root, true);
             }
+        });
+        await TestAsync("ui update: a new release installs itself while nobody uses the computer", async () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-update").FullName;
+            var saved = (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder, Updater.Replaceable);
+            var savedAuto = (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered);
+            var zip = UpdateTests.Package("9.1.0", ("LICENSE", "x"));
+            string answer = UpdateTests.Json("v9.1.0", digest: "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(zip)), size: zip.Length);
+            bool busy = false, alone = true, metered = true, damaged = false; var idle = TimeSpan.FromHours(1); int packages = 0;
+            List<string> installed = [];
+            async Task Step() { await AutoUpdate.StepAsync(); await Frames(100); }
+            try
+            {
+                UpdateInstaller.Folder = Path.Combine(root, "update");
+                (Updater.Target, Updater.Replaceable, Updater.Busy) = (Directory.CreateDirectory(Path.Combine(root, "app")).FullName, true, () => busy);
+                File.WriteAllText(Path.Combine(Updater.Target, "OpenMSnip.exe"), ""); File.WriteAllText(Path.Combine(Updater.Target, UpdateInstaller.Manifest), "OpenMSnip.exe");
+                Updater.Install = (_, arguments) => installed.Add(string.Join(' ', arguments));
+                Updater.Http = new HttpClient(new UpdateTests.Server(u =>
+                {
+                    if (u.AbsoluteUri == UpdateFeed.LatestRelease) return System.Text.Encoding.UTF8.GetBytes(answer);
+                    packages++; return damaged ? [.. zip.Reverse()] : zip;
+                }));
+                (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered) = (() => idle, () => alone, () => metered);
+                Updater.Reset(); App.Config.UpdateTried = "";
+                // Either switch keeps it from doing anything.
+                (App.Config.LookForUpdates, App.Config.InstallUpdates) = (false, true); await Step(); True(Updater.State is UpdateState.Idle);
+                (App.Config.LookForUpdates, App.Config.InstallUpdates) = (true, false); await Step(); True(Updater.State is UpdateState.Idle);
+                App.Config.InstallUpdates = true;
+                await Step(); True(Updater.State is UpdateState.Available, "it looks without a window");
+                await Step(); Equal(0, packages, "not over a connection that costs money");
+                Updater.Reset(); (metered, damaged) = (false, true);
+                await Step(); await Step(); True(Updater.State is UpdateState.Available, "a failed download is not worth a message"); Equal(1, packages);
+                await Step(); Equal(1, packages, "and is not repeated at once");
+                Updater.Reset(); damaged = false;
+                await Step(); await Step(); True(Updater.State is UpdateState.Ready); Equal(0, installed.Count);
+                busy = true; await Step(); Equal(0, installed.Count, "a recording"); busy = false;
+                idle = TimeSpan.FromSeconds(20); await Step(); Equal(0, installed.Count, "somebody works"); idle = TimeSpan.FromHours(1);
+                alone = false; await Step(); Equal(0, installed.Count, "an open picture");
+                SettingsView.Show(SettingsPage.About); await Frames(200); Save(Newest, "update-automatic"); CloseAll();
+                alone = true; await Step(); Equal("--background", installed.Single()); Equal("9.1.0", App.Config.UpdateTried);
+                await Step(); Equal(1, installed.Count, "a release that does not install is tried once");
+                bool told = false; AutoUpdate.Tell(() => told = true); await Frames(2300); True(!told, "nobody is there to read it");
+                idle = TimeSpan.Zero; await WaitFor(() => told, "the message", 4);
+            }
+            finally
+            {
+                (App.Config.LookForUpdates, App.Config.UpdateTried) = (false, ""); CloseAll(); Updater.Reset();
+                (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder, Updater.Replaceable) = saved;
+                (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered) = savedAuto;
+                Directory.Delete(root, true);
+            }
+        });
+        Test("start menu: listed once, follows the program, and stays away when removed", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-menu").FullName;
+            var saved = (StartMenu.Folder, StartMenu.Program, App.Config.StartMenuFor);
+            string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows), first = Path.Combine(windows, "notepad.exe"), second = Path.Combine(windows, "explorer.exe"), file = Path.Combine(root, "OpenMSnip.lnk");
+            bool Leads(string program) => File.ReadAllBytes(file) is var bytes && new[] { System.Text.Encoding.Unicode, System.Text.Encoding.ASCII }.Any(e => bytes.AsSpan().IndexOf(e.GetBytes(Path.GetFileName(program))) >= 0);
+            try
+            {
+                (StartMenu.Folder, StartMenu.Program, App.Config.StartMenuFor) = (root, Path.Combine(Path.GetTempPath(), "OpenMSnip.exe"), "");
+                StartMenu.Refresh(); True(!StartMenu.IsListed, "a copy in the temporary folder");
+                StartMenu.Program = first; StartMenu.Refresh(); True(StartMenu.IsListed && Leads(first)); Equal(first, App.Config.StartMenuFor);
+                StartMenu.Program = second; StartMenu.Refresh(); True(Leads(second), "the program was moved");
+                StartMenu.Set(false); True(!StartMenu.IsListed); StartMenu.Refresh(); True(!StartMenu.IsListed);
+                StartMenu.Program = first; StartMenu.Refresh(); True(!StartMenu.IsListed, "removed is removed, also after a move");
+                StartMenu.Set(true); True(StartMenu.IsListed && Leads(first));
+            }
+            finally { (StartMenu.Folder, StartMenu.Program, App.Config.StartMenuFor) = saved; Directory.Delete(root, true); }
         });
         await TestAsync("ui shelf: shelf, history, preview card and collage", async () =>
         {

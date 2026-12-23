@@ -16,7 +16,8 @@ public sealed partial class SettingsView
         Card(
             Row($"OpenMSnip {App.Version}", L.T("An unofficial Windows port of MSnip by xy-tuoren, built with AwAUI.")),
             UpdateRow(),
-            Switch(L.T("Tell me about new versions"), L.T("Asks GitHub when this window or the tray menu opens, at most every ten minutes. Nothing is installed without you."), C.LookForUpdates, v => C.LookForUpdates = v),
+            Switch(L.T("Tell me about new versions"), L.T("Asks GitHub when this window or the tray menu opens, at most every ten minutes."), C.LookForUpdates, v => C.LookForUpdates = v),
+            C.LookForUpdates ? Switch(L.T("Install new versions automatically"), L.T("Looks every six hours. Installs while you do not use the computer and no picture is open or pinned."), C.InstallUpdates, v => C.InstallUpdates = v) : null,
             Row(L.T("License"), "PolyForm Noncommercial 1.0.0", Action("external", L.T("Read"), Notices.Open)),
             Row(L.T("Source code"), UpdateFeed.Repository, Action("external", L.T("Open"), () => ImageActions.OpenLink(UpdateFeed.Repository))),
             Row(L.T("Original project"), Original, Action("external", L.T("Open"), () => ImageActions.OpenLink(Original))),
@@ -37,7 +38,7 @@ public sealed partial class SettingsView
             UpdateState.Available a when Updater.CanInstall => Row(Found(a.Offer), L.T("OpenMSnip downloads it, closes and starts again."), Page(L.T("Details"), a.Offer), Action("save", L.T("Install"), Install, primary: true)),
             UpdateState.Available a => Row(Found(a.Offer), L.T("This copy cannot replace itself. Download the new version from its page."), Page(L.T("Open"), a.Offer)),
             UpdateState.Downloading d => Row(Found(d.Offer), L.T("Downloading… {0} %", d.Percent), new ProgressBar { Class = "st-progress", Value = d.Percent }, Action("close", L.T("Cancel"), Updater.Cancel)),
-            UpdateState.Ready r => Row(L.T("Version {0} is ready", r.Offer.Version), L.T("Finish the screenshot or recording first."), Action("retry", L.T("Restart and install"), Updater.Restart, primary: true)),
+            UpdateState.Ready r => Row(L.T("Version {0} is ready", r.Offer.Version), AutoUpdate.IsOn ? L.T("OpenMSnip installs it when you take a break and no picture is open or pinned.") : L.T("Finish the screenshot or recording first."), Action("retry", L.T("Restart and install"), Updater.Restart, primary: true)),
             UpdateState.Failed f => Row(L.T("Updates"), f.Message, Check()),
         };
 

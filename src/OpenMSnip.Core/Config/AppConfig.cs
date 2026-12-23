@@ -151,8 +151,14 @@ public sealed class AppConfig
     /// <summary>Seconds before a delayed capture that is started by its shortcut, and what the menu offers besides.</summary>
     public int DelaySeconds { get; set; } = 3;
     [JsonIgnore] public static IReadOnlyList<int> Delays => [3, 5, 10];
-    /// <summary>Asks GitHub for a newer release when a window or the menu is opened. Nothing is installed by itself.</summary>
+    /// <summary>Asks GitHub for a newer release when a window or the menu is opened.</summary>
     public bool LookForUpdates { get; set; } = true;
+    /// <summary>Also looks every few hours, and installs a newer release while nobody uses the computer.</summary>
+    public bool InstallUpdates { get; set; } = true;
+    /// <summary>The program file that the entry in the Start menu was written for, or empty before the first start.</summary>
+    public string StartMenuFor { get; set; } = "";
+    /// <summary>The release that was installed without a question. When the program is still older afterwards, it is not tried again.</summary>
+    public string UpdateTried { get; set; } = "";
     /// <summary>The button for the tips stands out until they were opened once.</summary>
     public bool TipsSeen { get; set; }
     /// <summary>The message about where the program stays was shown.</summary>

@@ -41,6 +41,9 @@ public static class WindowFinder
         return found;
     }
 
+    /// <summary>The windows of this program that are open, also when they are minimized.</summary>
+    public static IEnumerable<nint> OwnVisible() => Enumerate(null).Where(w => Win32.GetWindowThreadProcessId(w, out uint process) != 0 && process == Environment.ProcessId && Win32.IsWindowVisible(w) != 0);
+
     public static List<WindowInfo> Snapshot(bool includeChildren)
     {
         uint self = (uint)Environment.ProcessId;

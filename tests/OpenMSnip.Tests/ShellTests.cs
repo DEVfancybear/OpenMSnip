@@ -104,11 +104,11 @@ public static class ShellTests
         });
         Test("settings file: keys, accounts and folders stay here", () =>
         {
-            var c = new AppConfig { SaveDirectory = @"C:\Users\someone\Pictures", RecentFolders = [@"D:\private"], HistoryLimit = 33, Latex = new() { Engine = LatexEngine.Mathpix, MathpixAppId = "mathpix-id" }, MainTranslator = "own" };
+            var c = new AppConfig { StartMenuFor = @"C:\Users\someone\OpenMSnip.exe", UpdateTried = "9.9.9", SaveDirectory = @"C:\Users\someone\Pictures", RecentFolders = [@"D:\private"], HistoryLimit = 33, Latex = new() { Engine = LatexEngine.Mathpix, MathpixAppId = "mathpix-id" }, MainTranslator = "own" };
             c.WindowSizes["settings"] = new(900, 700);
             c.Translators.Add(new() { Id = "own", Kind = TranslatorKind.Webhook, Name = "Mine", Endpoint = "https://me:pass@example.com/v1?key=abc#x", Account = "account-1", BodyTemplate = """{"q":"{{text}}","api_key":"abc-123","list":[{"Authorization":"Bearer zzz"}],"token":"{{text}}"}""" });
             var text = ConfigTransfer.Export(c);
-            foreach (var secret in new[] { "someone", "private", "mathpix-id", "pass", "abc", "zzz", "account-1", "900" }) True(!text.Contains(secret), secret);
+            foreach (var secret in new[] { "someone", "private", "mathpix-id", "pass", "abc", "zzz", "account-1", "900", "9.9.9" }) True(!text.Contains(secret), secret);
             True(text.Contains("https://example.com/v1") && text.Contains("api_key"), text); Equal("https://me:pass@example.com/v1?key=abc#x", c.Translators[1].Endpoint, "the settings themselves stay as they are");
             // On another computer.
             var r = (ImportResult.Read)ConfigTransfer.Import(text, new AppConfig { SaveDirectory = @"E:\mine", TipsSeen = true, DelaySeconds = 10 });

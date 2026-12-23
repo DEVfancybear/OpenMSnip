@@ -75,22 +75,12 @@ internal partial class DesktopStage : ScrollStage
         {
             long now = Environment.TickCount64;
             var cursor = Win32.CursorPosition;
-            uint input = LastInput();
+            uint input = Win32.LastInput();
             // Moving the pointer scrolls nothing, unless a button holds the scroll bar.
             if (input != _lastInput && cursor.X == _lastCursor.X && cursor.Y == _lastCursor.Y || (Win32.GetAsyncKeyState(1) & 0x8000) != 0) Interlocked.Exchange(ref _active, now);
             (_lastInput, _lastCursor) = (input, cursor);
             return now - Interlocked.Read(ref _active) < 1000;
         }
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct LASTINPUTINFO { public uint Size, Time; }
-    [LibraryImport("user32.dll")] private static partial int GetLastInputInfo(ref LASTINPUTINFO info);
-
-    static uint LastInput()
-    {
-        var info = new LASTINPUTINFO { Size = 8 };
-        return GetLastInputInfo(ref info) != 0 ? info.Time : 0;
     }
 
     public override PixelRect? Surroundings(PixelRect region, ReadOnlySpan<nint> tools)

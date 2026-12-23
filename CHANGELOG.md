@@ -2,6 +2,14 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-23
+
+### Added
+
+- **New versions install themselves.** OpenMSnip looks every six hours, downloads a new version in the background and installs it when mouse and keyboard were not used for a minute, nothing is open or pinned and no program fills the screen. This is on for everybody; turn it off with "Install new versions automatically" under Settings > About. Version 0.2.0 still asks: press "Install" there one last time.
+- **Windows Search finds OpenMSnip.** The program puts itself into the Start menu at its first start and corrects the entry when it was moved. The switch is "Show in the Start menu" under Settings > General. An entry that you delete does not come back.
+- `OpenMSnip.exe --toolbar` shows the toolbar without taking the keyboard from the program in use.
+
 ## [0.2.0] - 2026-12-23
 
 OpenMSnip is now a single file: download `OpenMSnip.exe` and start it. It is a native program that needs neither .NET nor an installation. Version 0.1.0 can update itself to it under Settings > About.

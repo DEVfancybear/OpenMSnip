@@ -95,6 +95,18 @@ public static partial class Win32
     [LibraryImport("winmm.dll")] public static partial uint timeBeginPeriod(uint ms);
     [LibraryImport("winmm.dll")] public static partial uint timeEndPeriod(uint ms);
 
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint Size, Time; }
+    [LibraryImport("user32.dll")] private static partial int GetLastInputInfo(ref LASTINPUTINFO info);
+
+    /// <summary>When mouse or keyboard were used last, in the milliseconds of Environment.TickCount.</summary>
+    public static uint LastInput()
+    {
+        var info = new LASTINPUTINFO { Size = 8 };
+        return GetLastInputInfo(ref info) != 0 ? info.Time : 0;
+    }
+
+    public static TimeSpan SinceInput() => TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - LastInput()));
+
     public static unsafe AwAUI.PixelRect? ExtendedFrame(nint hwnd)
     {
         RECT r;

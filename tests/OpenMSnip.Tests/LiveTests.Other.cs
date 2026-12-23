@@ -240,6 +240,25 @@ public static partial class LiveTests
             finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Autostart.Key, false); Autostart.Key = real; }
             return Task.CompletedTask;
         });
+        await Live("live: Windows lists the program in the Start menu, where its search looks", async () =>
+        {
+            var saved = (StartMenu.Folder, App.Config.StartMenuFor);
+            StartMenu.Folder = Path.Combine(StartMenu.Folder, "OpenMSnip.Tests");
+            try
+            {
+                StartMenu.Set(true); True(StartMenu.IsListed);
+                bool listed = false;
+                for (var clock = System.Diagnostics.Stopwatch.StartNew(); !listed && clock.Elapsed.TotalSeconds < 40;)
+                {
+                    var ask = new System.Diagnostics.ProcessStartInfo("powershell.exe") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+                    foreach (var a in new[] { "-NoProfile", "-Command", "Get-StartApps -Name OpenMSnip | ForEach-Object AppID" }) ask.ArgumentList.Add(a);
+                    using var windows = System.Diagnostics.Process.Start(ask)!;
+                    listed = (await windows.StandardOutput.ReadToEndAsync()).Contains(StartMenu.Program, StringComparison.OrdinalIgnoreCase);
+                }
+                True(listed, "Windows does not list it");
+            }
+            finally { if (Directory.Exists(StartMenu.Folder)) Directory.Delete(StartMenu.Folder, true); (StartMenu.Folder, App.Config.StartMenuFor) = saved; }
+        });
         await Live("live: every window draws its content", async () =>
         {
             await Target.Set();

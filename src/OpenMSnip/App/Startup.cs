@@ -14,6 +14,8 @@ public sealed class Startup : IDisposable
     public StartCommand Command { get; } = new StartCommand.Idle();
     /// <summary>The one copy that other starts hand their commands to.</summary>
     public bool IsFirst { get; }
+    /// <summary>False for a copy that runs beside another one or keeps its settings somewhere else, as in tests.</summary>
+    public bool IsOrdinary { get; }
     /// <summary>Set by a second start that could not hand over its command.</summary>
     public EventWaitHandle? Wake { get; }
 
@@ -24,6 +26,7 @@ public sealed class Startup : IDisposable
         _instance = new Mutex(true, @"Local\OpenMSnip.Instance", out bool first);
         Wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenMSnip.Wake");
         IsFirst = first;
+        IsOrdinary = first && !args.Contains("--data");
         var message = StartCommands.Message(args);
         if (first || args is not [StartCommands.Link, ..] && args.Contains("--allow-second"))
         {

@@ -19,7 +19,7 @@ public static class ConfigTransfer
     const string Mark = "openMSnipSettings";
 
     /// <summary>What belongs to this computer.</summary>
-    static readonly FrozenSet<string> s_local = ["saveDirectory", "recentFolders", "windowSizes", "windowPlaces", "tipsSeen", Mark];
+    static readonly FrozenSet<string> s_local = ["saveDirectory", "recentFolders", "windowSizes", "windowPlaces", "tipsSeen", "toolbarHintSeen", "updateTried", "startMenuFor", Mark];
     static readonly string[] s_secretWords = ["key", "token", "secret", "password", "auth", "sign", "credential", "account", "appid", "app_id"];
 
     static readonly JsonDocumentOptions s_strict = new() { AllowDuplicateProperties = false };

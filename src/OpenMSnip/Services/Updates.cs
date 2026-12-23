@@ -4,7 +4,7 @@ using OpenMSnip.Core;
 
 namespace OpenMSnip.Services;
 
-/// <summary>Looks for a newer release, by request or when a window or the tray menu is opened, and installs it only when the user asks. Used from the UI thread only.</summary>
+/// <summary>Looks for a newer release, by request or when a window or the tray menu is opened, and installs it. <see cref="AutoUpdate"/> does so without a request. Used from the UI thread only.</summary>
 public static class Updater
 {
     static readonly TimeSpan s_fresh = TimeSpan.FromMinutes(10);
@@ -25,7 +25,8 @@ public static class Updater
     internal static string Target = UpdateInstaller.TargetOf(Environment.ProcessPath!);
     /// <summary>Only the native program is a whole one. A build with the .NET runtime beside it is for development.</summary>
     internal static bool Replaceable = !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
-    internal static Action<string> Install = InstallNow;
+    /// <summary>Gets the folder of the package and the arguments for the program that starts afterwards.</summary>
+    internal static Action<string, string[]> Install = InstallNow;
     internal static Func<bool> Busy = () => Recording.RecordingSession.IsActive || Recording.ClipEditor.IsOpen || Capture.CaptureSession.IsActive || LongShot.LongShotSession.IsActive;
 
     /// <summary>False for copies built from source and for folders that need an administrator.</summary>
@@ -42,10 +43,13 @@ public static class Updater
     }
 
     /// <summary>For the moments when the settings or the tray menu open. Asks at most every ten minutes, and a failure stays unmentioned.</summary>
-    public static void LookQuietly()
+    public static void LookQuietly() => LookQuietly(TimeSpan.FromMinutes(1));
+
+    /// <param name="retry">The time to wait after an attempt without an answer.</param>
+    internal static void LookQuietly(TimeSpan retry)
     {
         var now = DateTime.UtcNow;
-        if (!App.Config.LookForUpdates || Settled || now - s_checked < s_fresh || now - s_tried < TimeSpan.FromMinutes(1)) return;
+        if (!App.Config.LookForUpdates || Settled || now - s_checked < s_fresh || now - s_tried < retry) return;
         s_tried = now;
         Ui.Run("update", async () =>
         {
@@ -58,6 +62,8 @@ public static class Updater
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { Log.Info("update", "The quiet check got no answer"); }
         });
     }
+
+    internal static bool IsOlderThan(TimeSpan age) => DateTime.UtcNow - s_checked > age;
 
     static bool Settled => State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready;
 
@@ -82,7 +88,8 @@ public static class Updater
     public static Task RefreshAsync() => DateTime.UtcNow - s_checked > s_fresh ? CheckAsync() : Task.CompletedTask;
 
     /// <summary>Downloads and checks the package, then installs it unless something is being captured or recorded.</summary>
-    public static async Task DownloadAsync()
+    /// <param name="quietly">Only prepares the update, and leaves the release on offer when that fails.</param>
+    public static async Task DownloadAsync(bool quietly = false)
     {
         if (State is not UpdateState.Available { Offer: { Release.Asset: not null } offer }) return;
         using var cancel = s_download = new CancellationTokenSource();
@@ -98,20 +105,22 @@ public static class Updater
         catch (Exception e) when (e is HttpRequestException or UpdateException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Log.Warn("update", "Downloading failed", e);
-            Set(new UpdateState.Failed(L.T("The update was not installed: {0}", e.Message), offer));
+            Set(quietly ? new UpdateState.Available(offer) : new UpdateState.Failed(L.T("The update was not installed: {0}", e.Message), offer));
             return;
         }
         finally { s_download = null; }
-        if (!Busy()) Restart();
+        if (!quietly && !Busy()) Restart();
     }
 
     public static void Cancel() => s_download?.Cancel();
 
-    public static void Restart()
+    public static void Restart() => Restart([]);
+
+    internal static void Restart(params string[] arguments)
     {
         if (State is not UpdateState.Ready ready) return;
         if (Busy()) { Changed?.Invoke(); return; }
-        try { Install(ready.Package); }
+        try { Install(ready.Package, arguments); }
         catch (Exception e) when (e is UpdateException or System.ComponentModel.Win32Exception or IOException)
         {
             Log.Error("update", "Starting the installer failed", e);
@@ -119,9 +128,9 @@ public static class Updater
         }
     }
 
-    static void InstallNow(string package)
+    static void InstallNow(string package, string[] command)
     {
-        List<string> arguments = [];
+        List<string> arguments = [.. command];
         var args = Environment.GetCommandLineArgs();
         if (args.Contains("--allow-second")) arguments.Add("--allow-second");
         if (Array.IndexOf(args, "--data") >= 0) arguments.AddRange(["--data", AppConfig.Directory]);
@@ -134,12 +143,12 @@ public static class Updater
     public static void ReportResult()
     {
         var result = UpdateInstaller.TakeResult();
-        if (result is { Succeeded: true }) Ui.After(600, () => Toast.Show(L.T("Updated to version {0}", result.Version), seconds: 4));
-        else if (result is not null) Ui.After(600, () => Toast.Show(L.T("The update was not installed: {0}", result.Error), ToastKind.Error, seconds: 8));
+        if (result is { Succeeded: true }) Ui.After(600, () => AutoUpdate.Tell(() => Toast.Show(L.T("Updated to version {0}", result.Version), seconds: 4)));
+        else if (result is not null) Ui.After(600, () => AutoUpdate.Tell(() => Toast.Show(L.T("The update was not installed: {0}", result.Error), ToastKind.Error, seconds: 8)));
         _ = Task.Run(() => UpdateInstaller.CleanUpAsync(result is { Succeeded: true } ? Target : null));
     }
 
-    internal static void Reset() { (s_checked, s_tried) = (default, default); Set(new UpdateState.Idle()); }
+    internal static void Reset() { (s_checked, s_tried) = (default, default); AutoUpdate.Reset(); Set(new UpdateState.Idle()); }
 
     sealed class Relay(Action<double> report) : IProgress<double> { public void Report(double value) => report(value); }
 
