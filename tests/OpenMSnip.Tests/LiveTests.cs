@@ -61,7 +61,7 @@ public static partial class LiveTests
                 Target.Open();
                 await Task.Delay(600);
                 await ScreenTests();
-                await SaveTests();
+                await SaveTests(); await DialogTests();
                 await KeyTests();
                 await DisplayTests();
                 await OtherTests();

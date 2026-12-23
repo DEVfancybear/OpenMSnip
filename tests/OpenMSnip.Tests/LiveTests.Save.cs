@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using AwAUI.Platform;
+using AwAUI.UI;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
 using OpenMSnip.Services;
@@ -58,6 +60,24 @@ public static partial class LiveTests
             }
         });
     }
+
+    /// <summary>Opens the dialogs for a folder and for files, as the settings and the shelf do, and cancels them.</summary>
+    static async Task DialogTests() => await Live("live: the dialogs of Windows for a folder and for files open", async () =>
+    {
+        var files = Application.Current!.Platform.Files;
+        var person = Task.Run(() => Cancel("Test of the folder dialog"));
+        Equal(PickerStatus.Cancelled, (await files.PickFolderAsync(new FilePickerOptions { Title = "Test of the folder dialog" })).Status); await person;
+        person = Task.Run(() => Cancel("Test of the file dialog"));
+        Equal(PickerStatus.Cancelled, (await files.PickFilesAsync(new FilePickerOptions { Title = "Test of the file dialog", AllowMultiple = true })).Status); await person;
+
+        static void Cancel(string title)
+        {
+            nint dialog = Wait("the dialog", () => OwnWindow(title));
+            Thread.Sleep(500);
+            PostMessageW(dialog, 0x111, 2, 0);
+            Wait("the end of the dialog", () => IsWindow(dialog) ? 0 : 1);
+        }
+    });
 
     static void UseDialog(string title, string? name, int type, string? into, bool cancel)
     {
