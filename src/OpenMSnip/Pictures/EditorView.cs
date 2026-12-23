@@ -292,11 +292,7 @@ public sealed class EditorView : Component, IPictureHost
     /// <summary>The same letters and digits as in a capture.</summary>
     bool ToolKey(PhysicalKey key, bool shift)
     {
-        ToolKind? tool = key is >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 ? (ToolKind)(key - PhysicalKey.Digit0) : CanvasKeys.Find(App.Config.CanvasKeyOverrides, key) switch
-        {
-            CanvasAction.Rect => shift ? ToolKind.Ellipse : ToolKind.Rect, CanvasAction.Arrow => shift ? ToolKind.Line : ToolKind.Arrow, CanvasAction.Pen => shift ? ToolKind.Highlighter : ToolKind.Pen,
-            CanvasAction.Text => ToolKind.Text, CanvasAction.Step => ToolKind.Step, CanvasAction.Mosaic => shift ? ToolKind.Blur : ToolKind.Mosaic, CanvasAction.Eraser => ToolKind.Eraser, _ => null,
-        };
+        ToolKind? tool = key is >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 ? (ToolKind)(key - PhysicalKey.Digit0) : CanvasKeys.Find(App.Config.CanvasKeyOverrides, key) is { } action ? AnnotationInteractor.ToolOf(action, shift) : null;
         if (tool is null) return false;
         _ink.ToggleTool(tool);
         return true;

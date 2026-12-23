@@ -72,6 +72,7 @@ public sealed partial class ScrollStitcher(bool horizontal = false, int maxLengt
     public ScrollStep Add(Bitmap image, bool active = true, bool part = true)
     {
         ScrollStep step;
+        // SAFETY: a picture has this many bytes and lives until KeepAlive.
         unsafe { step = Add(new ReadOnlySpan<byte>((void*)image.Address, image.RowBytes * image.Height), image.Width, image.Height, image.RowBytes, active, part); }
         // The memory belongs to the picture, which must not be collected while it is read.
         GC.KeepAlive(image);

@@ -264,7 +264,8 @@ public static partial class UiTests
                 TextRendering.Layout("Nothing private in this line", 20, Color.Black).Paint(dc, new Point(20, 110));
             }, Color.White);
             var t = await OpenEditor(picture);
-            await Push(t.Window, "Mosaic"); await Push(t.Window, "Covers e-mail addresses");
+            // The button remembers whether mosaic or blur was used last, the key does not.
+            await Stroke(t.Window, PhysicalKey.Digit8); await Push(t.Window, "Covers e-mail addresses");
             for (int i = 0; i < 20; i++) { await Frames(200); await t.Finish(); if (t.Results[0]!.Marks.Count > 0) break; }
             Save(t.Window, "editor-private");
             var mark = (Annotation.Shape)t.Results[0]!.Marks.Single(); True(mark.Kind == ToolKind.Mosaic && mark.Box.X > 80 && mark.Box.Y is > 40 and < 80, mark.Box.ToString());
@@ -398,6 +399,18 @@ public static partial class UiTests
             await t.Choose("Open in the default app"); Equal(files + 1, launcher.LaunchFileCalls.Count); await t.Choose("Show in folder"); Equal(path, launcher.RevealCalls[reveals]);
             t.Window.Close(); True(t.Window.IsClosed, "turning alone needs no question");
         }));
+        await TestAsync("ui pictures: text in the viewer is chosen, copied and let go", async () =>
+        {
+            using var wide = Article();
+            var t = await OpenViewer([new PictureItem("a", () => Task.FromResult<Bitmap?>(wide)), new PictureItem("b", () => Task.FromResult<Bitmap?>(Plate(2)))]); var w = t.Window;
+            True(t.View.Text is null); await Push(w, "Select text in the picture"); await WaitFor(() => t.View.Text is not null, "the text", 20); await Frames();
+            var place = t.View.Stage.Place; float zoom = place.Width / wide.Width; Point At(float x, float y) => new(place.X + x * zoom, ViewerView.HeaderHeight + place.Y + y * zoom);
+            await Twice(w, At(60, 33)); Equal("Release", t.View.Text!.SelectedText); Save(w, "viewer-text"); await Stroke(w, PhysicalKey.KeyC, Ctrl); Equal("Release", await Copied());
+            await Stroke(w, PhysicalKey.KeyA, Ctrl); True(t.View.Text.SelectedText.Contains("Download now")); await Stroke(w, PhysicalKey.Escape); True(!w.IsClosed && !t.View.Text.HasSelection, "Esc lets go of the text first");
+            await Stroke(w, PhysicalKey.KeyC, Ctrl); await Frames(300); Equal(620, (await s_platform.Clipboard.GetImageAsync())?.Width, "without a choice the picture is copied");
+            await Stroke(w, PhysicalKey.ArrowRight); await WaitFor(() => t.View.Index == 1, "the next picture"); True(t.View.Text is null || t.View.Text.SelectedText.Length == 0); await Stroke(w, PhysicalKey.ArrowLeft); await WaitFor(() => t.View is { Index: 0, Text: not null }, "the text again", 20);
+            await Stroke(w, PhysicalKey.KeyX); True(t.View.Text is null, "off"); CloseAll(); Toast.Close();
+        });
         await TestAsync("ui pictures: the viewer copies, pins, stores and saves", () => WithSaveFolder(async folder =>
         {
             Directory.CreateDirectory(folder);

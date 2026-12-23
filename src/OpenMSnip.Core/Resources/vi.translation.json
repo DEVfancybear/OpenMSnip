@@ -249,6 +249,5 @@
   "{0} cannot be used: {1}": "Chưa dùng được {0}: {1}",
   "{0} is missing": "thiếu {0}",
   "{0} services": "{0} dịch vụ",
-  "{0} was skipped ({1})": "Đã bỏ qua {0} ({1})",
-  "{0} with {1}…": "{0} bằng {1}…"
+  "{0} was skipped ({1})": "Đã bỏ qua {0} ({1})"
 }

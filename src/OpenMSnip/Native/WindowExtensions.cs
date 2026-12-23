@@ -66,17 +66,16 @@ public static class WindowExtensions
     /// Takes the keyboard focus. Windows blocks a background process from doing so; a synthetic key press marks the
     /// process as the last one to receive input, which lifts the block.
     /// </summary>
-    public static unsafe void ForceForeground(this Window w)
+    public static void ForceForeground(this Window w)
     {
         nint hwnd = w.Hwnd();
         if (hwnd == 0 || Win32.GetForegroundWindow() == hwnd) return;
         if (Win32.SetForegroundWindow(hwnd) == 0 || Win32.GetForegroundWindow() != hwnd)
         {
-            var input = new Win32.INPUT { type = 1 };
-            input.u.ki.wVk = 0xE8; // unassigned key: no visible effect
-            Win32.SendInput(1, &input, sizeof(Win32.INPUT));
-            input.u.ki.dwFlags = 2;
-            Win32.SendInput(1, &input, sizeof(Win32.INPUT));
+            Win32.INPUT down = new() { type = 1 }, up = new() { type = 1 };
+            down.u.ki.wVk = up.u.ki.wVk = 0xE8; // unassigned key: no visible effect
+            up.u.ki.dwFlags = 2;
+            InputSimulator.Send(down, up);
             Win32.SetForegroundWindow(hwnd);
         }
         w.Activate();

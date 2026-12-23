@@ -74,7 +74,7 @@ public static partial class UiTests
     }
 
     /// <summary>Waits for the text in the window, which can take a while on a busy computer.</summary>
-    static Task Recognized(HeadlessWindow w) => WaitFor(() => Tree(w).Any(e => e.TextContent is { } t && t.EndsWith(" characters") && t != "0 characters"), "the recognized text", 20);
+    static Task Recognized(HeadlessWindow w) => WaitFor(() => Tree(w).Any(e => e.TextContent is { } t && t.Contains("Characters: ") && !t.EndsWith("Characters: 0")), "the recognized text", 20);
 
     static Bitmap Article() => Pixels.Render(new PixelSize(620, 300), 1, dc =>
     {
@@ -110,7 +110,7 @@ public static partial class UiTests
         {
             OcrView.Show(QrEncoder.Draw(QrEncoder.Encode("https://example.org/hello"), 6));
             var w = Newest;
-            await Recognized(w);
+            await WaitFor(() => Words(w).Contains("example.org/hello"), "the code", 20); True(Has(w, "Open link"));
             Save(w, "ocr-code");
             CloseAll();
         });

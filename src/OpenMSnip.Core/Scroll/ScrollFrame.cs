@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -71,6 +72,7 @@ sealed class ScrollFrame
     /// <summary>Takes over the pixels. The fourth byte is undefined in screen captures, so every pixel is made opaque.</summary>
     public unsafe void Read(ReadOnlySpan<byte> source, int rowBytes)
     {
+        // SAFETY: the caller gives rowBytes for every row, and the threads end before the memory may move again.
         fixed (byte* first = source)
         {
             nint start = (nint)first;
@@ -98,6 +100,7 @@ sealed class ScrollFrame
         for (int y0 = from; y0 < to; y0 += 16)
             for (int x = 0; x < Width; x++)
             {
+                // SAFETY: a row of the source has Height pixels when the picture is turned.
                 var source = (uint*)(start + (nint)x * rowBytes);
                 for (int y = y0, end = Math.Min(to, y0 + 16); y < end; y++) Pixels[y * Width + x] = source[y] | 0xFF000000;
             }
@@ -164,21 +167,28 @@ sealed class ScrollFrame
     public List<int> Places(byte[] reference, int rows, int top, int bottom, int overlap, ulong bands, int probes)
     {
         int low = overlap - bottom, count = rows - top - overlap - low + 1;
-        List<int> inked = [with(capacity: Math.Max(0, bottom - top))];
-        for (int y = top; y < bottom; y++) if ((Ink[y] & bands) != 0) inked.Add(y);
-        if (count <= 0 || inked.Count == 0) return [];
-        int[] probe = inked.Count <= probes ? [.. inked] : [.. Enumerable.Range(0, probes).Select(i => inked[(int)((long)i * inked.Count / probes)])];
-        var weight = new int[probe.Length + 1];
-        for (int i = 0; i < probe.Length; i++) weight[i + 1] = weight[i] + BitOperations.PopCount(Ink[probe[i]] & bands);
+        if (count <= 0 || bottom <= top) return [];
+        var ints = ArrayPool<int>.Shared;
+        // The rows with ink, or some of them at even distances, and before each of them the bands of all earlier ones.
+        int[] probe = ints.Rent(bottom - top);
+        int used = 0;
+        for (int y = top; y < bottom; y++) if ((Ink[y] & bands) != 0) probe[used++] = y;
+        if (used == 0) { ints.Return(probe); return []; }
+        if (used > probes)
+        {
+            for (int i = 0; i < probes; i++) probe[i] = probe[(int)((long)i * used / probes)];
+            used = probes;
+        }
+        int[] weight = ints.Rent(used + 1), hits = ints.Rent(count), asked = ints.Rent(count);
+        weight[0] = 0;
+        for (int i = 0; i < used; i++) weight[i + 1] = weight[i] + BitOperations.PopCount(Ink[probe[i]] & bands);
 
-        var hits = new int[count];
-        var asked = new int[count];
         Rows(count, (from, to) =>
         {
             ref byte frame = ref MemoryMarshal.GetArrayDataReference(Signature), other = ref MemoryMarshal.GetArrayDataReference(reference);
             for (int i = from; i < to; i++)
             {
-                int place = low + i, a = 0, b = probe.Length, sum = 0;
+                int place = low + i, a = 0, b = used, sum = 0;
                 while (a < b && probe[a] + place < 0) a++;
                 while (b > a && probe[b - 1] + place >= rows) b--;
                 for (int k = a; k < b; k++)
@@ -191,27 +201,43 @@ sealed class ScrollFrame
         });
 
         // Any two rows have some equal bands. What counts is how far a place stands out from the usual share.
-        var shares = Enumerable.Range(0, count).Where(i => asked[i] > 0).Select(i => (float)hits[i] / asked[i]).ToArray();
-        if (shares.Length == 0) return [];
-        Array.Sort(shares);
-        float usual = shares[shares.Length / 2] + 0.04f;
-        int least = Math.Max(4, weight[^1] / 40);
         List<int> found = [];
-        void Take(int n, Func<int, float> value)
+        float[] scores = ArrayPool<float>.Shared.Rent(count);
+        int shares = 0;
+        for (int i = 0; i < count; i++) if (asked[i] > 0) scores[shares++] = (float)hits[i] / asked[i];
+        if (shares > 0)
         {
-            for (; n > 0; n--)
-            {
-                int best = -1;
-                float top = 0;
-                for (int i = 0; i < count; i++) if (value(i) is var v && v > top && !found.Exists(f => Math.Abs(f - low - i) <= 1)) (best, top) = (i, v);
-                if (best < 0) return;
-                found.Add(low + best);
-            }
+            scores.AsSpan(0, shares).Sort();
+            float usual = scores[shares / 2] + 0.04f;
+            int least = Math.Max(4, weight[used] / 40);
+            for (int i = 0; i < count; i++) scores[i] = hits[i] - usual * asked[i];
+            Take(scores.AsSpan(0, count), 5, low, found);
+            // A short overlap after a big jump has few rows, but all of them fit.
+            for (int i = 0; i < count; i++) scores[i] = asked[i] >= least ? (float)hits[i] / asked[i] - usual : 0;
+            Take(scores.AsSpan(0, count), 3, low, found);
         }
-        Take(5, i => hits[i] - usual * asked[i]);
-        // A short overlap after a big jump has few rows, but all of them fit.
-        Take(3, i => asked[i] >= least ? (float)hits[i] / asked[i] - usual : 0);
+        ArrayPool<float>.Shared.Return(scores);
+        foreach (var memory in (ReadOnlySpan<int[]>)[probe, weight, hits, asked]) ints.Return(memory);
         return found;
+    }
+
+    /// <summary>Adds the best places that are not beside one that was found before.</summary>
+    static void Take(ReadOnlySpan<float> scores, int most, int low, List<int> found)
+    {
+        for (; most > 0; most--)
+        {
+            int best = -1;
+            float top = 0;
+            for (int i = 0; i < scores.Length; i++) if (scores[i] > top && !IsNear(found, low + i, 1)) (best, top) = (i, scores[i]);
+            if (best < 0) return;
+            found.Add(low + best);
+        }
+    }
+
+    static bool IsNear(List<int> found, int place, int distance)
+    {
+        foreach (int f in found) if (Math.Abs(f - place) <= distance) return true;
+        return false;
     }
 
     /// <summary>
@@ -222,7 +248,7 @@ sealed class ScrollFrame
     {
         int size = bottom - top, overlap = Math.Max(Math.Min(12, size), size / 6), low = overlap - size, count = 1 - low * 2, step = Math.Max(1, size / 160), used = BitOperations.PopCount(bands);
         if (size <= 0 || used == 0) return [];
-        var mean = new float[count];
+        var mean = ArrayPool<float>.Shared.Rent(count);
         Rows(count, (from, to) =>
         {
             for (int i = from; i < to; i++)
@@ -237,10 +263,11 @@ sealed class ScrollFrame
         while (found.Count < 4)
         {
             int best = -1;
-            for (int i = 0; i < count; i++) if (mean[i] < (best < 0 ? 6 : mean[best]) && !found.Exists(f => Math.Abs(f - low - i) <= 4)) best = i;
+            for (int i = 0; i < count; i++) if (mean[i] < (best < 0 ? 6 : mean[best]) && !IsNear(found, low + i, 4)) best = i;
             if (best < 0) break;
             found.Add(low + best);
         }
+        ArrayPool<float>.Shared.Return(mean);
         return found;
     }
 

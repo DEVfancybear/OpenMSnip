@@ -398,11 +398,15 @@ sealed class ScrollMotion(int width, int height, int tile, int columns, int matc
         }
     }
 
+    /// <summary>What the rows of every tile say, for <see cref="MarkCovered"/>.</summary>
+    readonly (int Moving, int Held, int Unknown)[] _kinds = new (int, int, int)[(height + tile - 1) / tile * columns];
+
     void MarkCovered()
     {
         Array.Clear(Covered);
         int rows = (height + tile - 1) / tile;
-        var kinds = new (int Moving, int Held, int Unknown)[rows * columns];
+        var kinds = _kinds;
+        Array.Clear(kinds);
         for (int y = Top; y < height - Bottom; y++)
             for (int c = 0; c < columns; c++)
             {

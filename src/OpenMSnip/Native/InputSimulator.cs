@@ -7,7 +7,8 @@ public static class InputSimulator
     /// <summary>Tells the hooks of the app that a key came from here.</summary>
     public const nint Mark = 0x4F4D534E;
 
-    static unsafe void Send(params ReadOnlySpan<Win32.INPUT> inputs) { fixed (Win32.INPUT* first = inputs) Win32.SendInput((uint)inputs.Length, first, sizeof(Win32.INPUT)); }
+    // SAFETY: Windows copies this many structures during the call.
+    internal static unsafe void Send(params ReadOnlySpan<Win32.INPUT> inputs) { fixed (Win32.INPUT* first = inputs) Win32.SendInput((uint)inputs.Length, first, sizeof(Win32.INPUT)); }
 
     public static void Wheel(int delta, bool horizontal = false)
     {

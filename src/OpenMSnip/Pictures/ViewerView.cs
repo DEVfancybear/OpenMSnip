@@ -16,7 +16,7 @@ namespace OpenMSnip.Pictures;
 /// Shows one picture of a list and pages through the others. In memory are the shown picture, the next one and those that
 /// were changed here. Files are never changed.
 /// </summary>
-public sealed class ViewerView : Component, IPictureHost
+public sealed partial class ViewerView : Component, IPictureHost
 {
     public const float HeaderHeight = 42, StripHeight = 52;
     const float CellWidth = 56, ArrowStep = 140;
@@ -106,6 +106,7 @@ public sealed class ViewerView : Component, IPictureHost
         (_index, _image, _hint) = (index, image, null);
         if (image is not null) _message = null;
         _surface.Show(image);
+        ReadText();
         ShowCells();
         Invalidate();
     }
@@ -227,20 +228,20 @@ public sealed class ViewerView : Component, IPictureHost
 
     // ---- the picture ----
 
-    /// <summary>The mouse only moves the picture.</summary>
+    /// <summary>The mouse only moves the picture. The text above it, when it is shown, takes what is meant for it.</summary>
     bool IPictureHost.Press(PointerEvent e, Point pixel) => false;
     void IPictureHost.Move(PointerEvent e, Point pixel) { }
     void IPictureHost.Release(PointerEvent e) { }
     string IPictureHost.Cursor(Point pixel) => "";
     void IPictureHost.Paint(DrawingContext dc) { }
-    Node? IPictureHost.Above => null;
+    Node? IPictureHost.Above => TextLayer();
     void IPictureHost.Menu() { if (_image is not null && HostWindow is { } window) Menu().Show(window); }
 
     /// <summary>Every action, for the "more" button and the right mouse button.</summary>
     public PopupMenu Menu()
     {
         var menu = new PopupMenu()
-            .Add(L.T("Copy") + "\tCtrl+C", () => Copy()).Add(L.T("Copy and close") + "\tCtrl+Enter", () => Copy(close: true)).Add(L.T("Recognize text") + "\tO", Recognize).Add(L.T("Pin to desktop") + "\tP", Pin).Add(L.T("Edit") + "\tE", Edit)
+            .Add(L.T("Copy") + "\tCtrl+C", () => Copy()).Add(L.T("Copy and close") + "\tCtrl+Enter", () => Copy(close: true)).Add(L.T("Recognize text") + "\tO", Recognize).Add(L.T("Select text in the picture") + "\tX", ToggleText, _selecting).Add(L.T("Pin to desktop") + "\tP", Pin).Add(L.T("Edit") + "\tE", Edit)
             .Separator()
             .Add(L.T("Add to shelf"), Shelve).Add(L.T("Save") + "\tCtrl+S", () => Save(false)).Add(L.T("Save as…") + "\tCtrl+Shift+S", () => Save(true)).Add(L.T("Share…"), Share);
         if (Item.Path is { } path) menu.Add(L.T("Show in folder"), () => ImageActions.Reveal(path)).Add(L.T("Open in the default app"), OpenElsewhere);
@@ -280,6 +281,7 @@ public sealed class ViewerView : Component, IPictureHost
         }
         if (_surface.KeyDown(e)) return true;
         if (e.IsRepeat) return false;
+        if (TextKey(e.PhysicalKey, ctrl)) return true;
         switch (e.PhysicalKey)
         {
             case PhysicalKey.KeyC when ctrl: Copy(); return true;
@@ -294,6 +296,7 @@ public sealed class ViewerView : Component, IPictureHost
             case PhysicalKey.KeyR: Transform(shift ? Pixels.RotateCounterClockwise : Pixels.RotateClockwise); return true;
             case PhysicalKey.KeyH: Transform(Pixels.FlipHorizontal); return true;
             case PhysicalKey.KeyO: Recognize(); return true;
+            case PhysicalKey.KeyX: ToggleText(); return true;
             case PhysicalKey.KeyP: Pin(); return true;
             case PhysicalKey.KeyE: Edit(); return true;
             case PhysicalKey.KeyT: ToggleCheckers(); return true;
@@ -312,6 +315,7 @@ public sealed class ViewerView : Component, IPictureHost
         .pv-page { position: absolute; top: 50%; margin-top: -20px; width: 36px; height: 40px; border-radius: 9px; background-color: rgba(20,22,28,0.62); color: #fff; display: flex; align-items: center; justify-content: center; }
         .pv-page.prev { left: 10px; }
         .pv-page.next { right: 20px; }
+        .pv-text { position: absolute; }
         .pv-note { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
         .pv-strip { height: 52px; flex-shrink: 0; width: 100%; display: flex; flex-direction: row; justify-content: center; align-items: center; border-top: 1px solid var(--aw-border); }
         .pv-cells { height: 48px; max-width: 100%; padding: 0; border: none; background-color: transparent; }
@@ -333,13 +337,13 @@ public sealed class ViewerView : Component, IPictureHost
     Div Header()
     {
         bool any = _image is not null;
-        Node Button(string icon, string tip, Action click, string? label = null, string css = "") => Ui.IconButton(icon, tip, _ => click(), enabled: any, hover: Hint, css: css, label: label);
+        Node Button(string icon, string tip, Action click, string? label = null, string css = "", bool active = false) => Ui.IconButton(icon, tip, _ => click(), active, enabled: any, hover: Hint, css: css, label: label);
         return new Div
         {
             Class = "pv-head", Children =
             [
                 new Text(_hint ?? Title()) { Class = "pv-title" }, _zoom, new Div { Class = "sep" },
-                Button("ocr", L.T("Recognize text") + " (O)", Recognize), Button("pin", L.T("Pin to desktop") + " (P)", Pin), Button("pen", L.T("Edit") + " (E)", Edit),
+                Button("text", L.T("Select text in the picture") + " (X)", ToggleText, active: _selecting), Button("ocr", L.T("Recognize text") + " (O)", Recognize), Button("pin", L.T("Pin to desktop") + " (P)", Pin), Button("pen", L.T("Edit") + " (E)", Edit),
                 Button("save", L.T("Save") + " (Ctrl+S)", () => Save(false)), Button("copy", L.T("Copy") + " (Ctrl+C)", () => Copy(), L.T("Copy"), "primary"),
                 Button("more", L.T("More actions"), () => ((IPictureHost)this).Menu()),
             ],
