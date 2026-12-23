@@ -57,7 +57,7 @@ Links such as `openmsnip://capture` do the same for web pages and other programs
 
 ## Limits
 
-- Tested on one Windows 10 computer with one display. Several displays, and displays with different scaling, have only been tested with a simulated arrangement.
+- Tested on one Windows 10 computer with two displays at 100 %. Displays with different scaling have only been tested with a simulated arrangement.
 - Google translation has been tested with the real service. All other translation, recognition and formula services need an account and have been tested against simulated answers only.
 - System sound and microphone are mixed into one track.
 - Text recognition with Windows only knows the languages whose OCR pack is installed.

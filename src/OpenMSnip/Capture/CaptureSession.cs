@@ -127,21 +127,24 @@ public sealed class CaptureSession
         if (windows is not null) Windows = windows;
         else if (App.Config.AutoSnap != AutoSnapMode.Off) Windows = WindowFinder.Snapshot(App.Config.AutoSnap == AutoSnapMode.WindowAndControls);
         var underCursor = Displays.UnderCursor().Handle;
+        int front = Math.Max(0, displays.Select(d => d.Handle).ToList().IndexOf(underCursor));
         for (int i = 0; i < displays.Count; i++)
         {
             var d = displays[i];
             var view = new CaptureView(this, d, shots[i]);
             var window = new Window(new WindowOptions
             {
-                Title = "OpenMSnip Capture", Decorations = WindowDecorations.None, Topmost = true, ShowInTaskbar = false, Resizable = false,
+                Title = "OpenMSnip Capture", Decorations = WindowDecorations.None, Topmost = true, ShowInTaskbar = false, ShowActivated = i == front, Resizable = false,
                 CornerPreference = WindowCornerPreference.None, Position = new Point(d.Bounds.X / d.Scale, d.Bounds.Y / d.Scale), Size = d.LogicalSize,
             }) { Content = view };
             _overlays.Add((window, view));
             window.Closed += _ => Cancel();
             window.Show();
             window.SetPhysicalBounds(d.Bounds);
-            if (d.Handle == underCursor) { window.ForceForeground(); view.FocusCanvas(); }
         }
+        // Only when all of them are open: a window that is shown later would take the keyboard away from the display with the pointer.
+        _overlays[front].Window.ForceForeground();
+        _overlays[front].View.FocusCanvas();
         Log.Info("capture", $"Frozen in {captured} ms, overlay ready in {clock.ElapsedMilliseconds} ms, {displays.Count} display(s), {Windows.Count} window(s)");
     }
 

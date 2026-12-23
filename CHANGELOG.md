@@ -38,6 +38,7 @@ OpenMSnip is now a single file: download `OpenMSnip.exe` and start it. It is a n
 - Long JPEG pictures are saved completely, and a saved TIFF can be opened again.
 - The name chosen in the save dialog keeps its file type, and Shift on the save button opens the dialog.
 - Global shortcuts pressed during a capture use the region instead of losing it.
+- With several displays, a capture takes the keyboard on the display with the pointer. Before, the display that opened last had it, so that `Enter` and the tool keys did nothing.
 - Keys and double clicks reach the clip editor and the pins; a quick press after moving a pin no longer closes it.
 - Replacing a selected text with its translation works in browsers, no longer cuts long texts, and puts back everything that was on the clipboard, formats included.
 - `Ctrl+C` is no longer sent to terminals, where it would stop the running program.

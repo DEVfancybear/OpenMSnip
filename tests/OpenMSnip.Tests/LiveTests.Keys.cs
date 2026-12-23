@@ -78,6 +78,8 @@ public static partial class LiveTests
             {
                 async Task<nint> Capture()
                 {
+                    // The keyboard goes to the display with the pointer.
+                    s_movedMouse = true; s_placed = null; MoveTo(region.X + 30, region.Y + 30);
                     await Press(Ctrl, Alt, Shift, 0x78);
                     nint overlay = await Until("the overlay", () => Overlay());
                     await Until("the keyboard for the overlay", () => Win32.GetForegroundWindow() == overlay);

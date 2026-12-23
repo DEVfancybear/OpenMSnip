@@ -19,7 +19,7 @@ public static partial class LiveTests
     static async Task TwoDisplays(Func<Display, Display, Task> body)
     {
         var real = Displays.All().First(d => d.Primary);
-        int split = Target.Bounds.X + 400;
+        int split = Target.Bounds.X + 500;
         var (b, bottom) = (real.Bounds, real.WorkArea.Height);
         Display[] both =
         [
@@ -48,7 +48,7 @@ public static partial class LiveTests
 
     static async Task DisplayTests()
     {
-        await Live("live: every connected display is captured, pinned and recorded exactly", async () =>
+        await Live("live mouse: every connected display is captured, pinned and recorded exactly", async () =>
         {
             var start = Target.Bounds;
             try
@@ -64,8 +64,15 @@ public static partial class LiveTests
                     using var expected = ScreenCapture.Capture(region);
                     True(expected.Sample(400, 250) == new Rgb(255, 255, 255), "the test window is visible");
 
-                    nint overlay = await Select(GlobalAction.Capture, region);
+                    (s_movedMouse, s_placed) = (true, null);
+                    MoveTo(region.X + region.Width / 2, region.Y + region.Height / 2);
+                    App.Controller.Run(GlobalAction.Capture);
+                    nint overlay = await Until("the overlay", () => Overlay());
                     Equal(display.Bounds, BoundsOf(overlay), "the overlay covers the display");
+                    await Until("the keyboard on the display with the pointer", () => Win32.GetForegroundWindow() == overlay);
+                    await Task.Delay(300);
+                    True(Win32.GetForegroundWindow() == overlay, "it stays there");
+                    await PostDrag(overlay, region);
                     uint before = Win32.GetClipboardSequenceNumber();
                     await PostKey(overlay, 13);
                     using (var copied = await ClipboardImage(before)) Equal(0.0, Difference(expected, copied), $"copied from {display.Bounds}");
@@ -164,7 +171,8 @@ public static partial class LiveTests
                     await Task.Delay(300);
                     var r = Win32.ExtendedFrame(window) is { } frame ? frame : BoundsOf(window);
                     True(Inside(r), $"{title} at {r} on {display.Name} {display.WorkArea}");
-                    True(Math.Abs(r.Width - logicalWidth * display.Scale) <= 8 * display.Scale, $"{title}: width {r.Width} for {logicalWidth} at {display.Scale}");
+                    // The border of the window grows with the scale, but Windows draws it for the real one.
+                    True(Math.Abs(r.Width - logicalWidth * display.Scale) <= 12 * display.Scale, $"{title}: width {r.Width} for {logicalWidth} at {display.Scale}");
                     Win32.SetWindowDisplayAffinity(window, Win32.WDA_NONE);
                 }
                 Translation.TranslateView.Show("", region);
@@ -173,7 +181,7 @@ public static partial class LiveTests
                 PostMessageW(OwnWindow("Translate"), 0x10, 0, 0);
                 _ = new LongShotSession(display, region, (_, _) => { }); await Check("OpenMSnip Scrolling Screenshot", (int)LongShotBar.Size.Width); LongShotSession.CancelCurrent();
                 App.Config.Recording = App.Config.Recording with { Countdown = true };
-                var recording = new OpenMSnip.Recording.RecordingSession(display, region, _ => { }); await Check("OpenMSnip Recording Region", (int)(display.Bounds.Width / display.Scale));
+                var recording = new OpenMSnip.Recording.RecordingSession(display, region, _ => { }); Equal(display.Bounds, BoundsOf(await Until("the region of the recording", () => OwnWindow("OpenMSnip Recording Region"))));
                 recording.Start(); await Check("OpenMSnip Recording Controls", 440);
                 Equal(region, BoundsOf(await Until("the overlay", () => OwnWindow("OpenMSnip Recording"))));
                 OpenMSnip.Recording.RecordingSession.CancelCurrent();
