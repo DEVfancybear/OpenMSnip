@@ -15,10 +15,10 @@ public static class ImageActions
     public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "OpenMSnip");
     public static string SaveFolder => string.IsNullOrWhiteSpace(App.Config.SaveDirectory) ? DefaultFolder : App.Config.SaveDirectory;
 
-    public static void CopyText(string text, string? message = null, Rgb? swatch = null) => Ui.Run("clipboard", async () =>
+    public static void CopyText(string text, string? message = null, Rgb? swatch = null, string? detail = null, params ToastAction[] actions) => Ui.Run("clipboard", async () =>
     {
         bool ok = await Platform.Clipboard.SetTextAsync(text);
-        Toast.Show(ok ? message ?? L.T("Copied") : L.T("The clipboard is in use by another program"), ok ? ToastKind.Success : ToastKind.Error, swatch);
+        Toast.Show(ok ? message ?? L.T("Copied") : L.T("The clipboard is in use by another program"), ok ? ToastKind.Success : ToastKind.Error, swatch, detail: detail, actions: ok ? actions : []);
     });
 
     /// <summary>With a path, programs that take only text get that.</summary>

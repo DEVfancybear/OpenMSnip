@@ -227,7 +227,7 @@ public static partial class UiTests
             await s_platform.Clipboard.ClearAsync(); await Stroke(w, PhysicalKey.Escape); await Stroke(w, PhysicalKey.KeyC, Ctrl); await Frames(200); SamePixels(expected, (await s_platform.Clipboard.GetImageAsync())!, "copied with the key");
             int pins = App.Controller.Pins.Count; await Push(w, "Pin to desktop"); await Frames(150); Equal(pins + 1, App.Controller.Pins.Count);
             var storage = s_platform.HeadlessStorageProvider;
-            foreach (var format in Enum.GetValues<ExportFormat>())
+            foreach (var format in Enum.GetValues<ExportFormat>().Where(PictureCodecs.IsWritable))
             {
                 App.Config.ExportFormat = format;
                 foreach (bool key in new[] { false, true })
@@ -410,7 +410,7 @@ public static partial class UiTests
             int pins = App.Controller.Pins.Count; await Push(w, "Pin to desktop"); await Stroke(w, PhysicalKey.KeyP); await t.Choose("Pin to desktop"); Equal(pins + 3, App.Controller.Pins.Count);
             int shelf = OpenMSnip.Shelf.Library.Shelf.Items.Count; await t.Choose("Add to shelf"); await WaitFor(() => OpenMSnip.Shelf.Library.Shelf.Items.Count == shelf + 1, "the shelf");
             SamePixels(turned, (await ImageActions.LoadAsync(OpenMSnip.Shelf.Library.Shelf.Items[0].Path))!, "stored as a new picture"); OpenMSnip.Shelf.Library.Shelf.Remove([OpenMSnip.Shelf.Library.Shelf.Items[0].Id]);
-            foreach (var format in Enum.GetValues<ExportFormat>())
+            foreach (var format in Enum.GetValues<ExportFormat>().Where(PictureCodecs.IsWritable))
             {
                 App.Config.ExportFormat = format;
                 for (int way = 0; way < 3; way++)
@@ -607,7 +607,7 @@ public static partial class UiTests
             True(Close(At("Joined picture", 0.3f), PlateColor(1)) && Close(At("Joined picture", 0.75f), PlateColor(2)), "the preview shows both pictures"); True(Close(At("White"), new(255, 255, 255)) && Close(At("Dark"), new(24, 26, 32)), "colors to choose from");
             await Push(w, "Copy ("); SamePixels(expected, await CopiedImage(), "button"); Equal(1, history.Items.Count); SamePixels(expected, (await ImageActions.LoadAsync(history.Items[0].Path))!, "in the history");
             await Stroke(w, PhysicalKey.KeyC, Ctrl); SamePixels(expected, await CopiedImage(), "key"); Equal(1, history.Items.Count, "the same one is not kept twice");
-            foreach (var format in Enum.GetValues<ExportFormat>())
+            foreach (var format in Enum.GetValues<ExportFormat>().Where(PictureCodecs.IsWritable))
             {
                 App.Config.ExportFormat = format;
                 foreach (bool key in new[] { false, true })

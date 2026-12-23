@@ -67,37 +67,13 @@ public sealed partial class AppController
             case LongShot.LongShotOutcome.Pin: Pins.Pin(image, display.Scale); break;
             case LongShot.LongShotOutcome.SaveAs: path = await ImageActions.SaveAsAsync(image); break;
             case LongShot.LongShotOutcome.Annotate: Pictures.PictureEditor.Show(image, display.Scale); return;
-            case LongShot.LongShotOutcome.Ocr: RecognizeText(image, alternate: false); return;
+            case LongShot.LongShotOutcome.Ocr: RecognizeText(image, false, new Size(display.Bounds.Width, display.Bounds.Height), isLong: true); return;
             case LongShot.LongShotOutcome.Translate: TranslateImage(image, null); return;
         }
         OnImageProduced(image, null, path);
     });
 
     // ---- text ----
-
-    /// <summary>Small regions are copied at once, larger ones open the window. Alt chooses the other way.</summary>
-    public void RecognizeText(Bitmap image, bool alternate)
-    {
-        bool window = App.Config.OcrPresentation switch
-        {
-            Core.OcrPresentation.DualPane => true, Core.OcrPresentation.SilentCopy => false, _ => (long)image.Width * image.Height > 420_000 || image.Height > 900,
-        };
-        if (window != alternate) { Ocr.OcrView.Show(image); return; }
-        CopyRecognized(image);
-    }
-
-    /// <summary>Copies the text without opening a window.</summary>
-    static void CopyRecognized(Bitmap image) => Ui.Run("ocr", async () =>
-    {
-        Toast.Show(L.T("Recognizing…"), ToastKind.Busy);
-        var output = await Ocr.OcrService.RecognizeAsync(image);
-        var text = App.Config.OcrMergeParagraphs ? OcrText.MergeParagraphs(output.Page) : OcrText.PreserveLines(output.Page);
-        if (text.Length == 0 && output.Codes.Count > 0) ImageActions.CopyText(string.Join("\n", output.Codes.Select(c => c.Text)), L.T("Copied the content of the code"));
-        else if (text.Length == 0) Toast.Show(L.T("No text was found"), ToastKind.Info);
-        else ImageActions.CopyText(text, L.T("Copied {0} characters", text.Count(c => !char.IsWhiteSpace(c))));
-    });
-
-    public void RecognizeLatex(Bitmap image) => Ocr.LatexView.Show(image);
 
     /// <summary>With a region the translation covers the original place, otherwise the text opens in the window.</summary>
     public void TranslateImage(Bitmap image, PixelRect? region) =>

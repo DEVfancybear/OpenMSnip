@@ -184,7 +184,7 @@ public sealed partial class AppController(Action shutdown)
         {
             case CaptureAction.LongShot: StartLongShot(r.Display, r.Region); return;
             case CaptureAction.Record: StartRecording(r.Display, r.Region); return;
-            case CaptureAction.Ocr: RecognizeText(r.RenderPlain(), r.Alternate); return;
+            case CaptureAction.Ocr: RecognizeText(r.RenderPlain(), r.Alternate, new Size(r.Display.Bounds.Width, r.Display.Bounds.Height), r.Display.Scale); return;
             case CaptureAction.Latex: RecognizeLatex(r.RenderPlain()); return;
             case CaptureAction.Translate: TranslateImage(r.RenderPlain(), null); return;
         }

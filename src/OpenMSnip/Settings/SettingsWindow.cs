@@ -43,8 +43,7 @@ public sealed partial class SettingsView : Component
     {
         StopRecordingKey();
         Updater.Changed -= Invalidate;
-        foreach (var (id, value) in _pendingSecrets) SecretStore.Set(id, value);
-        _pendingSecrets.Clear();
+        SavePendingSecrets();
         App.SaveConfig();
     }
 
@@ -233,27 +232,6 @@ public sealed partial class SettingsView : Component
         static (int, string)[] Sizes() => [.. ClipDelivery.Sizes.Select(s => (s, ClipDelivery.SizeName(s)))];
     }
 
-    IEnumerable<Node> Text()
-    {
-        var installed = OcrService.Languages;
-        var x = C.Latex;
-        var models = C.Translators.Where(t => t.IsLlm).Select(t => (t.Id, t.DisplayName)).ToList();
-        return
-        [
-            Card(
-                Choice(L.T("Recognition language"), L.T("Windows provides the languages. Add more under Windows Settings > Time & language > Language."), [("", L.T("Same as Windows")), .. installed], C.OcrLanguage, v => C.OcrLanguage = v),
-                Choice(L.T("Show the result"), L.T("Automatic copies short text and opens a window for long text."), [(OcrPresentation.Auto, L.T("Automatic")), (OcrPresentation.SilentCopy, L.T("Always copy")), (OcrPresentation.DualPane, L.T("Always open a window"))], C.OcrPresentation, v => C.OcrPresentation = v),
-                Switch(L.T("Join lines into paragraphs"), null, C.OcrMergeParagraphs, v => C.OcrMergeParagraphs = v),
-                Choice(L.T("Search engine"), null, [.. Enum.GetValues<SearchEngine>().Select(e => (e, e.ToString()))], C.SearchEngine, v => C.SearchEngine = v)),
-            Group(L.T("Formulas to LaTeX")),
-            Card(
-                Choice(L.T("Service"), L.T("The picture of the formula is sent to this service."), [(LatexEngine.LanguageModel, L.T("Language model")), (LatexEngine.SimpleTex, "SimpleTex"), (LatexEngine.Mathpix, "Mathpix")], x.Engine, v => C.Latex = C.Latex with { Engine = v }),
-                x.Engine == LatexEngine.LanguageModel ? Choice(L.T("Model"), models.Count == 0 ? L.T("Add a language model on the Translation page first.") : null, [("", L.T("First available")), .. models], x.ProfileId, v => C.Latex = C.Latex with { ProfileId = v }) : null,
-                x.Engine == LatexEngine.SimpleTex ? Secret(L.T("Access token"), LatexRecognizer.SimpleTexSecret) : null,
-                x.Engine == LatexEngine.Mathpix ? Field("App ID", null, x.MathpixAppId, v => C.Latex = C.Latex with { MathpixAppId = v }) : null,
-                x.Engine == LatexEngine.Mathpix ? Secret("App key", LatexRecognizer.MathpixSecret) : null),
-        ];
-    }
 
     IEnumerable<Node> Shelf() =>
     [

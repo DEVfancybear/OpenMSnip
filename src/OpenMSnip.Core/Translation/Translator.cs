@@ -20,6 +20,7 @@ public sealed partial class Translator(HttpClient http)
     readonly LlmClient _llm = new(http);
     public LlmClient Llm => _llm;
 
+    internal static JsonSerializerOptions JsonOptions => s_json;
     static readonly JsonSerializerOptions s_json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public Task<string> TranslateAsync(TranslatorProfile p, string key, string text, string source, string target, Action<string>? partial = null, CancellationToken cancel = default) =>
@@ -218,10 +219,12 @@ public sealed partial class Translator(HttpClient http)
 
     static string[] Texts(JsonNode? list, Func<JsonNode?, JsonNode?> pick) => list is JsonArray { Count: > 0 } a ? [.. a.Select(n => pick(n)?.ToString() ?? "")] : throw Unexpected();
 
+    internal static string[] PathParts(string path) => path.Replace("[", ".").Replace("]", "").Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     /// <summary>Follows a path such as "data.items[0].text".</summary>
     public static string? ReadPath(JsonNode? node, string path)
     {
-        foreach (var part in path.Replace("[", ".").Replace("]", "").Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var part in PathParts(path))
             node = node switch { JsonObject o => o[part], JsonArray a when int.TryParse(part, out int i) && i >= 0 && i < a.Count => a[i], _ => null };
         return node is JsonValue ? node.ToString() : null;
     }
@@ -238,7 +241,7 @@ public sealed partial class Translator(HttpClient http)
     }
 
     static HttpRequestMessage Json(Uri uri, JsonNode body) => new(HttpMethod.Post, uri) { Content = new StringContent(body.ToJsonString(s_json), Encoding.UTF8, "application/json") };
-    static HttpRequestMessage Form(Uri uri, params (string, string)[] pairs) => new(HttpMethod.Post, uri)
+    internal static HttpRequestMessage Form(Uri uri, params (string, string)[] pairs) => new(HttpMethod.Post, uri)
     {
         Content = new StringContent(string.Join("&", pairs.Select(x => $"{x.Item1}={Uri.EscapeDataString(x.Item2)}")), Encoding.UTF8, "application/x-www-form-urlencoded"),
     };

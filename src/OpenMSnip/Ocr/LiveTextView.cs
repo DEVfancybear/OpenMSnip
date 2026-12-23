@@ -21,7 +21,7 @@ public sealed class LiveTextView(Bitmap image) : Component
     bool _pressed, _dragging;
     Point _press;
     LiveLink? _hover;
-    string _cursor = "default";
+    bool _overText;
     readonly Ref<Element> _surface = new(), _root = new();
     readonly ClickCounter _clicks = new();
     Rect _box;
@@ -124,14 +124,13 @@ public sealed class LiveTextView(Bitmap image) : Component
             if (from.CompareTo(_origin.From) < 0) Select(_origin.To, from); else Select(_origin.From, to.CompareTo(_origin.To) > 0 ? to : _origin.To);
             return;
         }
-        Hover(text.LinkAt(p, Margin), text.At(p, Margin) is not null ? "text" : "default");
+        Hover(text.LinkAt(p, Margin), text.At(p, Margin) is not null);
     }
 
-    void Hover(LiveLink? link, string cursor)
+    void Hover(LiveLink? link, bool overText)
     {
-        if (link?.Kind == LiveLinkKind.Code) cursor = "pointer";
-        if (link == _hover && cursor == _cursor) return;
-        (_hover, _cursor) = (link, cursor);
+        if (link == _hover && overText == _overText) return;
+        (_hover, _overText) = (link, overText);
         Invalidate();
         (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint();
     }
@@ -185,15 +184,24 @@ public sealed class LiveTextView(Bitmap image) : Component
 
     // ---- drawing ----
 
+    protected override string GlobalStyleSheet => """
+        .live { position: absolute; left: 8px; top: 8px; right: 8px; bottom: 8px; outline: none; }
+        .live.over { left: 0; top: 0; right: 0; bottom: 0; }
+        .live-picture { position: absolute; left: 0; top: 0; width: 100%; height: 100%; cursor: default; }
+        .live-picture.words { cursor: text; }
+        .live-picture.code { cursor: pointer; }
+        .live-tip { position: absolute; left: 0; bottom: 0; max-width: 100%; padding: 3px 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #ffffff; background-color: #1b1f27e6; border-radius: 6px; pointer-events: none; }
+        """;
+
     protected override Node Build()
     {
-        var children = new NodeList { new DrawingSurface(Paint) { Ref = _surface, Style = $"position:absolute;left:0;top:0;width:100%;height:100%;cursor:{_cursor}" } };
+        var children = new NodeList { new DrawingSurface(Paint) { Ref = _surface, Class = ClassValue.Cx("live-picture", ("words", _overText), ("code", _hover?.Kind == LiveLinkKind.Code)) } };
         if (!Overlay && _hover is { } link)
-            children.Add(new Text(link.Kind == LiveLinkKind.Code ? link.Text : L.T("{0} · Ctrl+click opens it", link.Text)) { Style = "position:absolute;left:0;bottom:0;max-width:100%;padding:3px 8px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ffffff;background-color:#1b1f27e6;border-radius:6px;pointer-events:none" });
+            children.Add(new Text(link.Kind == LiveLinkKind.Code ? link.Text : L.T("{0} · Ctrl+click opens it", link.Text)) { Class = "live-tip" });
         return new Div
         {
-            Ref = _root, TabIndex = 0, Style = $"position:absolute;{(Overlay ? "left:0;top:0;right:0;bottom:0" : "left:8px;top:8px;right:8px;bottom:8px")};outline:none", Children = children,
-            OnPointerDown = Down, OnPointerMove = Move, OnPointerUp = Up, OnPointerLeave = _ => Hover(null, "default"), OnKeyDown = e => KeyDown(e),
+            Ref = _root, TabIndex = 0, Class = ClassValue.Cx("live", ("over", Overlay)), Children = children,
+            OnPointerDown = Down, OnPointerMove = Move, OnPointerUp = Up, OnPointerLeave = _ => Hover(null, false), OnKeyDown = e => KeyDown(e),
         };
     }
 

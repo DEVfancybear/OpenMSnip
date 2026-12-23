@@ -97,7 +97,7 @@ public sealed partial class LlmClient(HttpClient http)
     static JsonObject Body(TranslatorKind kind, string model, string system, string user, byte[]? picture, double temperature, bool think, Extra use)
     {
         var data = picture is null ? null : Convert.ToBase64String(picture);
-        var type = picture is [0xFF, 0xD8, ..] ? "image/jpeg" : "image/png";
+        var type = EncodedImage.Mime(picture);
         bool stream = use.HasFlag(Extra.Stream);
         if (!use.HasFlag(Extra.System)) (system, user) = ("", system + "\n\n" + user);
         JsonObject body;
@@ -246,7 +246,9 @@ public sealed partial class LlmClient(HttpClient http)
         int status = (int)response.StatusCode;
         if (string.IsNullOrWhiteSpace(message)) message = response.StatusCode switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => L.T("The key was refused"), HttpStatusCode.TooManyRequests => L.T("Too many requests. Try again later"), _ => response.ReasonPhrase ?? "",
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => L.T("The key was refused"), HttpStatusCode.TooManyRequests => L.T("Too many requests. Try again later"),
+            // Small servers answer with plain text. A web page says nothing to the user.
+            _ => text.Trim() is { Length: > 0 and <= 240 } said && said[0] != '<' ? said : response.ReasonPhrase ?? "",
         };
         return new ServiceException($"HTTP {status}: {message}", status);
     }
