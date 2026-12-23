@@ -143,9 +143,12 @@ sealed partial class PinView : Component
     {
         if (on) _pin.Manager.Bar.Enter(_pin); else _pin.Manager.Bar.Leave();
         if (on == _hover) return;
+        bool text = TextVisible;
         _hover = on;
         if (on) LookForTextSoon();
         Refresh();
+        // The text layer may have had the keyboard focus, and the keys of the pin must go on working.
+        if (text && !TextVisible) _root.Current?.Focus();
     }
 
     void SetCursor(string cursor) { if (cursor != _cursor) { _cursor = cursor; Invalidate(); } }

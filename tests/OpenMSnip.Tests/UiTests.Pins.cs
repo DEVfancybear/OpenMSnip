@@ -309,6 +309,7 @@ public static partial class UiTests
             await Stroke(PinWindow, PhysicalKey.Escape);
             await ChooseFromMenu("Show where text is", "Text in the picture"); Save(PinWindow, "pin-text-places"); True(!Same(pin.Content.Image, PinWindow.Framebuffer!.Crop(new PixelRect(14, 14, 620, 300))), "the places are marked");
             await ChooseFromMenu("Show where text is", "Text in the picture"); Reach(PinWindow, RawPointerEventType.Leave, 100, 100); await Frames(100); True(Same(pin.Content.Image, PinWindow.Framebuffer!.Crop(new PixelRect(14, 14, 620, 300))), "the picture is untouched again");
+            await s_platform.Clipboard.SetTextAsync("before"); await Stroke(PinWindow, PhysicalKey.KeyC, Ctrl); await Frames(150); True(Same(pin.Content.Image, (await s_platform.Clipboard.GetImageAsync())!), "the keys still reach the pin when the text layer is gone");
             await Haul(PinWindow, (300, 234), (400, 334), Alt); Equal((300, 300), (pin.ImageBounds.X, pin.ImageBounds.Y), "Alt moves the pin at its text");
             // Vietnamese numbers have a comma, which a style sheet does not understand.
             var culture = System.Globalization.CultureInfo.CurrentCulture; System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
