@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AwAUI;
 using AwAUI.Graphics;
 using AwAUI.Imaging;
@@ -172,6 +173,20 @@ static class BarcodeTests
             {
                 var center = found.First(c => c.Text == text).Bounds.Center;
                 True(Geometry.Distance(center, at[i]) < 12, $"{text} is at {center} and not at {at[i]}");
+            }
+        });
+        Test("barcode: a whole screen of noise takes no long time, and a code in it is found", () =>
+        {
+            using var code = BarcodeEncoder.Draw(BarcodeEncoder.Aztec("IN THE NOISE"), 4);
+            foreach (int size in (int[])[1, 3])
+            {
+                var random = new Random(size);
+                var spots = new byte[2560 / size + 1, 1440 / size + 1];
+                for (int y = 0; y < spots.GetLength(1); y++) for (int x = 0; x < spots.GetLength(0); x++) spots[x, y] = (byte)(random.Next(2) * 255);
+                using var image = Paint(2560, 1440, (x, y) => x >= 900 && y >= 500 && x < 900 + code.Width && y < 500 + code.Height ? code.GetRow(y - 500)[(x - 900) * 4] : spots[x / size, y / size]);
+                long start = Stopwatch.GetTimestamp();
+                Equal("IN THE NOISE", Read(image));
+                True(Stopwatch.GetElapsedTime(start).TotalSeconds < 15, $"{Stopwatch.GetElapsedTime(start).TotalSeconds:0.0} s for spots of {size}");
             }
         });
         Test("barcode: text, patterns and noise give no codes", () =>

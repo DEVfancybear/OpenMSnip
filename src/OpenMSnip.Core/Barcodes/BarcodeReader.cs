@@ -23,7 +23,7 @@ public static class BarcodeReader
         return codes;
     }
 
-    static (List<QrCode> Codes, List<Pdf417.Beginning> Beginnings) Scan(GrayPicture picture)
+    internal static (List<QrCode> Codes, List<Pdf417.Beginning> Beginnings) Scan(GrayPicture picture)
     {
         var whole = new Rect(0, 0, picture.Width, picture.Height);
         List<(float Degrees, Rect Area)> directions = [(0, whole), (90, whole), .. Turned(picture)];

@@ -36,6 +36,12 @@ SOFTWARE.
 
 ```
 
+## ZXing.Net
+
+<https://github.com/micjahn/ZXing.Net>, Apache License 2.0. The list of patterns in `src/OpenMSnip.Core/Barcodes/Pdf417.cs`, a table of the
+standard ISO/IEC 15438, and the sample codes in `tests/OpenMSnip.Tests/BarcodeTests.cs` were made with version 0.16.9. No code of that project
+is included.
+
 ## Lucide
 
 <https://lucide.dev>. Icon shapes in `src/OpenMSnip/Controls/Icons.cs`.

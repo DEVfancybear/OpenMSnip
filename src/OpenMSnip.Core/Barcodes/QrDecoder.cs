@@ -51,7 +51,7 @@ public static class QrDecoder
         return Decode(half, 2);
     }
 
-    static List<QrCode> Decode(GrayPicture picture, float scale)
+    internal static List<QrCode> Decode(GrayPicture picture, float scale)
     {
         List<QrCode> found = [];
         for (int pass = 0; pass < 4 && found.Count == 0; pass++)
@@ -112,6 +112,9 @@ public static class QrDecoder
     static List<Finder> Finders(Ink ink)
     {
         List<Finder> all = [];
+        // The newest finder in every column, so that a picture full of small spots is not compared with all finders before.
+        var newest = new int[ink.Width];
+        Array.Fill(newest, -1);
         Span<int> runs = stackalloc int[5];
         for (int y = 0; y < ink.Height; y++)
         {
@@ -128,7 +131,7 @@ public static class QrDecoder
                 runs[2..].CopyTo(runs);
                 (runs[3], runs[4]) = (light, dark);
                 // A finder ends when its last dark run ends.
-                if (darks >= 3 && Ratio(runs, out float module) && CrossCheck(ink, x - runs[4] - runs[3] - runs[2] / 2f, y, module) is { } f) Merge(all, f);
+                if (darks >= 3 && Ratio(runs, out float module) && CrossCheck(ink, x - runs[4] - runs[3] - runs[2] / 2f, y, module) is { } f) Merge(all, newest, f);
             }
         }
         return [.. all.Where(f => f.Hits >= 2).OrderByDescending(f => f.Hits).Take(24)];
@@ -176,16 +179,19 @@ public static class QrDecoder
         }
     }
 
-    static void Merge(List<Finder> all, Finder f)
+    static void Merge(List<Finder> all, Span<int> newest, Finder f)
     {
-        for (int i = 0; i < all.Count; i++)
+        float near = f.Module * 2;
+        int column = Math.Clamp((int)f.X, 0, newest.Length - 1);
+        foreach (int i in newest[Math.Max(0, (int)(f.X - near))..Math.Min(newest.Length, (int)(f.X + near) + 1)])
         {
-            var a = all[i];
-            if (MathF.Abs(a.X - f.X) > a.Module * 2 || MathF.Abs(a.Y - f.Y) > a.Module * 2) continue;
+            if (i < 0 || all[i] is var a && (MathF.Abs(a.X - f.X) > a.Module * 2 || MathF.Abs(a.Y - f.Y) > a.Module * 2)) continue;
             int n = a.Hits;
             all[i] = new Finder((a.X * n + f.X) / (n + 1), (a.Y * n + f.Y) / (n + 1), (a.Module * n + f.Module) / (n + 1), n + 1);
+            newest[column] = i;
             return;
         }
+        newest[column] = all.Count;
         all.Add(f);
     }
 

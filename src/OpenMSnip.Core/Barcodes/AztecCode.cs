@@ -18,16 +18,23 @@ static class AztecCode
 
     public static IEnumerable<QrCode> Read(GrayPicture picture)
     {
-        foreach (var (at, width, inverted) in Middles(picture))
-            if (Read(picture, at, width, inverted) is { } code) yield return code;
+        // Several lines go through a real middle. The limit keeps pictures quick that are nothing but small spots.
+        foreach (var m in Middles(picture).OrderByDescending(m => m.Lines).Take(MostPlaces))
+            if (Read(picture, m.At, m.Width, m.Inverted) is { } code) yield return code;
     }
 
     // ---- finding ----
 
+    internal record struct Place(Point At, float Width, bool Inverted, int Lines);
+    const int MostPlaces = 1000;
+
     /// <summary>Places where seven runs of the same length follow each other across and down. The next ring may touch dark modules of the text.</summary>
-    static List<(Point At, float Width, bool Inverted)> Middles(GrayPicture picture)
+    internal static List<Place> Middles(GrayPicture picture)
     {
-        var found = new List<(Point At, float Width, bool Inverted)>();
+        List<Place> found = [];
+        // The newest place in every column, so that a picture full of small spots is not compared with all places before.
+        var newest = new int[picture.Width];
+        Array.Fill(newest, -1);
         Span<int> starts = stackalloc int[7];
         for (int y = 0; y < picture.Height; y++)
         {
@@ -45,12 +52,28 @@ static class AztecCode
                     float width = (end - starts[0]) / 7f;
                     var at = new Point((starts[0] + end) / 2f, y + 0.5f);
                     // The colors alternate, so the middle has the other one than the last run.
-                    if (Down(picture, at, width, other) is { } middle && !found.Exists(f => Geometry.Distance(f.At, middle) < width * 0.7f)) found.Add((middle, width, other == GrayPicture.Light));
+                    if (Down(picture, at, width, other) is { } middle && !IsKnown(middle, width))
+                    {
+                        newest[Math.Clamp((int)middle.X, 0, newest.Length - 1)] = found.Count;
+                        found.Add(new(middle, width, other == GrayPicture.Light, 1));
+                    }
                 }
                 x = length < 0 ? -1 : end;
             }
         }
         return found;
+
+        bool IsKnown(Point middle, float width)
+        {
+            float near = width * 0.7f;
+            foreach (int i in newest.AsSpan(Math.Max(0, (int)(middle.X - near))..Math.Min(newest.Length, (int)(middle.X + near) + 1)))
+            {
+                if (i < 0 || Geometry.Distance(found[i].At, middle) >= near) continue;
+                found[i] = found[i] with { Lines = found[i].Lines + 1 };
+                return true;
+            }
+            return false;
+        }
     }
 
     /// <summary>Have the seven runs with these beginnings the same length?</summary>
@@ -66,13 +89,18 @@ static class AztecCode
     {
         var tones = picture.Tones;
         int x = Math.Clamp((int)at.X, 0, picture.Width - 1), y = (int)at.Y;
-        int up = Reach(tones, -1), down = Reach(tones, 1);
+        Span<int> above = stackalloc int[4], below = stackalloc int[4];
+        int up = Reach(tones, -1, above), down = Reach(tones, 1, below);
         if (up < 0 || down < 0) return null;
         float height = (up + down + 1) / 7f;
-        return height > width * 0.7f && height < width * 1.4f ? new Point(at.X, y + 0.5f + (down - up) / 2f) : null;
+        if (height < width * 0.7f || height > width * 1.4f) return null;
+        // The rings are as even down as they are across. Noise hardly ever is.
+        float limit = height * 0.4f + 0.7f;
+        for (int i = 1; i < 4; i++) if (MathF.Abs(above[i] - above[i - 1] - height) > limit || MathF.Abs(below[i] - below[i - 1] - height) > limit) return null;
+        return new Point(at.X, y + 0.5f + (down - up) / 2f);
 
         // The way through the middle and three rings.
-        int Reach(ReadOnlySpan<byte> tones, int step)
+        int Reach(ReadOnlySpan<byte> tones, int step, Span<int> ends)
         {
             byte current = tone;
             for (int distance = 0, changes = 0; ; distance++)
@@ -81,6 +109,7 @@ static class AztecCode
                 byte next = row >= 0 && row < picture.Height ? tones[row * picture.Width + x] : GrayPicture.Middle;
                 bool outside = row < 0 || row >= picture.Height;
                 if (!outside && (next == current || next == GrayPicture.Middle)) { if (distance > width * 6) return -1; continue; }
+                ends[changes] = distance;
                 if (++changes == 4) return distance;
                 if (outside) return -1;
                 current = next;

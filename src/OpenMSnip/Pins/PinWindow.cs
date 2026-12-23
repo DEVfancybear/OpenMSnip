@@ -222,7 +222,7 @@ public sealed class PinWindow
     void ScanCodes() => Ui.Run("pin", async () =>
     {
         var image = Content.Image;
-        var codes = await Task.Run(() => QrDecoder.Decode(image));
+        var codes = await Task.Run(() => BarcodeReader.Decode(image));
         if (codes.Count == 0) { Toast.Show(L.T("No code was found"), ToastKind.Info); return; }
         var text = string.Join("\n", codes.Select(c => c.Text));
         await Application.Current!.Platform.Clipboard.SetTextAsync(text);

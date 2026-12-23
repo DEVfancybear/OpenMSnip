@@ -410,7 +410,7 @@ public static partial class UiTests
             try
             {
                 await Push((await Ready()).Bar, "Translate");
-                await WaitFor(() => Application.Current!.WindowManager!.Windows.Any(w => w.Title == L.T("Translate")), "the translation", 15);
+                await WaitFor(() => Application.Current!.WindowManager!.Windows.Any(w => w.Title == L.T("Picture and translation")), "the translation", 15);
                 await Frames(300);
             }
             finally { App.Config.Translators = services; }
