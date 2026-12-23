@@ -98,7 +98,7 @@ public sealed class AppConfig
     public ExportFormat ExportFormat { get; set; } = ExportFormat.Png;
     public bool ExportAt1x { get; set; }
     public AppearanceMode Appearance { get; set; } = AppearanceMode.Dark;
-    /// <summary>The tool bars of the capture screen are white by default.</summary>
+    /// <summary>The toolbars of the capture screen are white by default.</summary>
     public bool DarkTools { get; set; }
     public string FilenameTemplate { get; set; } = OpenMSnip.Core.FilenameTemplate.Default;
     public BackdropAspect BackdropAspect { get; set; } = BackdropAspect.Auto;
@@ -155,6 +155,8 @@ public sealed class AppConfig
     public bool LookForUpdates { get; set; } = true;
     /// <summary>The button for the tips stands out until they were opened once.</summary>
     public bool TipsSeen { get; set; }
+    /// <summary>The message about where the program stays was shown.</summary>
+    public bool ToolbarHintSeen { get; set; }
     /// <summary>Sizes of windows that were changed by hand, by the name of the window.</summary>
     public Dictionary<string, WindowSize> WindowSizes { get; set; } = [];
 

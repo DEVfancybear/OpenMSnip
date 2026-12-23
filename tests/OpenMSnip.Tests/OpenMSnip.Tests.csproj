@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Plain console runner without a test framework, so that the tests also run as a native program. See README for the commands. -->
+  <!-- Plain console runner without a test framework, so that the tests also run as a native program. See CONTRIBUTING.md for the commands. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>OpenMSnip.Tests</RootNamespace>

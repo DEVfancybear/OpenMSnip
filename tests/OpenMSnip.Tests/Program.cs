@@ -2,6 +2,7 @@ using System.Diagnostics;
 using OpenMSnip.Tests;
 
 if (args is ["--icon", var iconPath]) { IconFile.Write(iconPath); return 0; }
+if (args is ["--preview", var toolbar, var folder]) { IconFile.WritePreview(toolbar, folder); return 0; }
 
 // Arguments: an optional part of the name, "--out <folder>" to keep the rendered screens, "--part 2/4" to share the work
 // between several runs, "--times" for the slowest tests, and "--live" for the tests on the real desktop.
@@ -23,10 +24,13 @@ var clock = Stopwatch.StartNew();
 if (live)
 {
     // Like the program itself: drag and drop needs a single-threaded apartment.
-    var ui = new Thread(LiveTests.Run);
+    // The thread waits for the end of the process, as the main thread of the program does. If it ended before, COM would take
+    // down its apartment, with objects in it that other programs still hold.
+    using var done = new ManualResetEventSlim();
+    var ui = new Thread(() => { try { LiveTests.Run(); } finally { done.Set(); } Thread.Sleep(Timeout.Infinite); }) { IsBackground = true };
     ui.SetApartmentState(ApartmentState.STA);
     ui.Start();
-    ui.Join();
+    done.Wait();
     Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
     return T.Failed == 0 ? 0 : 1;
 }
@@ -63,9 +67,9 @@ namespace OpenMSnip.Tests
         public static readonly List<(string Name, double Seconds)> Times = [];
         static int s_wanted;
 
-        /// <summary>"!text" runs everything else, which lets two runs share the work.</summary>
+        /// <summary>"one|two" runs what contains either, "!text" everything that does not begin with it, which lets two runs share the work.</summary>
         public static bool Wants(string name) =>
-            (Filter is null || (Filter.StartsWith('!') ? !name.StartsWith(Filter[1..], StringComparison.OrdinalIgnoreCase) : name.Contains(Filter, StringComparison.OrdinalIgnoreCase)))
+            (Filter is null || (Filter.StartsWith('!') ? !name.StartsWith(Filter[1..], StringComparison.OrdinalIgnoreCase) : Filter.Split('|').Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase))))
             && s_wanted++ % Parts == Part;
 
         public static void Test(string name, Action body)

@@ -170,12 +170,12 @@ public sealed partial class SettingsView : Component
         Card(
             Choice(L.T("Language"), null, [(AppLanguage.System, L.T("Same as Windows")), (AppLanguage.Vietnamese, "Tiếng Việt"), (AppLanguage.English, "English")], C.Language, v =>
             {
-                C.Language = v; L.SetLanguage(v); App.Controller.RebuildMenu();
+                C.Language = v; L.SetLanguage(v); App.Controller.RebuildMenu(); MainBar.Reload();
             }),
             Choice(L.T("Appearance"), L.T("Applies to windows. The capture tools have a setting of their own."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
             Switch(L.T("Start with Windows"), null, Autostart.IsEnabled, Autostart.Set),
             Number(L.T("Message duration (seconds)"), L.T("0 hides everyday messages. Errors are always shown."), C.ToastSeconds, 0, 30, 0.5, v => C.ToastSeconds = v),
-            Choice(L.T("Click on the icon next to the clock"), L.T("With Alt it always opens the shelf."), [(TrayClick.Capture, L.T("Capture a region")), (TrayClick.Menu, L.T("Open the menu")), (TrayClick.Window, L.T("Open this window")), (TrayClick.Shelf, L.T("Open the shelf"))], C.TrayClick, v => { C.TrayClick = v; App.Controller.RebuildMenu(); })),
+            Choice(L.T("Click on the icon next to the clock"), L.T("With Alt it always opens the shelf."), [(TrayClick.Capture, L.T("Capture a region")), (TrayClick.Menu, L.T("Open the menu")), (TrayClick.Window, L.T("Open the toolbar")), (TrayClick.Shelf, L.T("Open the shelf"))], C.TrayClick, v => { C.TrayClick = v; App.Controller.RebuildMenu(); })),
         Group(L.T("Saving")),
         Card(
             Row(L.T("Folder"), ImageActions.SaveFolder, Action("external", L.T("Open"), () => ImageActions.OpenFolder(ImageActions.SaveFolder)), Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),
@@ -195,7 +195,7 @@ public sealed partial class SettingsView : Component
     [
         Card(
             Choice(L.T("Recognize under the pointer"), null, [(AutoSnapMode.WindowAndControls, L.T("Windows and their parts")), (AutoSnapMode.WindowOnly, L.T("Windows only")), (AutoSnapMode.Off, L.T("Nothing"))], C.AutoSnap, v => C.AutoSnap = v),
-            Switch(L.T("Dark tool bars"), null, C.DarkTools, v => C.DarkTools = v),
+            Switch(L.T("Dark toolbars"), null, C.DarkTools, v => { C.DarkTools = v; MainBar.Reload(); }),
             Switch(L.T("Buttons for choosing what to do"), L.T("Shown at the top until a region is chosen."), C.ShowModeBar, v => C.ShowModeBar = v),
             Switch(L.T("Magnifier"), null, C.ShowMagnifier, v => C.ShowMagnifier = v),
             Switch(L.T("Shortcut tips"), null, C.ShowShortcutTips, v => C.ShowShortcutTips = v),

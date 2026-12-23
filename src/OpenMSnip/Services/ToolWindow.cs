@@ -47,6 +47,7 @@ public static class ToolWindow
         }) { Content = new Shell(content) };
         window.Show();
         window.MovePhysical(x, y);
+        AppIcon.Give(window);
         window.ForceForeground();
         if (remember is not null) window.Closing += () => { RememberSize(remember, window, new Size(w, h)); return true; };
         return window;

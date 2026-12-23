@@ -90,6 +90,7 @@ public sealed partial class AppController(Action shutdown)
 
     public void Quit()
     {
+        MainBar.CloseWindow();
         Settings.SettingsView.CloseWindow();
         UnregisterHotKeys();
         StopServices();

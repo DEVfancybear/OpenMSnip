@@ -43,6 +43,8 @@ public static partial class LiveTests
         public async Task Focus()
         {
             OtherProgram.PressUnassignedKey();
+            // Edge places its window once more after the start, below the one of the tests.
+            Win32.SetWindowPos(Window, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOMOVE);
             Win32.SetForegroundWindow(Window);
             await Until("the focus of the program", () => Win32.GetForegroundWindow() == Window);
             await Task.Delay(200);
@@ -88,6 +90,7 @@ public static partial class LiveTests
             Equal(second, Lines(await SelectionReader.ReadAsync(allowClipboard: true)), "the text stays"); Kept();
 
             // The bar for text that is selected with the mouse.
+            await program.Focus();
             using var bar = new SelectionBar();
             var origin = new POINT { X = start.X, Y = start.Y };
             ClientToScreen(program.Window, ref origin);

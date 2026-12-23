@@ -390,7 +390,6 @@
   "When this window is closed, OpenMSnip stays next to the clock and the shortcuts keep working. Quit it there with a right click.": "Đóng cửa sổ này thì OpenMSnip vẫn chạy ở khay cạnh đồng hồ và phím tắt vẫn dùng được. Muốn tắt hẳn, bấm chuột phải vào biểu tượng ở đó.",
   "Buttons for choosing what to do": "Thanh nút chọn chức năng",
   "Shown at the top until a region is chosen.": "Hiện ở phía trên cho tới khi chọn xong vùng.",
-  "Open OpenMSnip": "Mở OpenMSnip",
   "Scrolling": "Chụp cuộn",
   "Whole screen": "Toàn màn hình",
   "Drag over a region or click a window, then choose what to do with it": "Kéo khoanh vùng hoặc bấm vào cửa sổ, rồi chọn việc cần làm",
@@ -407,5 +406,5 @@
   "Clear all": "Xoá hết",
   "Take a color from the screen": "Lấy màu trên màn hình",
   "Applies to windows. The capture tools have a setting of their own.": "Áp dụng cho cửa sổ. Thanh công cụ chụp có tuỳ chọn riêng.",
-  "Dark tool bars": "Thanh công cụ nền tối"
+  "Dark toolbars": "Thanh công cụ nền tối"
 }

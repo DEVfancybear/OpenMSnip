@@ -258,7 +258,7 @@ public static partial class LiveTests
                 for (int y = 40; y < image.Height; y += 2) for (int x = 0; x < image.Width; x += 2) colors.Add(image.Sample(x, y));
                 True(colors.Count > 30, $"{title}: {colors.Count} colors");
                 PostMessageW(window, 0x10, 0, 0);
-                await Until("closing " + title, () => OwnWindow(title) == 0);
+                await Until("closing " + title, () => Win32.GetWindowRect(window, out _) == 0);
             }
             SettingsView.Show(SettingsPage.Capture); await Check("OpenMSnip", "settings");
             HistoryView.Show(); await Check("Screenshot history", "history");

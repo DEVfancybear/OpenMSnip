@@ -37,6 +37,7 @@ public static partial class UiTests
 
     static async Task BarScenarios()
     {
+        await StartBarScenarios();
         await TestAsync("ui bars: every tool has a button, and its row offers the variants", async () =>
         {
             foreach (var (button, variant, tool) in new[]

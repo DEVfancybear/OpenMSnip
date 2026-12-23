@@ -14,7 +14,6 @@ public sealed partial class Uia : IDisposable
     nint _automation;
 
     [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(in Guid clsid, nint outer, uint context, in Guid iid, out nint result);
-    [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint mode);
     [LibraryImport("oleaut32.dll")] private static unsafe partial int SafeArrayAccessData(nint array, out void* data);
     [LibraryImport("oleaut32.dll")] private static partial int SafeArrayUnaccessData(nint array);
     [LibraryImport("oleaut32.dll")] private static partial int SafeArrayDestroy(nint array);
@@ -23,11 +22,7 @@ public sealed partial class Uia : IDisposable
 
     [StructLayout(LayoutKind.Sequential)] struct VARIANT { public ushort Kind, A, B, C; public nint Value, More; }
 
-    public static Uia? Create()
-    {
-        CoInitializeEx(0, 0);
-        return CoCreateInstance(s_clsid, 0, 1, s_iid, out nint p) >= 0 ? new Uia { _automation = p } : null;
-    }
+    public static Uia? Create() => CoCreateInstance(s_clsid, 0, 1, s_iid, out nint p) >= 0 ? new Uia { _automation = p } : null;
 
     // SAFETY: the calls below take only objects that UI Automation returned and that are not released yet. The number of the
     // slot decides about the signature, so each call has the one that UIAutomationClient.h gives for its slot.

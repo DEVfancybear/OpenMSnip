@@ -79,6 +79,8 @@ public sealed class LongShotSession
     static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     public static bool IsActive => s_current is not null;
+    /// <summary>A session started or ended.</summary>
+    public static event Action? Changed;
     internal static LongShotSession? Current => s_current;
     internal PixelRect Region => _region;
     internal Display Display => _display;
@@ -109,6 +111,7 @@ public sealed class LongShotSession
         // Enter alone belongs to the program that is scrolled.
         Key(PhysicalKey.Enter, KeyModifiers.Control, () => Finish(LongShotOutcome.Copy));
         _capture = Task.Run(CaptureLoop);
+        Changed?.Invoke();
     }
 
     /// <summary>A window that never takes the focus from the scrolled program and is not part of the picture.</summary>
@@ -520,6 +523,7 @@ public sealed class LongShotSession
         _frame.Close();
         _barWindow.Close();
         _previewWindow.Close();
+        Changed?.Invoke();
         // The capture thread may still be in the middle of a frame.
         _ = _capture.ContinueWith(_ => { _stage.Dispose(); _wake.Dispose(); }, TaskScheduler.Default);
     }

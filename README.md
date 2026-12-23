@@ -1,35 +1,51 @@
+<div align="center">
+
+<img src="docs/icon.png" width="112" alt="OpenMSnip icon">
+
 # OpenMSnip
 
-A screenshot tool for Windows: capture, draw, pin, scroll, record, read text and translate.
+**Screenshot tool and screen recorder for Windows: capture, draw, pin, scroll, record GIF and MP4, read text (OCR) and translate.**
 
-![The home window with a button for every function](docs/home.png)
+[![Newest release](https://img.shields.io/github/v/release/DEVfancybear/OpenMSnip?label=release)](https://github.com/DEVfancybear/OpenMSnip/releases/latest)
+[![Build and tests](https://github.com/DEVfancybear/OpenMSnip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DEVfancybear/OpenMSnip/actions/workflows/ci.yml)
 
-OpenMSnip is an **unofficial port** of the macOS app [MSnip](https://github.com/xy-tuoren/MSnip) by xy-tuoren, rewritten in C# on
-[AwAUI](https://github.com/AwAUI/AwAUI). It is not affiliated with or endorsed by the MSnip author.
+[Download](#download) · [What it does](#what-it-does) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Build it yourself](CONTRIBUTING.md)
 
-## Install
+<img src="docs/toolbar.png" width="817" alt="The OpenMSnip toolbar: capture, whole screen, scrolling screenshot, delay, record, read text, translate, pin, shelf, history and settings">
 
-Download **`OpenMSnip.exe`** from the [newest release](https://github.com/DEVfancybear/OpenMSnip/releases/latest), put it into a folder of your own and start it. That one file is the whole program. It needs Windows 10 (19041) or later, 64-bit, and neither .NET nor an installation.
+</div>
 
-The program is not signed, so Windows may warn before the first start ("More info", then "Run anyway").
+OpenMSnip takes screenshots of a region, a window, the whole screen or a long page, and lets you draw on them, hide private parts, pin them above other windows, read the text in them or translate it. It also records the screen with sound. The whole program is one native file of about 30 MB that needs neither an installation nor an account. Your pictures stay on your computer; only what you translate or send to another service leaves it.
 
-The home window has a button for every function. When you close it, OpenMSnip stays next to the clock and the shortcuts keep working; a right click on that icon opens the menu, where you can also quit.
+It is an **unofficial port** of the macOS app [MSnip](https://github.com/xy-tuoren/MSnip) by xy-tuoren, rewritten in C# on [AwAUI](https://github.com/AwAUI/AwAUI), and is not affiliated with or endorsed by its author. It is free for noncommercial use.
+
+## Download
+
+1. Download **[OpenMSnip.exe](https://github.com/DEVfancybear/OpenMSnip/releases/latest)** and put it into a folder of your own.
+2. Start it. The toolbar appears at the bottom of the screen, with a button for every function.
+3. Press **Capture** or `Alt+A`, and draw a frame around what you want to keep.
+
+When you close the toolbar, OpenMSnip stays next to the clock and the shortcuts keep working. A click on that icon captures, a right click opens the menu with all functions, the toolbar and "Quit".
+
+OpenMSnip needs 64-bit Windows 10 (version 2004) or later, but not .NET. The program is not signed, so Windows may warn before the first start ("More info", then "Run anyway"). The interface is in English and Vietnamese.
 
 ## What it does
 
-![The capture screen with marks and the tool bar](docs/capture.png)
+![A screenshot with arrow, frame, numbered steps, hidden text and the toolbar for drawing](docs/capture.png)
 
-- **Capture**: a region, a window (also alone, without what covers it), the whole screen, the last region again, or after a countdown that can be moved, ended early or cancelled. Magnifier with color values, distances, and links and codes below the pointer.
-- **Draw**: rectangle, ellipse, arrow, line, pen, highlighter, text, numbered steps, mosaic, blur, spotlight and eraser, with undo. Marks can be chosen, moved and resized later. Rounded corners, shadow, gradient background, watermark. One button covers e-mail addresses, phone numbers, card numbers and keys; always check the result yourself.
-- **Pin**: pictures, text and codes stay above other windows. Zoom, turn, crop, draw, select the text on them, drag them out as a file.
-- **Scrolling screenshot**: joins a page while you scroll or scrolls by itself, down or sideways, and leaves out headers and footers that stay in place.
-- **Recording**: a region or the whole screen as GIF or MP4 (H.264), with system sound, microphone, clicks and keys. Draw while it records. Cut, split, crop, change speed and size, or copy a single picture afterwards. A recording that was interrupted is offered again at the next start.
-- **Text recognition**: with the engine built into Windows or a service of your choice. Paragraphs, tables, QR codes and bar codes; formulas become LaTeX through a language model.
-- **Translation**: a region of the screen in place or next to its text, selected text, typed text, or replacing the selected text. Google, Microsoft, DeepL, OpenAI-compatible services, Anthropic, Gemini and others; language models can also improve and explain a text.
+- **Screenshots** of a region, a window (also without what covers it), an element inside a window, the whole screen or the last region again, at once or after a countdown. With a magnifier for color values, and distances between edges.
+- **Drawing on screenshots**: rectangle, ellipse, arrow, line, pen, highlighter, text, numbered steps, mosaic, blur, spotlight and eraser. Marks can be chosen, moved and resized later. Rounded corners, shadow, background and watermark. One button covers e-mail addresses, phone numbers, card numbers and keys; always check the result yourself.
+- **Scrolling screenshots** of long pages. OpenMSnip joins them while you scroll or scrolls by itself, down or sideways, and leaves out headers and footers that stay in place.
+- **Screen recording** of a region or the whole screen as GIF or MP4 (H.264), with system sound, microphone, clicks and keys. Draw while it records. Cut, split, crop, change speed and size afterwards.
+- **Pins**: pictures, text and code stay above all other windows. Zoom, turn, crop, draw, select their text, or drag them out as a file.
+- **Text recognition (OCR)** with the engine built into Windows or a service of your choice: paragraphs, tables, QR codes and bar codes. Language models turn formulas into LaTeX.
+- **Translation** of a region of the screen, in place or beside its text, of selected and of typed text. It can also replace the selected text. Google, Microsoft, DeepL, OpenAI-compatible services, Anthropic, Gemini and others.
 - **Bar above selected text**: copy, translate, search, open links and paths, pin, read aloud.
-- **Shelf, history and collage**: keep pictures, files and text at the top edge of the screen, find recent screenshots, join several pictures into one.
-- **Picture viewer and editor** for everything that was captured.
-- **English and Vietnamese.** The settings can be exported to a file, without keys, accounts and folders.
+- **Shelf, history and collage**: keep pictures, files and text at the top edge of the screen, find earlier screenshots, and join several pictures into one.
+
+![The text of a picture is recognized as a table](docs/read-text.png)
+
+## Shortcuts
 
 | Default shortcut | Action |
 | --- | --- |
@@ -49,27 +65,12 @@ All of them can be changed under Settings > Shortcuts, which also finds shortcut
 
 Inside a capture: `Enter` or `C` copies, `S` saves, `P` pins, `T` reads the text, `Y` translates, `L` scrolls, `V` records, `R A D W M` are drawing tools, `Ctrl+Z` undoes, `Esc` goes one step back.
 
-## Command line and links
-
-`OpenMSnip.exe --capture` starts a function, also when OpenMSnip is already running; the running copy then does it. `--enter=capture` means the same. The words are `capture`, `fullscreen`, `delay`, `repeat`, `longshot`, `record`, `ocr`, `silent-ocr`, `translate`, `text-translate`, `translate-replace`, `latex`, `pin`, `pins`, `shelf`, `history`, `collage` and `settings`. Anything else is ignored.
-
-Links such as `openmsnip://capture` do the same for web pages and other programs. They are off until you turn them on under Settings > Shortcuts, and they reach only functions in which you choose the region yourself, and the windows of the shelf, the history, the collage and the settings.
-
-## Limits
-
-- Tested on one Windows 10 computer with two displays at 100 %. Displays with different scaling have only been tested with a simulated arrangement.
-- Google translation has been tested with the real service. All other translation, recognition and formula services need an account and have been tested against simulated answers only.
-- System sound and microphone are mixed into one track.
-- Text recognition with Windows only knows the languages whose OCR pack is installed.
-- Pictures can be saved as HEIC and AVIF only when the extensions for them from the Microsoft Store are installed. OpenMSnip has been tested without them only.
-- The Chinese interface of the original is not included, and there is no version for macOS; use the original there.
-
 ## Privacy
 
 Capturing, recording, drawing, pinning, history, codes and text recognition with Windows stay on your computer. Data leaves it only in these cases:
 
 - **Translation, formulas and other recognition services** send the text or the picture to the service that you use. Google is the default for translation. Keys are stored encrypted for your Windows account.
-- **New versions**: OpenMSnip asks GitHub for the number of the newest release when you open its window or its menu next to the clock, at most every ten minutes, and when you press "Check now". Nothing about you or your pictures is sent with it. Turn it off with "Tell me about new versions" under Settings > About.
+- **New versions**: OpenMSnip asks GitHub for the number of the newest release when you open the toolbar, the settings or the menu next to the clock, at most every ten minutes, and when you press "Check now". Nothing about you or your pictures is sent with it. Turn it off with "Tell me about new versions" under Settings > About.
 - **Pictures from a web page** that you drag onto the shelf are loaded from their address when the browser does not hand over the picture itself.
 - **Links and searches** open in your browser when you click them.
 
@@ -86,51 +87,24 @@ A newer version appears at the top of the menu next to the clock and, with its n
 
 This works in a folder that you may write to. Copies built from source get a link to the release page instead.
 
-## Build
+## Command line and links
 
-Needs Windows 10 (19041) or later and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
+`OpenMSnip.exe --capture` starts a function, also when OpenMSnip is already running; the running copy then does it. `--enter=capture` means the same. The words are `capture`, `fullscreen`, `delay`, `repeat`, `longshot`, `record`, `ocr`, `silent-ocr`, `translate`, `text-translate`, `translate-replace`, `latex`, `pin`, `pins`, `shelf`, `history`, `collage` and `settings`. Anything else is ignored.
 
-```powershell
-dotnet run --project src/OpenMSnip.Desktop
-```
+Links such as `openmsnip://capture` do the same for web pages and other programs. They are off until you turn them on under Settings > Shortcuts, and they reach only functions in which you choose the region yourself, and the windows of the shelf, the history, the collage and the settings.
 
-The program that people download is compiled ahead of time ([Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)). That also needs the C++ build tools of Visual Studio with a Windows SDK:
+## Limits
 
-```powershell
-pwsh scripts/package.ps1
-```
+- Tested on one Windows 10 computer with two displays at 100 %. Displays with different scaling have only been tested with a simulated arrangement.
+- Google translation has been tested with the real service. All other translation, recognition and formula services need an account and have been tested against simulated answers only.
+- System sound and microphone are mixed into one track.
+- Text recognition with Windows only knows the languages whose OCR pack is installed.
+- Pictures can be saved as HEIC and AVIF only when the extensions for them from the Microsoft Store are installed. OpenMSnip has been tested without them only.
+- The Chinese interface of the original is not included, and there is no version for macOS; use the original there.
 
-This writes `artifacts/OpenMSnip.exe` and `artifacts/OpenMSnip-<version>-win-x64.zip`, the package for updates.
+## Contributing
 
-| Folder | Contents |
-| --- | --- |
-| `src/OpenMSnip.Core` | Algorithms, settings and texts. No windows. |
-| `src/OpenMSnip` | The application: windows, features, Windows API calls. |
-| `src/OpenMSnip.Desktop` | The executable. |
-| `tests/OpenMSnip.Tests` | A small test program. |
-
-[AGENTS.md](AGENTS.md) holds the rules for the code.
-
-### Tests
-
-```powershell
-dotnet run --project tests/OpenMSnip.Tests
-dotnet run --project tests/OpenMSnip.Tests -- "ui settings" --out screens
-dotnet run --project tests/OpenMSnip.Tests -- --live
-```
-
-The first line runs everything that works without a screen; `scripts/test.ps1` runs the same in several parts at once. A name filter works with all of them, and `--out` keeps pictures of the windows.
-
-`--live` uses the real desktop for some minutes: it opens a window of its own, captures, records, scrolls, pins and translates in it, and drags files to and from a small helper window. It waits until nobody uses mouse and keyboard, moves the mouse, sends a few English sentences to Google, listens to the microphone for two seconds without keeping the sound, and puts the clipboard back at the end.
-
-Every push is built and tested on GitHub, once as usual and once as native code.
-
-### Publish a release
-
-1. Raise `Version` in `Directory.Build.props` and add a section with the same number to `CHANGELOG.md`.
-2. Push a tag with that number, for example `v0.2.0`.
-
-GitHub then builds the native program, runs the tests with it and publishes both files with the section as release notes.
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to build and test the program, [CHANGELOG.md](CHANGELOG.md) what has changed. Report problems under [Issues](https://github.com/DEVfancybear/OpenMSnip/issues); "Copy diagnostics" under Settings > About collects what helps to find them.
 
 ## License
 

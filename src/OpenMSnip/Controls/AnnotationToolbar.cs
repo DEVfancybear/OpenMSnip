@@ -133,7 +133,7 @@ public static class AnnotationToolbar
     };
 
 
-    /// <summary>Class of a root element whose tool bars follow the setting.</summary>
+    /// <summary>Class of a root element whose toolbars follow the setting.</summary>
     public static string Tone => App.Config.DarkTools ? "tone dark" : "tone";
 
     public static readonly string StyleSheet = Services.Theme.StyleSheet("toolbar.css");

@@ -73,6 +73,8 @@ public static partial class Win32
     [LibraryImport("user32.dll")] public static partial nint GetAncestor(nint hwnd, uint flags);
     [LibraryImport("user32.dll")] public static partial int SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
     [LibraryImport("user32.dll")] public static partial int SetWindowDisplayAffinity(nint hwnd, uint affinity);
+    [LibraryImport("user32.dll")] public static partial int GetWindowDisplayAffinity(nint hwnd, out uint affinity);
+    [LibraryImport("ole32.dll")] public static partial int CoIncrementMTAUsage(out nint cookie);
     [LibraryImport("user32.dll")] public static unsafe partial uint SendInput(uint count, INPUT* inputs, int size);
     [LibraryImport("user32.dll")] public static partial short GetAsyncKeyState(int vk);
     [LibraryImport("user32.dll")] public static partial uint GetClipboardSequenceNumber();
@@ -83,6 +85,12 @@ public static partial class Win32
     [LibraryImport("user32.dll")] public static partial int PostThreadMessageW(uint thread, uint msg, nuint w, nint l);
     [LibraryImport("kernel32.dll")] public static partial uint GetCurrentThreadId();
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
+    public const uint LR_SHARED = 0x8000, WM_SETICON = 0x80;
+    [LibraryImport("user32.dll")] public static partial nint LoadImageW(nint module, nint name, uint type, int width, int height, uint flags);
+    [LibraryImport("user32.dll")] public static partial nint SendMessageW(nint hwnd, uint msg, nuint w, nint l);
+    [LibraryImport("user32.dll")] public static partial int GetSystemMetrics(int index);
+    [LibraryImport("user32.dll")] public static partial int GetSystemMetricsForDpi(int index, uint dpi);
+    [LibraryImport("user32.dll")] public static partial uint GetDpiForWindow(nint hwnd);
     [LibraryImport("user32.dll")] public static unsafe partial int GetKeyNameTextW(int lParam, char* text, int size);
     [LibraryImport("winmm.dll")] public static partial uint timeBeginPeriod(uint ms);
     [LibraryImport("winmm.dll")] public static partial uint timeEndPeriod(uint ms);

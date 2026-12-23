@@ -31,6 +31,9 @@ public static class Ui
     public static void Attach()
     {
         SynchronizationContext.SetSynchronizationContext(s_context);
+        // Background threads use COM in the multithreaded apartment. Kept alive here, it is there without a CoInitializeEx on each
+        // of them, which would stay on a pooled thread after the work is done.
+        if (Native.Win32.CoIncrementMTAUsage(out _) < 0) Log.Warn("app", "The multithreaded apartment is not kept");
         Post(static () => { });
         // The default theme paints the root of every window, which would fill the see-through ones. Tool windows have a background of their own.
         Application.Current!.AddStyleSheet(AwAUI.Css.StyleSheet.Parse("root { background-color: transparent; }"));

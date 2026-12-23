@@ -2,7 +2,7 @@ using AwAUI;
 
 namespace OpenMSnip.Core;
 
-/// <summary>Finds a place for the small label of each code: near the code, away from the tool bars and from the other labels.</summary>
+/// <summary>Finds a place for the small label of each code: near the code, away from the toolbars and from the other labels.</summary>
 public static class CodeLabels
 {
     public const float Height = 26;

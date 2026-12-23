@@ -27,14 +27,6 @@ public sealed partial class AppController
         _ => RecordingStage.Recording,
     };
 
-    static Bitmap TrayBitmap(bool recording) => Pixels.Render(new PixelSize(32, 32), 1, dc =>
-    {
-        AppIcon.Draw(dc, 32);
-        if (!recording) return;
-        dc.FillCircle(new Point(23, 23), 9, Color.White);
-        dc.FillCircle(new Point(23, 23), 7, Color.Parse("#ef4444"));
-    });
-
     internal void CreateTray()
     {
         if (!Platform.Tray.IsSupported) { Log.Warn("tray", "The tray is not available"); return; }
@@ -89,7 +81,7 @@ public sealed partial class AppController
         _stage = Stage;
         if (_tray is null) return;
         bool recording = _stage == RecordingStage.Recording;
-        _tray.Icon = TrayBitmap(recording);
+        _tray.Icon = AppIcon.Tray(recording);
         _tray.ToolTip = recording ? L.T("OpenMSnip is recording. Click to finish.") : "OpenMSnip";
         RebuildMenu();
     }
@@ -132,7 +124,7 @@ public sealed partial class AppController
         }
         if (RecordingRecovery.HasAny) Add(Item(L.T("Open the unfinished recording"), () => RecordingRecovery.Open(RebuildMenu)));
         if (UpdateItem() is { } update) Add(update);
-        Add(Item(L.T("Open OpenMSnip"), ShowHome));
+        Add(Item(L.T("Open the toolbar"), ShowHome));
         Add([Command(GlobalAction.Capture), Command(GlobalAction.FullScreen), .. App.Config.FullScreenOutput == FullScreenOutput.Save ? Array.Empty<NativeMenuItem>() : [Item(L.T("Save the full screen as a file"), () => CaptureFullScreen(FullScreenOutput.Save))],
             DelayMenu(), Command(GlobalAction.RepeatCapture), Command(GlobalAction.LongShot), Command(GlobalAction.Record)]);
         Add(Command(GlobalAction.Ocr), Command(GlobalAction.Translate), Command(GlobalAction.TextTranslate), Command(GlobalAction.TranslateReplace), Command(GlobalAction.Latex));
@@ -164,5 +156,5 @@ public sealed partial class AppController
         if (Pins.Count > 0) yield return Item(L.T("Close all pins ({0})", Pins.Count), () => Pins.CloseAll());
     }
 
-    static void OpenFolder() => ImageActions.OpenFolder(ImageActions.SaveFolder);
+    internal static void OpenFolder() => ImageActions.OpenFolder(ImageActions.SaveFolder);
 }

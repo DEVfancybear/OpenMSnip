@@ -52,6 +52,8 @@ public static class WindowFinder
             nint ex = Win32.GetWindowLongPtrW(hwnd, Win32.GWL_EXSTYLE);
             // Click-through layers (overlays of other tools) are not something the user can point at.
             if ((ex & Win32.WS_EX_TRANSPARENT) != 0 && (ex & Win32.WS_EX_LAYERED) != 0) continue;
+            // A window that is missing in the frozen picture, such as the toolbar, cannot be chosen in it either.
+            if (Win32.GetWindowDisplayAffinity(hwnd, out uint affinity) != 0 && affinity == Win32.WDA_EXCLUDEFROMCAPTURE) continue;
             if (Win32.ExtendedFrame(hwnd) is not { Width: > 20, Height: > 20 } frame) continue;
             var cls = Win32.ClassName(hwnd);
             if (pid == self && cls.Contains("Tray", StringComparison.OrdinalIgnoreCase)) continue;

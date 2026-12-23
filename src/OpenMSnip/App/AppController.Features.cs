@@ -45,8 +45,8 @@ public sealed partial class AppController
     }
 
     public static void ShowSettings() => Settings.SettingsView.Show();
-    /// <summary>The window with a button for every function.</summary>
-    public static void ShowHome() => Settings.SettingsView.Show(Settings.SettingsPage.Home);
+    /// <summary>The toolbar with a button for every function.</summary>
+    public static void ShowHome() => MainBar.Open();
 
     // ---- recording ----
 

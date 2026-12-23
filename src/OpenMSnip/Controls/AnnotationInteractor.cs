@@ -231,7 +231,7 @@ public sealed class AnnotationInteractor
         _repaint();
     }
 
-    /// <summary>The pointer left the picture or lies over a tool bar.</summary>
+    /// <summary>The pointer left the picture or lies over a toolbar.</summary>
     public void ClearHover()
     {
         if (_hover is null && _hoverHandle is null) return;

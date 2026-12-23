@@ -460,6 +460,14 @@ public static partial class LiveTests
 
     static unsafe void Mouse(uint flags) { var i = new Win32.INPUT(); i.u.mi.dwFlags = flags; Win32.SendInput(1, &i, sizeof(Win32.INPUT)); }
 
+    /// <summary>The program and the class of a window. Its title may be private.</summary>
+    static string Kind(nint window)
+    {
+        Win32.GetWindowThreadProcessId(window, out uint id);
+        using var owner = Process.GetProcessById((int)id);
+        return $"{owner.ProcessName}, {Win32.ClassName(window)}, {(Win32.GetWindowRect(window, out var r) != 0 ? r.ToPixelRect() : default)}";
+    }
+
     /// <summary>A real drag. It runs on its own thread because dragging blocks the UI thread. The button is released only over the expected window.</summary>
     static Task RealDrag((int X, int Y) from, (int X, int Y) to, Func<nint, bool> over) => Task.Run(() =>
     {
@@ -473,7 +481,7 @@ public static partial class LiveTests
             for (int i = 1; i <= 25; i++) { MoveTo(from.X + (to.X - from.X) * i / 25, from.Y + (to.Y - from.Y) * i / 25); Mouse(1); Thread.Sleep(16); }
             Thread.Sleep(250);
             MoveTo(to.X, to.Y);
-            if (!over(WindowAt(to))) { Escape(); throw new AssertException("another window is at the end of the drag"); }
+            if (!over(WindowAt(to))) { Escape(); throw new AssertException("another window is at the end of the drag: " + Kind(WindowAt(to))); }
         }
         finally { Mouse(4); }
         Thread.Sleep(200);

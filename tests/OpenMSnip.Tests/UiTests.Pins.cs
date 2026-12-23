@@ -266,7 +266,7 @@ public static partial class UiTests
             var below = await Tools(PinAt(600, 300)); True(below.Y is >= 500 - 8 and < 520, $"below: {below}"); App.Controller.Pins.CloseAll(); True(Shown("OpenMSnip Pin Tools") is null, "the tools close with the pin");
             var above = await Tools(PinAt(600, 830)); True(above.Bottom is <= 830 + 8 and > 800, $"above: {above}"); Save(PinTools, "pin-tools-above"); App.Controller.Pins.CloseAll();
             var pin = PinAt(0, 0, 1920, 1040); var inside = await Tools(pin); True(inside.Bottom > 900, $"inside: {inside}");
-            var grip = Named(PinTools, "Move the tool bar").GetBoundingClientRect().Center; int x = inside.X + (int)grip.X, y = inside.Y + (int)grip.Y;
+            var grip = Named(PinTools, "Move the toolbar").GetBoundingClientRect().Center; int x = inside.X + (int)grip.X, y = inside.Y + (int)grip.Y;
             await Haul(PinTools, (x, y), (x - 200, y - 300)); var moved = Place(PinTools); Equal((inside.X - 200, inside.Y - 300), (moved.X, moved.Y));
         }));
         await TestAsync("ui pins: private data on a pin is covered in one step", () => OnDesk(async () =>

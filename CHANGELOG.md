@@ -8,8 +8,8 @@ OpenMSnip is now a single file: download `OpenMSnip.exe` and start it. It is a n
 
 ### Added
 
-- **A home window** with a button for every function. It opens when the program starts and from the icon next to the clock.
-- **A tool bar for captures** like the one of MSnip: tools with their variants, sizes and colors in a second row, a grip to move it, and buttons for scrolling, recording, text, formulas, translation, pinning and saving. Buttons above an empty capture choose what the next region is for.
+- **A toolbar on the screen** opens with the program, with a named button for every function. It can be moved, remembers its place, and is not in your pictures. Closed, it comes back from the icon next to the clock.
+- **A bar for captures** like the one of MSnip: tools with their variants, sizes and colors in a second row, a grip to move it, and buttons for scrolling, recording, text, formulas, translation, pinning and saving. Buttons above an empty capture choose what the next region is for.
 - **Capture**: marks can be chosen, moved and resized later; single windows without what covers them; elements inside windows; distances between edges; links and codes below the pointer; a watermark; the whole screen can be copied, saved or both; a countdown that can be moved, ended early or cancelled.
 - **Pins**: a bar with buttons, selecting text, cropping, resizing at the edges, dragging out as a file, snapping, a menu, notes from text and code, a glow, and reopening what was closed.
 - **Recording**: the region can be changed before it starts; a countdown; drawing while it records; up to 120 frames per second for MP4; interrupted recordings are offered again. The editor can split, remove, crop, undo and copy a single picture, and plays the sound.
@@ -27,7 +27,8 @@ OpenMSnip is now a single file: download `OpenMSnip.exe` and start it. It is a n
 
 ### Changed
 
-- OpenMSnip looks for a new version when its window or menu opens, at most every ten minutes. It installs nothing without you, and it can be turned off under Settings > About.
+- A new icon, drawn anew for the small sizes next to the clock and in lists.
+- OpenMSnip looks for a new version when its toolbar, settings or menu open, at most every ten minutes. It installs nothing without you, and it can be turned off under Settings > About.
 - "Translate a region" shows the translation in place. The window beside the picture is a choice under Settings > Translation.
 - The small card after a screenshot appears for saved files and whole screens only. Choose "Every screenshot" under Settings > Shelf and history to have it always.
 - GIF recordings have 12 frames per second and at most 960 pixels, MP4 at most 1920 pixels. Both can be changed.
@@ -37,6 +38,7 @@ OpenMSnip is now a single file: download `OpenMSnip.exe` and start it. It is a n
 
 - Long JPEG pictures are saved completely, and a saved TIFF can be opened again.
 - The name chosen in the save dialog keeps its file type, and Shift on the save button opens the dialog.
+- The save dialog of Windows opens reliably in the native program.
 - Global shortcuts pressed during a capture use the region instead of losing it.
 - With several displays, a capture takes the keyboard on the display with the pointer. Before, the display that opened last had it, so that `Enter` and the tool keys did nothing.
 - Keys and double clicks reach the clip editor and the pins; a quick press after moving a pin no longer closes it.

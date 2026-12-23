@@ -67,6 +67,50 @@ public static partial class LiveTests
             }
             finally { AppController.Started = null; App.Config.HotKeys.Clear(); App.Config.HotKeysEnabled = false; App.Controller.RegisterHotKeys(); }
         });
+        await Live("live mouse: the toolbar starts a capture, is not in the picture, and is still there afterwards", async () =>
+        {
+            await Target.Set();
+            using var expected = ScreenCapture.Capture(region);
+            App.Config.ToolbarHintSeen = true;
+            App.Config.WindowPlaces["toolbar"] = new WindowPlace(region.X + 8, region.Y + 200, 817, 78);
+            async Task Click(int x, int y)
+            {
+                s_movedMouse = true; s_placed = null;
+                MoveTo(x, y); await Task.Delay(150); MoveTo(x, y);
+                Mouse(2); await Task.Delay(80); Mouse(4);
+            }
+            try
+            {
+                AppController.ShowHome();
+                nint bar = await Until("the toolbar", () => OwnWindow(MainBar.Title));
+                await Until("the keyboard for the toolbar", () => Win32.GetForegroundWindow() == bar);
+                Win32.GetWindowRect(bar, out var place);
+                Win32.SetWindowDisplayAffinity(bar, Win32.WDA_NONE); await Task.Delay(400);
+                int right = Math.Min(place.Right, Target.Bounds.X + Target.Bounds.Width);
+                using (var seen = ScreenCapture.Capture(new PixelRect(place.Left, place.Top, right - place.Left, place.Bottom - place.Top)))
+                {
+                    Keep(seen, "toolbar");
+                    var colors = new HashSet<Rgb>();
+                    for (int y = 0; y < seen.Height; y += 2) for (int x = 0; x < seen.Width; x += 2) colors.Add(seen.Sample(x, y));
+                    True(colors.Count > 30, $"{colors.Count} colors");
+                }
+                Win32.SetWindowDisplayAffinity(bar, Win32.WDA_EXCLUDEFROMCAPTURE);
+
+                double scale = Displays.At(place.Left, place.Top).Scale;
+                uint before = Win32.GetClipboardSequenceNumber();
+                await Click(place.Left + (int)(60 * scale), (place.Top + place.Bottom) / 2);
+                nint overlay = await Until("the overlay", () => Overlay());
+                await Until("the keyboard for the overlay", () => Win32.GetForegroundWindow() == overlay);
+                await PostDrag(overlay, region);
+                await PressIn(overlay, Ctrl, (ushort)'C');
+                using (var copied = await ClipboardImage(before)) Equal(0.0, Difference(expected, copied), "the toolbar is not in the picture");
+                await Task.Delay(500);
+                Equal(bar, OwnWindow(MainBar.Title), "the same toolbar is there again");
+                await Click(place.Right - (int)(33 * scale), (place.Top + place.Bottom) / 2);
+                await Until("closing the toolbar", () => OwnWindow(MainBar.Title) == 0);
+            }
+            finally { MainBar.CloseWindow(); App.Config.WindowPlaces.Remove("toolbar"); }
+        });
         await Live("live mouse: a capture from the first key to the last", async () =>
         {
             await Target.Set();

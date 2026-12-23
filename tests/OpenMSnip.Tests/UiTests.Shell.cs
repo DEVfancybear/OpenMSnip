@@ -173,7 +173,7 @@ public static partial class UiTests
                 App.Config.LookForUpdates = true; answer = UpdateTests.Json("v0.0.1");
                 SettingsView.Show(SettingsPage.General); await Frames(300); Equal(1, asked); True(Updater.State is UpdateState.Current); CloseAll();
                 SettingsView.Show(SettingsPage.General); await Frames(200); Updater.LookQuietly(); await Frames(); Equal(1, asked, "the answer is still fresh"); CloseAll();
-                True(!Entry("Open OpenMSnip")!.Text.Contains("Update") && Entry("Update to version") is null);
+                True(!Entry("Open the toolbar")!.Text.Contains("Update") && Entry("Update to version") is null);
                 Updater.Reset(); answer = UpdateTests.Json("v9.1.0", extra: ""","body":"## News\r\n- **Pins** can be [grouped](https://evil.example)\r\n- `Esc` works"  """);
                 SettingsView.Show(SettingsPage.About); await Frames(400);
                 Equal("Update to version 9.1.0…", Label(s_tray.Menu!.Items[0])); var w = s_platform.Windows.Last(x => Has(x, "Check now") || Has(x, "Open")); Save(w, "update-notes");
@@ -261,7 +261,7 @@ public static partial class UiTests
             {
                 App.Controller.Receive(["--capture"]); Equal(GlobalAction.Capture, run.Single()); run.Clear();
                 App.Controller.Receive(["--background"]); App.Controller.Receive(["--delete-everything"]); App.Controller.Receive(["--link", "openmsnip://capture"]); Equal(0, run.Count, "links are off by default"); True(!s_platform.Windows.Any(w => !w.IsClosed));
-                var home = await Opened(() => App.Controller.Receive([])); True(Has(home, "Record the screen")); CloseAll();
+                var home = await Opened(() => App.Controller.Receive([])); Equal("OpenMSnip Toolbar", home.Options.Title); True(Has(home, "Record the screen")); CloseAll();
                 var w = await Opened(() => App.Controller.Receive(["--settings"])); True(Has(w, "General")); SettingsView.Show(SettingsPage.Shortcuts); await Frames(200);
                 await Push(w, "Copy"); True((await s_platform.Clipboard.GetTextAsync())!.EndsWith(" --capture"));
                 Save(w, "keys-links");

@@ -95,7 +95,7 @@ sealed class PinPanel : Component
             [
                 new Div
                 {
-                    Class = "grip", Ref = _grip, AriaLabel = L.T("Move the tool bar"), Children = [Icons.Get("grip", 14)],
+                    Class = "grip", Ref = _grip, AriaLabel = L.T("Move the toolbar"), Children = [Icons.Get("grip", 14)],
                     OnPointerDown = e => { if (e.Button != PointerButtons.Left) return; _grab = (Win32.CursorPosition, Bar()); _grip.Current?.SetPointerCapture(e.PointerId); },
                     OnPointerMove = _ =>
                     {

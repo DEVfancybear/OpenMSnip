@@ -99,7 +99,7 @@ internal partial class DesktopStage : ScrollStage
         foreach (var window in WindowFinder.Snapshot(includeChildren: true))
         {
             if (tools.Contains(window.Handle) || !WindowFinder.Contains(window.Bounds, x, y)) continue;
-            // The smallest part that holds the whole selection: the page without the tool bars of the browser.
+            // The smallest part that holds the whole selection: the page without the toolbars of the browser.
             var parts = window.Children.Append(window.Bounds).Where(c => c.X <= region.X + 6 && c.Y <= region.Y + 6 && c.X + c.Width >= region.X + region.Width - 6 && c.Y + c.Height >= region.Y + region.Height - 6);
             var display = Displays.At(x, y).Bounds;
             return parts.MinBy(c => (long)c.Width * c.Height) is { Width: > 0 } best ? WindowFinder.Intersect(best, display) : null;

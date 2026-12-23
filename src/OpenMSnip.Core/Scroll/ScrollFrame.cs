@@ -72,7 +72,9 @@ sealed class ScrollFrame
     /// <summary>Takes over the pixels. The fourth byte is undefined in screen captures, so every pixel is made opaque.</summary>
     public unsafe void Read(ReadOnlySpan<byte> source, int rowBytes)
     {
-        // SAFETY: the caller gives rowBytes for every row, and the threads end before the memory may move again.
+        var (columns, rows) = _horizontal ? (Height, Width) : (Width, Height);
+        if (source.Length < (long)(rows - 1) * rowBytes + columns * 4L) throw new ArgumentException($"{source.Length} bytes are too few for {columns} x {rows} pixels");
+        // SAFETY: the check above covers every row, and the threads end before the memory may move again.
         fixed (byte* first = source)
         {
             nint start = (nint)first;
