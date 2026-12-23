@@ -61,11 +61,21 @@ public static partial class UiTests
         }));
         await TestAsync("ui selection: adding to the shelf can be undone", async () =>
         {
-            // Other tests leave this picture on the shelf, and an equal one is not added again. So this test has one of its own.
+            // Other tests leave this picture on the shelf, and an equal one is only moved. So this test has one of its own.
             using (var there = Article()) await Library.AddPictureAsync(Library.Shelf, there);
             int before = Library.Shelf.Items.Count;
             App.Controller.AddTextToShelf("Added by mistake"); await Says("Added to the shelf"); await Push(MessageWindow!, "Undo"); True(Library.Shelf.Items.All(i => i.Text != "Added by mistake")); Equal(before, Library.Shelf.Items.Count);
             App.Controller.AddToShelf(Desktop(337, 211)); await Says("Added to the shelf"); Equal(before + 1, Library.Shelf.Items.Count); await Push(MessageWindow!, "Undo"); Equal(before, Library.Shelf.Items.Count);
+        });
+        await TestAsync("ui selection: undo leaves what was on the shelf before", async () =>
+        {
+            using (var there = Desktop(341, 213)) await Library.AddPictureAsync(Library.Shelf, there);
+            Library.Shelf.AddText("Written down before"); Library.Shelf.AddText("The newest"); Toast.Close();
+            var before = Library.Shelf.Items;
+            App.Controller.AddToShelf(Desktop(341, 213)); await Says("Added to the shelf"); Equal(before[2].Id, Library.Shelf.Items[0].Id, "the same picture comes to the front"); Equal(before.Count, Library.Shelf.Items.Count);
+            await Push(MessageWindow!, "Undo"); True(before.SequenceEqual(Library.Shelf.Items), "the picture is back at its place"); True(File.Exists(before[2].Path), "with its file");
+            App.Controller.AddTextToShelf("Written down before"); await Says("Added to the shelf"); Equal("Written down before", Library.Shelf.Items[0].Text); await Push(MessageWindow!, "Undo"); True(before.SequenceEqual(Library.Shelf.Items), "a text too");
+            Library.Shelf.Remove(before.Take(3).Select(i => i.Id));
         });
         await TestAsync("ui selection: messages are at the bottom, but a picked colour is told beside the pointer", async () =>
         {

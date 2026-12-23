@@ -2,6 +2,12 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- "Undo" after adding a picture or a text to the shelf that was there already removed the earlier one too. It is now back at its place.
+
 ## [0.2.2] - 2026-12-23
 
 ### Added

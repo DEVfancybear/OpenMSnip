@@ -21,7 +21,7 @@ public static class LibraryTests
                 var folder = Path.Combine(root, "shelf");
                 var store = new ItemStore(folder, 3);
                 var png = PngCodec.Encode(Solid(4, 4, "#ff0000"));
-                var first = store.AddPicture(png)!; store.AddPicture(png); store.AddText("note"); True(File.Exists(first.Path));
+                var first = store.AddPicture(png)!.Item; store.AddPicture(png); store.AddText("note"); True(File.Exists(first.Path));
                 var own = Path.Combine(root, "mine.txt"); File.WriteAllText(own, "x");
                 store.AddFile(own);
                 Equal(3, store.Items.Count); True(!File.Exists(first.Path), "the oldest picture was removed");
@@ -47,6 +47,32 @@ public static class LibraryTests
             }
             finally { Directory.Delete(root, true); }
         });
+        Test("library: adding can be undone, and what was there before is back at its place", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-store").FullName;
+            try
+            {
+                byte[] Png(int n) => PngCodec.Encode(Solid(4 + n, 4, "#102030"));
+                ItemStore Open() => new(root, 20) { Unique = true, KeptPictures = 5 };
+                var store = Open(); var picture = store.AddPicture(Png(0))!.Item; store.AddText("note"); store.AddFile(@"C:\Windows\win.ini"); store.AddPicture(Png(1));
+                var before = store.Items;
+                void Back(Addition? added, string what)
+                {
+                    True(added is { Before: not null } && store.Items[0].Id == added.Item.Id && store.Items.Count == before.Count && !store.Items.SequenceEqual(before), what);
+                    store.Undo(added!); True(store.Items.SequenceEqual(before), what + " is back"); True(Open().Items.SequenceEqual(before), what + " is back after a restart"); True(File.Exists(picture.Path));
+                }
+                Back(store.AddPicture(Png(0), keep: true), "a picture"); True(!store.Items[^1].Kept, "it still came by itself");
+                Back(store.AddText("note"), "a text"); Back(store.AddFile(@"c:\windows\WIN.INI"), "a file"); Back(store.AddPicture(Png(1)), "the first one");
+
+                // New things are gone again, a picture with its file.
+                var fresh = store.AddPicture(Png(2))!; True(fresh.Before is null && File.Exists(fresh.Item.Path)); store.Undo(fresh); True(store.Items.SequenceEqual(before) && !File.Exists(fresh.Item.Path));
+                // Something newer came by itself before the button was pressed.
+                var again = store.AddPicture(Png(0))!; var newer = store.AddText("newer").Item; store.Undo(again); True(store.Items.SequenceEqual([newer, .. before]), "the newer one stays in front");
+                // What was removed in the meantime does not come back without its file.
+                var removed = store.AddPicture(Png(0))!; store.Remove([removed.Item.Id]); int told = 0; store.Changed += () => told++; store.Undo(removed); store.Undo(removed); Equal((0, 4), (told, store.Items.Count));
+            }
+            finally { Directory.Delete(root, true); }
+        });
         Test("library: pictures added by hand stay, the same picture is there once", () =>
         {
             var root = Directory.CreateTempSubdirectory("openmsnip-store").FullName;
@@ -55,12 +81,12 @@ public static class LibraryTests
                 byte[] Png(int n) => PngCodec.Encode(Solid(4 + n, 4, "#102030"));
                 ItemStore Open() => new(Path.Combine(root, "shelf"), 5) { Unique = true, KeptPictures = 2 };
                 var store = Open();
-                var kept = store.AddPicture(Png(0), keep: true)!; store.AddText("note");
+                var kept = store.AddPicture(Png(0), keep: true)!.Item; store.AddText("note");
                 for (int i = 1; i < 9; i++) store.AddPicture(Png(i));
                 Equal(5, store.Items.Count); True(store.Items.Any(i => i.Id == kept.Id) && store.Items.Any(i => i.Text == "note"), "pictures that come by themselves do not push it out"); True(File.Exists(kept.Path));
                 Equal(4, Directory.GetFiles(Path.Combine(root, "shelf"), "*.png").Length, "the others are deleted");
-                Equal(kept.Id, store.AddPicture(Png(0))!.Id); Equal(5, store.Items.Count); Equal(kept.Id, store.Items[0].Id, "it moves to the front"); True(store.Items[0].Kept);
-                var second = store.Items.First(i => i is StoredPicture { Kept: false }); Equal(second.Id, store.AddPicture(File.ReadAllBytes(second.Path), keep: true)!.Id, "a picture from before is kept now"); True(store.Items[0].Kept);
+                Equal(kept.Id, store.AddPicture(Png(0))!.Item.Id); Equal(5, store.Items.Count); Equal(kept.Id, store.Items[0].Id, "it moves to the front"); True(store.Items[0].Kept);
+                var second = store.Items.First(i => i is StoredPicture { Kept: false }); Equal(second.Id, store.AddPicture(File.ReadAllBytes(second.Path), keep: true)!.Item.Id, "a picture from before is kept now"); True(store.Items[0].Kept);
                 True(store.IsFull && store.AddPicture(Png(20), keep: true) is null, "two are the limit here"); True(store.AddPicture(Png(21)) is not null, "others still come");
                 store.Remove([kept.Id]); True(!store.IsFull && store.AddPicture(Png(20), keep: true) is not null);
                 var again = Open(); Equal(store.Items.Count(i => i.Kept), again.Items.Count(i => i.Kept), "it is remembered");

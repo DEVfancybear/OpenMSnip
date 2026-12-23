@@ -2,6 +2,10 @@ using System.Text.Json;
 
 namespace OpenMSnip.Core;
 
+/// <summary>What adding something has changed, so that <see cref="ItemStore.Undo"/> can take it back.</summary>
+/// <param name="Before">The same thing as it was in the list already, null when it is new.</param>
+/// <param name="Place">Where it was.</param>
+public sealed record Addition(StoredItem Item, StoredItem? Before, int Place);
 
 /// <summary>
 /// An ordered list, newest first, in one folder with an index file. Used for the shelf and the history.
@@ -58,14 +62,11 @@ public sealed class ItemStore
     }
 
     /// <summary>Null when the picture could not be written or there is no room for it.</summary>
-    public StoredItem? AddPicture(byte[] png, bool keep = false)
+    public Addition? AddPicture(byte[] png, bool keep = false)
     {
         if (Limit <= 0) return null;
         if (Unique && Find(png) is { } known && (known.Kept || !keep || !IsFull))
-        {
-            lock (_lock) _items.RemoveAll(i => i.Id == known.Id);
-            return Add(known with { Added = DateTime.Now, Kept = known.Kept || keep });
-        }
+            return Add(known with { Added = DateTime.Now, Kept = known.Kept || keep }, i => i.Id == known.Id);
         if (keep && IsFull) return null;
         var id = NewId();
         var path = System.IO.Path.Combine(_folder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{id}.png");
@@ -89,30 +90,52 @@ public sealed class ItemStore
         return null;
     }
 
-    public StoredItem AddFile(string path, bool keep = true)
-    {
-        lock (_lock) _items.RemoveAll(i => i is StoredFile f && f.File.Equals(path, StringComparison.OrdinalIgnoreCase));
-        return Add(new StoredFile(NewId(), path, DateTime.Now, keep));
-    }
+    public Addition AddFile(string path, bool keep = true) =>
+        Add(new StoredFile(NewId(), path, DateTime.Now, keep), i => i is StoredFile f && f.File.Equals(path, StringComparison.OrdinalIgnoreCase));
 
-    public StoredItem AddText(string text)
-    {
-        lock (_lock) _items.RemoveAll(i => i is StoredText t && t.Content == text);
-        return Add(new StoredText(NewId(), text, DateTime.Now, Kept: true));
-    }
+    public Addition AddText(string text) => Add(new StoredText(NewId(), text, DateTime.Now, Kept: true), i => i is StoredText t && t.Content == text);
 
     static string NewId() => Guid.NewGuid().ToString("N")[..12];
 
-    StoredItem Add(StoredItem item)
+    /// <param name="same">Finds the same thing in the list. The new item takes its place, but at the front.</param>
+    Addition Add(StoredItem item, Predicate<StoredItem>? same = null)
     {
+        Addition added;
         lock (_lock)
         {
+            int place = same is null ? -1 : _items.FindIndex(same);
+            added = new Addition(item, place < 0 ? null : _items[place], place);
+            if (same is not null) _items.RemoveAll(same);
             _items.Insert(0, item);
             Trim();
             Save();
         }
         Changed?.Invoke();
-        return item;
+        return added;
+    }
+
+    /// <summary>Takes back what was added. What was in the list before stands at its old place again.</summary>
+    public void Undo(Addition added)
+    {
+        lock (_lock)
+        {
+            int now = _items.FindIndex(i => i.Id == added.Item.Id);
+            // Somebody has removed it in the meantime.
+            if (now < 0) return;
+            if (added.Before is { } before)
+            {
+                _items.RemoveAt(now);
+                // Newer things are in front of it, and the list from before begins here.
+                _items.Insert(Math.Min(now + added.Place, _items.Count), before);
+            }
+            else
+            {
+                Delete(_items[now]);
+                _items.RemoveAt(now);
+            }
+            Save();
+        }
+        Changed?.Invoke();
     }
 
     void Trim()

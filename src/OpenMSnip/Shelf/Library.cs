@@ -68,24 +68,23 @@ public static class Library
     }
 
     /// <param name="keep">Added by hand, so that pictures which come by themselves do not push it out.</param>
-    /// <returns>False when the picture was not added.</returns>
-    public static async Task<bool> AddPictureAsync(ItemStore store, Bitmap image, bool keep = false)
+    /// <returns>Null when the picture was not added.</returns>
+    public static async Task<Addition?> AddPictureAsync(ItemStore store, Bitmap image, bool keep = false)
     {
         var png = await Task.Run(() => PngCodec.Encode(image));
-        return await Task.Run(() => store.AddPicture(png, keep)) is not null;
+        return await Task.Run(() => store.AddPicture(png, keep));
     }
 
-    /// <summary>Tells that the newest thing on the shelf is there, with a way to take it back.</summary>
-    public static void SayAdded()
-    {
-        var added = Shelf.Items.FirstOrDefault();
-        Toast.Show(L.T("Added to the shelf"), actions: added is null ? [] : [new ToastAction(L.T("Undo"), () => Shelf.Remove([added.Id]))]);
-    }
+    /// <summary>Tells that something is on the shelf now, with a way to take it back.</summary>
+    static void SayAdded(Addition added) => Toast.Show(L.T("Added to the shelf"), actions: new ToastAction(L.T("Undo"), () => Shelf.Undo(added)));
+
+    /// <summary>Puts a text on the shelf because the user asked for it.</summary>
+    public static void KeepText(string text) => SayAdded(Shelf.AddText(text));
 
     /// <summary>Puts a picture on the shelf because the user asked for it, and says what became of it.</summary>
     public static async Task KeepAsync(Bitmap image)
     {
-        if (await AddPictureAsync(Shelf, image, keep: true)) SayAdded();
+        if (await AddPictureAsync(Shelf, image, keep: true) is { } added) SayAdded(added);
         else if (Shelf.IsFull) Toast.Show(L.T("The shelf is full. Remove a picture first"), ToastKind.Error);
         else Toast.Show(L.T("Could not add the picture to the shelf"), ToastKind.Error);
     }
@@ -167,8 +166,7 @@ public static class Library
         }
         if (string.IsNullOrWhiteSpace(data.Text)) { Toast.Show(L.T("There is nothing for the shelf in it"), ToastKind.Info); return; }
         if (SelectedText.AddressIn(data.Text) is { } path) { AddFiles([path]); return; }
-        Shelf.AddText(data.Text.Trim());
-        SayAdded();
+        KeepText(data.Text.Trim());
     }
 }
 

@@ -654,7 +654,7 @@ public static partial class UiTests
             Save(w, "collage-added"); CloseAll();
 
             var last = await Opened(() => OpenMSnip.Shelf.CollageView.Show([])); await WaitFor(() => Words(last).Contains("Pictures: 2"), "the last two screenshots"); await Push(last, "Copy ("); using var started = Collage.Render([Plate(2, 302, 200), Plate(3, 303, 200)], App.Config.Collage); SamePixels(started, await CopiedImage(), "the older one first"); last.Close();
-            var shelf = OpenMSnip.Shelf.Library.Shelf; var text = shelf.AddText("A note for the picture"); await OpenMSnip.Shelf.Library.AddPictureAsync(shelf, Plate(4)); var picture = shelf.Items[0];
+            var shelf = OpenMSnip.Shelf.Library.Shelf; var text = shelf.AddText("A note for the picture").Item; await OpenMSnip.Shelf.Library.AddPictureAsync(shelf, Plate(4)); var picture = shelf.Items[0];
             var mixed = await OpenedBy(() => { OpenMSnip.Shelf.Library.OpenCollage([picture, text]); return Task.CompletedTask; }); await WaitFor(() => Words(mixed).Contains("Pictures: 2"), "a text becomes a picture"); await Frames(300); Save(mixed, "collage-note"); shelf.Remove([picture.Id, text.Id]);
         }))));
         await TestAsync("ui pictures: single pictures of a collage are changed, moved and removed", () => WithCollage(async () =>

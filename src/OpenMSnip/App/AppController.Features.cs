@@ -95,7 +95,7 @@ public sealed partial class AppController
 
     void ToggleShelf() => _shelf?.Toggle();
     public void AddToShelf(Bitmap image) => Ui.Run("shelf", async () => { await Shelf.Library.KeepAsync(image); _shelf?.Arrived(); });
-    public void AddTextToShelf(string text) { Shelf.Library.Shelf.AddText(text); Shelf.Library.SayAdded(); _shelf?.Arrived(); }
+    public void AddTextToShelf(string text) { Shelf.Library.KeepText(text); _shelf?.Arrived(); }
 
     /// <summary>A finished recording is on the shelf by itself, as a screenshot is.</summary>
     public void RecordingSaved(string path)
@@ -113,7 +113,7 @@ public sealed partial class AppController
         unseen |= result is { Action: CaptureAction.Copy } r && r.Region == r.Display.Bounds;
         if (App.Config.QuickAccess switch { QuickAccessMode.SaveAndCapture => copied || saved, QuickAccessMode.SaveOnly => saved || unseen, _ => false })
             Shelf.QuickCard.Show(image, (result?.Display ?? Displays.UnderCursor()).Scale, path);
-        if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf && await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image)) _shelf?.Arrived();
+        if (App.Config.AutoAddToShelf && result?.Action != CaptureAction.Shelf && await Shelf.Library.AddPictureAsync(Shelf.Library.Shelf, image) is not null) _shelf?.Arrived();
         if (App.Config.HistoryLimit > 0) await Shelf.Library.AddPictureAsync(Shelf.Library.History, image);
     });
 }
