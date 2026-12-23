@@ -56,7 +56,8 @@ public sealed class PictureSurface(IPictureHost host) : Component
     public void Show(Bitmap? picture, bool keepPlace = false)
     {
         var old = _painter;
-        _painter = picture is null ? null : new PicturePainter(picture);
+        old?.Forget();
+        _painter = picture is null ? null : new PicturePainter(picture, Repaint);
         if (picture is not null && (!keepPlace || old is null || Stage.Picture != picture.Size)) Stage.Open(picture.Size);
         _flash = null;
         PlaceChanged();
@@ -113,7 +114,7 @@ public sealed class PictureSurface(IPictureHost host) : Component
         Ui.After(900, () => { if (flash != _flashes) return; _flash = null; Repaint(); });
     }
 
-    protected override void OnUnmount() { _flashes++; PicturePainter.Release(Picture); }
+    protected override void OnUnmount() { _flashes++; _painter?.Forget(); PicturePainter.Release(Picture); }
 
     protected override string GlobalStyleSheet => """
         .ps { position: relative; width: 100%; height: 100%; overflow: hidden; }
@@ -229,8 +230,7 @@ public sealed class PictureSurface(IPictureHost host) : Component
         var dc = c.DrawingContext;
         var place = Stage.Place;
         dc.DrawBoxShadow(new RoundRect(place, 0), new BoxShadow(0, 1, 7, 0, Color.Black.WithAlpha(0.28f)));
-        if (Checkers) PicturePainter.PaintCheckers(dc, place.Intersect(c.ContentBox), c.Scale);
-        _painter.Paint(dc, place, c.ContentBox, c.Scale);
+        _painter.Paint(dc, place, c.ContentBox, c.Scale, checkers: Checkers);
         host.Paint(dc);
         if (Stage.Reach.Height >= 1) PaintBar(dc, Grip.Vertical);
         if (Stage.Reach.Width >= 1) PaintBar(dc, Grip.Horizontal);

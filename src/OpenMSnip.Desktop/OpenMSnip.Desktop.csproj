@@ -11,7 +11,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishAot>true</PublishAot>
     <StripSymbols>true</StripSymbols>
-    <OptimizationPreference>Speed</OptimizationPreference>
+    <!-- Smaller than with Speed by some megabytes. The loops over pixels use vectors and are as fast as before. -->
+    <OptimizationPreference>Size</OptimizationPreference>
+    <!-- Size would also pack the data about types. That takes 4 MB off the file, but unpacking it costs 6 MB of memory all day. -->
+    <IlcDehydrate>false</IlcDehydrate>
+    <!-- The log holds only the kind and the message of an error, so the names of all methods are not needed. -->
+    <StackTraceSupport>false</StackTraceSupport>
     <EventSourceSupport>false</EventSourceSupport>
     <MetricsSupport>false</MetricsSupport>
     <ServerGarbageCollection>false</ServerGarbageCollection>

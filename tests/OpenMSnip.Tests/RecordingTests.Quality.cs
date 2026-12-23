@@ -1,5 +1,7 @@
 using AwAUI;
 using AwAUI.Imaging;
+using global::Windows.Media.Editing;
+using global::Windows.Storage;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
 using OpenMSnip.Recording;
@@ -47,6 +49,38 @@ public static partial class RecordingTests
                 True(row[0] == 0xFF000000 && row[^1] == 0xFFFFFFFF && between <= 4, $"{between} gray pixels at {scale}");
             }
         });
+        Test("rec: double size repeats every pixel", () =>
+        {
+            var source = new uint[W * H];
+            for (int i = 0; i < source.Length; i++) source[i] = 0xFF000000 | (uint)(i * 2654435761);
+            var region = new PixelRect(17, 5, 122, 90);
+            var target = new uint[region.Width * 2 * region.Height * 2];
+            VideoFrames.Scale(source, W, region, target, new PixelSize(region.Width * 2, region.Height * 2), 2);
+            for (int y = 0; y < region.Height * 2; y++) for (int x = 0; x < region.Width * 2; x++) Equal(source[(region.Y + y / 2) * W + region.X + x / 2], target[y * region.Width * 2 + x], $"{x},{y}");
+        });
+        TestAsync("rec: thin colored lines keep their color in an MP4 of double size", async () =>
+        {
+            // Red lines of one pixel on white, as the strokes of small text.
+            const uint red = 0xFFE02020;
+            var p = new uint[W * H];
+            for (int i = 0; i < p.Length; i++) p[i] = i % W % 8 == 3 ? red : 0xFFFFFFFF;
+            var s = new FrameSpool(W, H);
+            s.Add(p, 0); s.Finish(1000);
+            using var clip = new Clip(s, []);
+            async Task<int> Error(float scale)
+            {
+                var path = TempFile(".mp4");
+                await ClipExporter.ExportAsync(clip, new ClipPlan(0, 1000, 1, 30, scale), RecordingFormat.Mp4, false, path, null, default);
+                var media = await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(path));
+                var video = media.GetVideoEncodingProperties();
+                Equal(((uint)(W * scale), (uint)(H * scale)), (video.Width, video.Height));
+                var frame = await Frame(media, 500, (int)(W * scale), (int)(H * scale));
+                // Players mix the colors of neighbours, so a line is never exact. The better one of its two pixels counts.
+                return Enumerable.Range(0, (int)scale).Min(k => { var c = frame((int)((W / 2 / 8 * 8 + 3) * scale) + k, (int)(H / 2 * scale)); return Math.Max(Math.Abs(c.R - 0xE0), Math.Max(Math.Abs(c.G - 0x20), Math.Abs(c.B - 0x20))); });
+            }
+            int single = await Error(1), twice = await Error(2);
+            True(twice < 40 && twice * 2 < single, $"off by {single} at the same size and {twice} at double size");
+        }).GetAwaiter().GetResult();
         Test("rec: backgrounds in a GIF keep their exact color next to a colorful picture", () =>
         {
             // Two dark colors that are almost the same, as in the dark windows of programs, and noise that needs all other colors.

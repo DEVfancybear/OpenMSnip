@@ -99,7 +99,7 @@ public static partial class UiTests
                 await Push(w, "Undo"); await Push(w, "Copy to clipboard");
             });
             Equal(2, r!.Items.Count, "one undo brings back what \"Clear all\" removed");
-            App.Config.LineWidth = 3;
+            (App.Config.LineWidth, App.Config.ColorIndex) = (3, 0);
         });
         await TestAsync("ui bars: the feature buttons finish the capture", async () =>
         {

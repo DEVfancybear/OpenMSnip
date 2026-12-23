@@ -376,6 +376,39 @@ public static partial class UiTests
             await Push(w, "Back to the whole recording"); True(!HasText(w, "parts")); await Push(w, "Undo"); True(HasText(w, "2 parts"));
             await Push(w, "Remove the selected part"); True(!HasText(w, "parts")); await Stroke(w, PhysicalKey.Delete); True(HasText(Titled("OpenMSnip")!, "Split the clip first"), "the last part stays");
         }, RecordingFormat.Gif));
+        await TestAsync("ui recording: the preview is as sharp as its size allows, also in another window size and while cropping", () => WithRecorder(async _ =>
+        {
+            // Lines of one pixel. The graphics card would mix them to gray.
+            const int width = 1600, height = 1000;
+            var picture = new uint[width * height];
+            for (int i = 0; i < picture.Length; i++) picture[i] = i % width % 3 == 0 || i / width % 4 == 0 ? 0xFF000000 : i % 7 < 3 ? 0xFFFFFFFF : 0xFF30A0E0;
+            var spool = new FrameSpool(width, height); spool.Add(picture, 0); spool.Finish(1000);
+            var w = await Opened(() => ClipEditor.Show(new Clip(spool, []))); await Stroke(w, PhysicalKey.Space);
+            // The middle only, because the frame for cropping lies over the edges.
+            bool Sharp()
+            {
+                var box = Named(w, "Preview").GetBoundingRect();
+                float zoom = MathF.Min(box.Width / width, box.Height / height);
+                var size = new PixelSize((int)MathF.Round(width * zoom), (int)MathF.Round(height * zoom));
+                var expected = new uint[size.Width * size.Height];
+                VideoFrames.Scale(picture, width, new PixelRect(0, 0, width, height), expected, size, zoom);
+                int left = (int)MathF.Round(box.X + (box.Width - width * zoom) / 2), top = (int)MathF.Round(box.Y + (box.Height - height * zoom) / 2);
+                for (int y = size.Height / 3; y < size.Height / 2 - 20; y++)
+                    for (int x = size.Width / 3; x < size.Width / 2 - 20; x++) { var c = w.Framebuffer!.Sample(left + x, top + y); if ((uint)(c.R << 16 | c.G << 8 | c.B) != (expected[y * size.Width + x] & 0xFFFFFF)) return false; }
+                return true;
+            }
+            await WaitFor(Sharp, "the sharp preview"); Save(w, "clip-sharp");
+            w.Resize(new Size(800, 600), 1); await WaitFor(Sharp, "the sharp preview in a smaller window");
+            await Push(w, "Crop the picture"); await WaitFor(Sharp, "the sharp preview while cropping"); await Stroke(w, PhysicalKey.Escape); await WaitFor(Sharp, "the sharp preview after it");
+        }));
+        await TestAsync("ui recording: double size is offered for an MP4 only", () => WithRecorder(async _ =>
+        {
+            var w = await Opened(() => ClipEditor.Show(ThreeColors())); await Stroke(w, PhysicalKey.Space);
+            await Pick(w, "Longest side", "Double size"); True(HasText(w, "640 × 400"), "twice the size"); Save(w, "clip-double");
+            await Push(w, "GIF"); True(HasText(w, "320 × 200"), "a GIF keeps its own size");
+            await Push(w, "Longest side"); await Frames(200); True(!Tree(w).Any(e => e.HasClass("aw-combobox-item") && e.TextContent == "Double size"), "not for a GIF"); await Stroke(w, PhysicalKey.Escape);
+            await Push(w, "MP4"); True(HasText(w, "640 × 400"), "and the MP4 has it still");
+        }));
         await TestAsync("ui recording: the ends of a part are dragged and pulled back", () => WithRecorder(async folder =>
         {
             var w = await Opened(() => ClipEditor.Show(ThreeColors()));

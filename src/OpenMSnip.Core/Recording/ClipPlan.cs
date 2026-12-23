@@ -39,8 +39,13 @@ public sealed record ClipPlan(ImmutableArray<ClipPart> Parts, double Speed, int 
         return Parts[^1].End;
     }
 
-    /// <summary>The scale that keeps the longer side within a limit. No limit is 0.</summary>
-    public static float ScaleFor(PixelRect region, int limit) => limit <= 0 ? 1 : Math.Min(1, limit / (float)Math.Max(region.Width, region.Height));
+    /// <summary>The scale that keeps the longer side within a limit. No limit is 0. What would be too large for the video encoder is not doubled.</summary>
+    public static float ScaleFor(PixelRect region, int limit) => limit switch
+    {
+        RecordingOptions.Doubled => Math.Max(region.Width, region.Height) <= 2048 && (long)region.Width * region.Height <= 2048 * 1152 ? 2 : 1,
+        <= 0 => 1,
+        _ => Math.Min(1, limit / (float)Math.Max(region.Width, region.Height)),
+    };
 
     /// <summary>The cropped part in pixels of the recording. Video needs even numbers.</summary>
     public static PixelRect Region(Rect? crop, int width, int height, bool even)
@@ -98,7 +103,7 @@ public static class VideoFrames
 {
     public static int Nv12Bytes(PixelSize size) => size.Width * size.Height * 3 / 2;
 
-    /// <summary>Scales a part of a picture of opaque BGRA pixels. A target that is larger than the part gets a black border.</summary>
+    /// <summary>Scales a part of a picture of opaque BGRA pixels, up to twice the size. A target that is larger than the part gets a black border.</summary>
     public static void Scale(uint[] source, int stride, PixelRect part, uint[] target, PixelSize size, float scale)
     {
         bool copy = scale == 1 || size.Width == part.Width && size.Height == part.Height;
@@ -109,6 +114,18 @@ public static class VideoFrames
         if (copy)
         {
             for (int y = 0; y < height; y++) source.AsSpan(first + y * stride, width).CopyTo(target.AsSpan(y * size.Width));
+            return;
+        }
+        if (scale == 2)
+        {
+            // Equal pixels instead of smooth ones: the color of four then is that of the one they came from.
+            Parallel.For(0, height / 2, y =>
+            {
+                var from = source.AsSpan(first + y * stride, width / 2);
+                var to = target.AsSpan(y * 2 * size.Width, width);
+                for (int x = 0; x < from.Length; x++) to[x * 2] = to[x * 2 + 1] = from[x];
+                to.CopyTo(target.AsSpan((y * 2 + 1) * size.Width));
+            });
             return;
         }
         var (across, down) = (new Reduction.Kernel(part.Width, width, scale), new Reduction.Kernel(part.Height, height, scale));

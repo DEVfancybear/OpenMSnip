@@ -255,7 +255,7 @@ static class AztecCode
     {
         var text = new StringBuilder();
         var bytes = new List<byte>();
-        Encoding? encoding = null;
+        int? encoding = null;
         int at = 0;
         Set set = Set.Upper, back = Set.Upper;
         bool shifted = false;

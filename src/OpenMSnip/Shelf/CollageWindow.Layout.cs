@@ -100,8 +100,7 @@ public sealed partial class CollageView
         var box = c.ContentBox.Inflate(-14);
         float scale = MathF.Min(1, MathF.Min(box.Width / picture.Image.Width, box.Height / picture.Image.Height)), w = picture.Image.Width * scale, h = picture.Image.Height * scale;
         var place = new Rect(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
-        if (_options.Background is CollageBackground.Transparent) PicturePainter.PaintCheckers(c.DrawingContext, place, c.Scale);
-        picture.Paint(c.DrawingContext, place, c.ContentBox, c.Scale);
+        picture.Paint(c.DrawingContext, place, c.ContentBox, c.Scale, checkers: _options.Background is CollageBackground.Transparent);
     }
 
     Div Cards() => new() { Class = "cg-list", ScrollController = _listScroll, Children = [.. _sources.Select(Card)] };

@@ -73,7 +73,8 @@ sealed class LongShotPreview : Component
         float w = p.Image.Width / c.Scale, h = p.Image.Height / c.Scale;
         // Pixel for pixel, in the middle across the scroll direction. It begins at the start until it fills the room.
         var at = p.Horizontal ? new Rect(Edge, Edge + MathF.Max(0, (room.Across - h) / 2), w, h) : new Rect(Edge + MathF.Max(0, (room.Across - w) / 2), Edge, w, h);
-        dc.DrawImage(p.Image, at, ImageSampling.Linear);
+        at = new Rect(MathF.Round(at.X * c.Scale) / c.Scale, MathF.Round(at.Y * c.Scale) / c.Scale, w, h);
+        dc.DrawImage(p.Image, at, ImageSampling.Nearest);
         float start = p.ViewStart / c.Scale, length = p.ViewLength / c.Scale;
         var view = p.Horizontal ? new Rect(at.X + start, at.Y, length, h) : new Rect(at.X, at.Y + start, w, length);
         dc.StrokeRect(view.Intersect(at).Inflate(-1), Theme.Accent, new Stroke(2));

@@ -81,6 +81,7 @@ public sealed partial class CollageView : Component
     protected override void OnUnmount()
     {
         _closed = true;
+        _preview?.Forget();
         PicturePainter.Release([_preview?.Image, _drawing?.Picture.Image, _drawing?.Joined, .. _sources.Select(s => s.Image)]);
         (_preview, _drawing) = (null, null);
         _sources.Clear();
@@ -111,7 +112,8 @@ public sealed partial class CollageView : Component
                 var picture = images.Length == 0 ? null : drawing is not null ? drawing.Picture.Image : await Task.Run(() => Collage.Render(images, options, PreviewSide));
                 if (_closed) return;
                 if (!ReferenceEquals(_preview?.Image, picture)) PicturePainter.Release(_preview?.Image);
-                _preview = picture is null ? null : new PicturePainter(picture);
+                _preview?.Forget();
+                _preview = picture is null ? null : new PicturePainter(picture, () => (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint());
                 Invalidate();
                 (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint();
             }

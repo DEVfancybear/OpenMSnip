@@ -217,7 +217,7 @@ static class Pdf417
     {
         List<byte> bytes = [with(capacity: words.Length * 2)];
         var text = new StringBuilder();
-        Encoding? encoding = null;
+        int? encoding = null;
         void Flush() { if (bytes.Count == 0) return; text.Append(CodeText.Decode(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(bytes), encoding)); bytes.Clear(); }
         // A code begins in the text mode, whose values stand in pairs.
         var pairs = new List<int>();

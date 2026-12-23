@@ -155,6 +155,9 @@ public static class ShellTests
             ]);
             foreach (var word in new[] { "someone", "some one", "My Pictures", "a b.png", "secret", "client", "company", "Company", "be nice", "example", "server", "192.168", "myserver", "corp", "abcdef0123" }) True(!text.Contains(word), word + "\n" + text);
             if (Environment.UserName.Length > 3) True(!text.Split("Log")[1].Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase));
+            // The name as a word of its own, in any case and more than once, and not inside of other words.
+            string user = Environment.UserName;
+            if (user.Length > 3 && user.All(char.IsAsciiLetter)) Equal($"<user>, <user>_<user> q{user}q {user}s (<user>)", ProblemReport.Clean($"{user}, {user.ToUpperInvariant()}_{user.ToLowerInvariant()} q{user}q {user}s ({user})"));
             foreach (var part in new[] { "OpenMSnip 1.2.3", "150 %", "historyLimit: 15", "exportFormat: Png", "Record=off", "translators: Google, OpenAiChat", "IOException", "because it is used", "05:06:07.000" }) True(text.Contains(part), part + "\n" + text);
         });
         Test("pictures: their bytes on white and without transparency, in both formats and at any width", () =>

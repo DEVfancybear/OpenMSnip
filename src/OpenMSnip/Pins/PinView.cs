@@ -5,6 +5,7 @@ using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
+using OpenMSnip.Pictures;
 using OpenMSnip.Services;
 
 namespace OpenMSnip.Pins;
@@ -24,6 +25,7 @@ sealed partial class PinView : Component
     readonly Ref<Element> _surface = new(), _root = new();
     ClickCounter _clicks = new();
     AnnotationRenderer? _renderer;
+    PicturePainter? _painter;
     Drag? _drag;
     bool _hover;
     /// <summary>Where the middle button was pressed.</summary>
@@ -44,7 +46,7 @@ sealed partial class PinView : Component
     public void ContentChanged() { _renderer?.Dispose(); (_renderer, _corner) = (null, null); ForgetText(); Refresh(); }
     /// <summary>The pin has moved or changed its size.</summary>
     public void Follow() { _panel?.Place(); _crop?.Refresh(); }
-    public void Closed() { EndTools(); _renderer?.Dispose(); _renderer = null; }
+    public void Closed() { EndTools(); _renderer?.Dispose(); _painter?.Forget(); (_renderer, _painter) = (null, null); }
 
     Rect ImageRect
     {
@@ -84,8 +86,10 @@ sealed partial class PinView : Component
         float alpha = (float)_pin.Opacity;
         PaintGlow(dc, r, alpha);
         var pixels = _ink is null ? _pin.Content.Image : _below;
-        bool exact = MathF.Abs(r.Width * context.Scale - pixels.Width) < 1 || _pin.Zoom >= 3;
-        dc.DrawImage(pixels, r, exact ? ImageSampling.Nearest : ImageSampling.Linear, alpha);
+        if (_painter?.Image != pixels) { _painter?.Forget(); _painter = new PicturePainter(pixels, Repaint); }
+        // A pin that was moved to another display can be off by a part of a pixel, which must not blur it.
+        if (MathF.Abs(r.Width * context.Scale - pixels.Width) < 1) dc.DrawImage(pixels, r, ImageSampling.Nearest, alpha);
+        else _painter.Paint(dc, r, context.ContentBox, context.Scale, alpha);
         PaintLines(dc, r);
         PaintInk(dc, r);
         PaintBadge(dc, r);

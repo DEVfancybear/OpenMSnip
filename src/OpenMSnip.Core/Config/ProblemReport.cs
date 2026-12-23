@@ -44,7 +44,20 @@ public static partial class ProblemReport
         line = Web().Replace(line, "<address>");
         line = Key().Replace(line, "<key>");
         foreach (var (name, shown) in new[] { (Environment.UserName, "<user>"), (Environment.MachineName, "<computer>") })
-            if (name.Length > 1) line = Regex.Replace(line, $@"(?<![\p{{L}}\d]){Regex.Escape(name)}(?![\p{{L}}\d])", shown, RegexOptions.IgnoreCase);
+            if (name.Length > 1) line = ReplaceWord(line, name, shown);
+        return line;
+    }
+
+    /// <summary>By hand, because an expression that is known only at run time would bring the whole interpreter for them into the program.</summary>
+    static string ReplaceWord(string line, string word, string shown)
+    {
+        for (int at = 0; (at = line.IndexOf(word, at, StringComparison.OrdinalIgnoreCase)) >= 0;)
+        {
+            int end = at + word.Length;
+            if (at > 0 && char.IsLetterOrDigit(line[at - 1]) || end < line.Length && char.IsLetterOrDigit(line[end])) { at++; continue; }
+            line = string.Concat(line.AsSpan(0, at), shown, line.AsSpan(end));
+            at += shown.Length;
+        }
         return line;
     }
 

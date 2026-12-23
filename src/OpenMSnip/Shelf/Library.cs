@@ -173,6 +173,9 @@ public static class Library
 /// <summary>A picture that fills its box, for cards in the shelf, the history and the collage list.</summary>
 public static class Thumb
 {
+    /// <summary>The copies in the size of the cards live as long as their pictures.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Bitmap, PicturePainter> s_painters = [];
+
     public static DrawingSurface Node(Bitmap? image, string css, bool cover = true) => new(c =>
     {
         if (image is null) return;
@@ -181,7 +184,8 @@ public static class Thumb
         float w = image.Width * scale, h = image.Height * scale;
         c.DrawingContext.Save();
         c.DrawingContext.ClipRoundRect(new RoundRect(box, 5));
-        c.DrawingContext.DrawImage(image, new Rect(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h), ImageSampling.Linear);
+        // A card keeps its size, so nothing has to be drawn again later.
+        s_painters.GetValue(image, static i => new PicturePainter(i, static () => { })).Paint(c.DrawingContext, new Rect(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h), box, c.Scale);
         c.DrawingContext.Restore();
     }) { Class = css };
 }

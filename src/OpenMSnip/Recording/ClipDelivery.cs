@@ -10,9 +10,12 @@ namespace OpenMSnip.Recording;
 /// <summary>Writes a clip where the user wants it and offers the next step. Used by the recording bar and by the editor.</summary>
 public static class ClipDelivery
 {
-    /// <summary>The sizes that are offered, as the longest side in pixels. 0 keeps the original size.</summary>
-    public static readonly int[] Sizes = [0, 1920, 1280, 960, 640, 480];
-    public static string SizeName(int size) => size == 0 ? L.T("Original size") : $"≤ {size} px";
+    /// <summary>The sizes that are offered, as the longest side in pixels. 0 keeps the original size. A GIF has all colors in it already.</summary>
+    public static int[] Sizes(bool video) => [.. video ? (int[])[0, RecordingOptions.Doubled] : [0], 1920, 1280, 960, 640, 480];
+    public static string SizeName(int size) => size switch { 0 => L.T("Original size"), RecordingOptions.Doubled => L.T("Double size"), _ => $"≤ {size} px" };
+
+    /// <summary>The frame rate of a video, which is limited by the size of its pictures.</summary>
+    public static int VideoRate(int fps, PixelRect region, float scale) => ScreenRecorder.Rate(fps, new PixelRect(0, 0, (int)(region.Width * scale), (int)(region.Height * scale)));
 
     /// <summary>The whole recording with the frame rate and size of the settings.</summary>
     public static ClipPlan DefaultPlan(Clip clip, RecordingFormat format) => DefaultPlan(clip.Frames.Width, clip.Frames.Height, clip.Frames.Duration, format);
@@ -22,7 +25,8 @@ public static class ClipDelivery
         var o = App.Config.Recording;
         bool video = format == RecordingFormat.Mp4;
         var whole = new PixelRect(0, 0, width, height);
-        return new ClipPlan(0, Math.Max(1, duration), 1, video ? ScreenRecorder.Rate(o.Fps, whole) : o.GifFps, ClipPlan.ScaleFor(whole, video ? o.VideoSize : o.GifSize));
+        float scale = ClipPlan.ScaleFor(whole, video ? o.VideoSize : o.GifSize);
+        return new ClipPlan(0, Math.Max(1, duration), 1, video ? VideoRate(o.Fps, whole, scale) : o.GifFps, scale);
     }
 
     /// <summary>What the file of a region will be, as "GIF 960 × 463, 25 fps". A limited size makes text soft, so it is said before.</summary>

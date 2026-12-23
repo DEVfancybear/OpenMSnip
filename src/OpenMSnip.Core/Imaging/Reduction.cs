@@ -8,13 +8,21 @@ namespace OpenMSnip.Core;
 /// <summary>Makes pictures smaller so that text in them stays sharp.</summary>
 public static class Reduction
 {
-    /// <summary>A smaller copy in the format of the source. Slower and sharper than <see cref="Pixels.Resize"/>, for pictures that people keep.</summary>
+    /// <summary>A smaller copy in the format of the source.</summary>
     public static Bitmap Reduce(this Bitmap b, int width, int height)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(width, b.Width);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(height, b.Height);
+        return Reduce(b, new Kernel(b.Width, width, (float)width / b.Width), new Kernel(b.Height, height, (float)height / b.Height), width, height);
+    }
+
+    /// <summary>A part of the copy at a scale, for a view into a large picture. The part is in pixels of the copy.</summary>
+    public static Bitmap Reduce(this Bitmap b, float scale, PixelRect part) =>
+        Reduce(b, new Kernel(b.Width, part.Width, scale, part.X), new Kernel(b.Height, part.Height, scale, part.Y), part.Width, part.Height);
+
+    static Bitmap Reduce(Bitmap b, Kernel across, Kernel down, int width, int height)
+    {
         var result = new Bitmap(new PixelSize(width, height), b.Format);
-        var (across, down) = (new Kernel(b.Width, width, (float)width / b.Width), new Kernel(b.Height, height, (float)height / b.Height));
         Parallel.For(0, height, () => new float[b.Width * 4], (y, _, line) =>
         {
             Array.Clear(line);
@@ -69,13 +77,14 @@ public static class Reduction
         readonly int[] _starts;
         readonly float[] _weights;
 
-        public Kernel(int from, int to, float scale)
+        /// <param name="first">The first pixel that is wanted, when the result is only a part of the smaller picture.</param>
+        public Kernel(int from, int to, float scale, int first = 0)
         {
             _taps = Math.Min(from, (int)MathF.Ceiling(4 / scale) + 1);
             (_starts, _weights) = (new int[to], new float[to * _taps]);
             for (int i = 0; i < to; i++)
             {
-                float center = (i + 0.5f) / scale - 0.5f, sum = 0;
+                float center = (first + i + 0.5f) / scale - 0.5f, sum = 0;
                 int start = _starts[i] = Math.Clamp((int)MathF.Ceiling(center - 2 / scale), 0, from - _taps);
                 var weights = _weights.AsSpan(i * _taps, _taps);
                 for (int k = 0; k < _taps; k++) sum += weights[k] = Cubic(MathF.Abs(start + k - center) * scale);

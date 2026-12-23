@@ -465,6 +465,30 @@ public static partial class UiTests
             await Stroke(w, PhysicalKey.KeyE); await Frames(100); await Rectangle(new Point(300, 200), new Point(500, 300)); await Stroke(w, PhysicalKey.Enter); await Frames(200);
             True(received is not null && ReferenceEquals(received, t.View.Picture), "the owner has it"); w.Close(); True(w.IsClosed, "nothing is lost");
         });
+        await TestAsync("ui pictures: the viewer shows a large picture as sharp as a smaller copy, also after zooming", async () =>
+        {
+            using var picture = Desktop(1600, 1200);
+            var t = await OpenViewer([new PictureItem("a", () => Task.FromResult<Bitmap?>(picture))]);
+            var surface = Tree(t.Window).First(e => e.HasClass("ps-paint"));
+            // Every pixel of the visible part. The bars over the picture are left out.
+            bool Sharp()
+            {
+                var (box, place, drawn) = (surface.GetBoundingRect(), t.View.Stage.Place, t.Window.Framebuffer!);
+                float zoom = place.Width / picture.Width;
+                using var expected = picture.Reduce(zoom, new PixelRect(0, 0, (int)MathF.Round(picture.Width * zoom), (int)MathF.Round(picture.Height * zoom)));
+                int left = (int)MathF.Round(box.X + place.X), top = (int)MathF.Round(box.Y + place.Y);
+                for (int y = 200; y < 400; y++) for (int x = 250; x < 650; x++) if (x - left >= 0 && x - left < expected.Width && y - top >= 0 && y - top < expected.Height && drawn.Sample(x, y) != expected.Sample(x - left, y - top)) return false;
+                return true;
+            }
+            await WaitFor(Sharp, "the sharp picture"); Save(t.Window, "viewer-sharp");
+            float fit = t.View.Stage.Zoom;
+            // Without a pause between the steps the graphics card draws, and the sharp copy follows by itself.
+            for (int i = 0; i < 4; i++) await Turn(t.Window, new Point(450, 300), 1, Ctrl);
+            True(t.View.Stage.Zoom > fit && t.View.Stage.Zoom < 1, $"{t.View.Stage.Zoom}"); await WaitFor(Sharp, "the sharp picture after zooming");
+            await Stroke(t.Window, PhysicalKey.Digit0); await WaitFor(Sharp, "the sharp picture in the first size");
+            t.Window.Resize(new Size(780, 520), 1); await WaitFor(() => t.View.Stage.Zoom < fit && Sharp(), "the sharp picture in a smaller window");
+            CloseAll();
+        });
         await TestAsync("ui pictures: keys and buttons of the viewer zoom, and one window is used again", async () =>
         {
             using var picture = Desktop(1600, 1200);

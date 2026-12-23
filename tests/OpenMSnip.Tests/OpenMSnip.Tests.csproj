@@ -5,6 +5,9 @@
     <RootNamespace>OpenMSnip.Tests</RootNamespace>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
     <PublishAot>true</PublishAot>
+    <!-- Compiled in the same way as the program. -->
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IlcDehydrate>false</IlcDehydrate>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenMSnip\OpenMSnip.csproj" />

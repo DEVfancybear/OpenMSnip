@@ -75,10 +75,13 @@ public static class Pixels
         return result;
     }
 
-    /// <summary>High-quality resize through the software renderer.</summary>
-    public static Bitmap Resize(this Bitmap b, int width, int height) =>
-        Render(new PixelSize(Math.Max(1, width), Math.Max(1, height)), 1, dc =>
-            dc.DrawImage(b, new Rect(0, 0, Math.Max(1, width), Math.Max(1, height)), ImageSampling.Linear));
+    /// <summary>A copy in another size. The renderer enlarges well, but leaves out strokes of small text when it reduces.</summary>
+    public static Bitmap Resize(this Bitmap b, int width, int height)
+    {
+        (width, height) = (Math.Max(1, width), Math.Max(1, height));
+        return width <= b.Width && height <= b.Height ? b.Reduce(width, height)
+            : Render(new PixelSize(width, height), 1, dc => dc.DrawImage(b, new Rect(0, 0, width, height), ImageSampling.Linear));
+    }
 
     /// <summary>Draws into a new RGBA bitmap. The callback works in logical units of the given scale.</summary>
     public static Bitmap Render(PixelSize size, double scale, Action<DrawingContext> draw, Color? background = null)

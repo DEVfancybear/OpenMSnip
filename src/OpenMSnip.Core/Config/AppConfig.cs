@@ -36,6 +36,8 @@ public sealed record RecordingOptions
     /// <summary>Longest side in pixels, 0 for the original size. Large GIF files open slowly everywhere.</summary>
     public int GifSize { get; init; } = 960;
     public int VideoSize { get; init; } = 1920;
+    /// <summary>A size of videos: four pixels for each one of the screen, so that each keeps its own color (H.264 stores one for four).</summary>
+    public const int Doubled = -2;
     /// <summary>The shortcut and the end of a GIF finish the recording this way.</summary>
     public RecordingTarget Finish { get; init; } = RecordingTarget.Edit;
     public bool SystemAudio { get; init; }
@@ -46,7 +48,7 @@ public sealed record RecordingOptions
     /// <summary>Values from an edited or older file that the encoders accept.</summary>
     public RecordingOptions Limited() => this with
     {
-        Fps = Math.Clamp(Fps, 1, 120), GifFps = Math.Clamp(GifFps, 1, 50), GifSize = Longest(GifSize), VideoSize = Longest(VideoSize), Finish = Enum.IsDefined(Finish) ? Finish : RecordingTarget.Edit,
+        Fps = Math.Clamp(Fps, 1, 120), GifFps = Math.Clamp(GifFps, 1, 50), GifSize = Longest(GifSize), VideoSize = VideoSize == Doubled ? Doubled : Longest(VideoSize), Finish = Enum.IsDefined(Finish) ? Finish : RecordingTarget.Edit,
     };
 
     static int Longest(int size) => size <= 0 ? 0 : Math.Clamp(size, 160, 7680);

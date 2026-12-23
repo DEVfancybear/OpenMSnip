@@ -161,7 +161,7 @@ static class DataMatrix
     static string? Text(byte[] data)
     {
         List<byte> text = [with(capacity: data.Length * 2)];
-        Encoding? encoding = null;
+        int? encoding = null;
         int i = 0, upper = 0;
         string end = "";
         void Add(int c) { text.Add((byte)(c + upper)); upper = 0; }

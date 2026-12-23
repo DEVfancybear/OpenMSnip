@@ -78,7 +78,7 @@ static class QrMatrix
         int size = version < 10 ? 0 : version < 27 ? 1 : 2;
         List<byte> bytes = [];
         StringBuilder text = new();
-        Encoding? encoding = null;
+        int? encoding = null;
         while (bits.Left >= 4)
         {
             int mode = bits.Take(4);
@@ -107,7 +107,7 @@ static class QrMatrix
                     int kanji = bits.Take(size == 0 ? 8 : size == 1 ? 10 : 12);
                     List<byte> signs = [with(capacity: Math.Min(kanji * 2, data.Length * 2))];
                     for (; kanji > 0; kanji--) { int v = bits.Take(13), c = (v / 0xC0 << 8) + v % 0xC0; c += c < 0x1F00 ? 0x8140 : 0xC140; signs.Add((byte)(c >> 8)); signs.Add((byte)c); }
-                    text.Append(CodeText.Page(932).GetString(CollectionsMarshal.AsSpan(signs)));
+                    text.Append(CodeText.Decode(CollectionsMarshal.AsSpan(signs), 932));
                     break;
                 case 7:
                     int eci = bits.Take(8);

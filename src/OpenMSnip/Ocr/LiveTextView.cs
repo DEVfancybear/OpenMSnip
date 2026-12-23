@@ -5,6 +5,7 @@ using AwAUI.UI;
 using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
+using OpenMSnip.Pictures;
 using OpenMSnip.Services;
 
 namespace OpenMSnip.Ocr;
@@ -25,6 +26,7 @@ public sealed class LiveTextView(Bitmap image) : Component
     readonly Ref<Element> _surface = new(), _root = new();
     readonly ClickCounter _clicks = new();
     Rect _box;
+    PicturePainter? _painter;
 
     /// <summary>The host draws the picture itself and lays this view exactly over it. Presses beside the text then reach the host.</summary>
     public bool Overlay { get; init; }
@@ -210,7 +212,7 @@ public sealed class LiveTextView(Bitmap image) : Component
         var dc = c.DrawingContext;
         _box = Fit(c.ContentBox.Size);
         var at = _box.Offset(c.ContentBox.X, c.ContentBox.Y);
-        if (!Overlay) dc.DrawImage(image, at, ImageSampling.Linear);
+        if (!Overlay) (_painter ??= new PicturePainter(image, () => (_surface.Current as DrawingSurfaceElement)?.InvalidatePaint())).Paint(dc, at, c.ContentBox, c.Scale);
         if (_text is not { } text) return;
         float s = at.Width / image.Width;
         Rect Map(Rect r) => new(at.X + r.X * s, at.Y + r.Y * s, r.Width * s, r.Height * s);

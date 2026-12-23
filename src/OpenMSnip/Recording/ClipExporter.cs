@@ -150,7 +150,9 @@ public static class ClipExporter
         var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p);
         (profile.Video.Width, profile.Video.Height) = ((uint)size.Width, (uint)size.Height);
         (profile.Video.FrameRate.Numerator, profile.Video.FrameRate.Denominator) = ((uint)plan.Fps, 1);
-        profile.Video.Bitrate = (uint)Math.Clamp((long)(size.Width * (long)size.Height * plan.Fps * 0.16), 1_500_000, 40_000_000);
+        // At double size four pixels are the same, so half of the data for each one shows no difference.
+        double bits = plan.Scale > 1 ? 0.08 : 0.16;
+        profile.Video.Bitrate = (uint)Math.Clamp((long)(size.Width * (long)size.Height * plan.Fps * bits), 1_500_000, 40_000_000);
         profile.Video.ProfileId = H264ProfileIds.High;
         profile.Audio = sound is null ? null : AudioEncodingProperties.CreateAac(AudioTrack.Rate, 2, 160_000);
         using (var file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite))

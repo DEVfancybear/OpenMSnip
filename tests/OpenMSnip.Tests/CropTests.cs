@@ -68,6 +68,75 @@ public static class CropTests
             Equal(new PixelRect(399, 299, 1, 1), CropGeometry.ToPixels(new Rect(400, 300, 0, 0), new PixelSize(400, 300)));
         });
         Zooming();
+        Reduced();
+    }
+
+    /// <summary>Fine lines and dots, of which nothing is left when a picture is made smaller in a careless way.</summary>
+    static Bitmap Fine(int width, int height)
+    {
+        var picture = new Bitmap(new PixelSize(width, height), PixelFormat.Bgra8888);
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++) { var p = picture.GetRow(y).Slice(x * 4, 4); (p[0], p[1], p[2], p[3]) = ((byte)(x % 3 == 0 ? 0 : 250), (byte)(y % 5 == 0 ? 10 : 240), (byte)(x * 31 + y * 17), 255); }
+        return picture;
+    }
+
+    static void Reduced()
+    {
+        Test("zoom: a part of a smaller copy is the same as in the whole copy", () =>
+        {
+            using var picture = Fine(613, 407);
+            foreach (float scale in (float[])[0.93f, 0.5f, 0.217f])
+            {
+                var size = new PixelSize((int)MathF.Round(613 * scale), (int)MathF.Round(407 * scale));
+                using var whole = picture.Reduce(scale, new PixelRect(0, 0, size.Width, size.Height));
+                foreach (var part in (PixelRect[])[new(0, 0, 20, 30), new(size.Width / 3, size.Height / 2, 41, 27), new(size.Width - 9, size.Height - 5, 9, 5)])
+                {
+                    using var copy = picture.Reduce(scale, part);
+                    Equal(new PixelSize(part.Width, part.Height), copy.Size);
+                    for (int y = 0; y < part.Height; y++) True(whole.GetRow(part.Y + y).Slice(part.X * 4, part.Width * 4).SequenceEqual(copy.GetRow(y)[..(part.Width * 4)]), $"{part} at {scale}, row {y}");
+                }
+            }
+        });
+        Test("zoom: a picture that is shown smaller is its reduced copy, pixel for pixel", () =>
+        {
+            using var picture = Fine(900, 700);
+            foreach (float display in (float[])[1, 1.5f])
+                foreach (float zoom in (float[])[0.7f, 0.413f])
+                {
+                    // The place is between two pixels of the display, which would blur everything once more.
+                    var place = new Rect(20.3f, 10.6f, 900 * zoom / display, 700 * zoom / display);
+                    float shown = place.Width / 900 * display;
+                    var size = new PixelSize((int)MathF.Round(900 * shown), (int)MathF.Round(700 * shown));
+                    using var expected = picture.Reduce(shown, new PixelRect(0, 0, size.Width, size.Height));
+                    using var drawn = Pixels.Render(new PixelSize(size.Width + 80, size.Height + 80), display, dc => new PicturePainter(picture, static () => { }).Paint(dc, place, new Rect(0, 0, 2000, 2000), display, checkers: true), Color.Black);
+                    int left = (int)MathF.Round(place.X * display), top = (int)MathF.Round(place.Y * display);
+                    for (int y = 0; y < size.Height; y += 3) for (int x = 0; x < size.Width; x++) Equal(expected.Sample(x, y), drawn.Sample(left + x, top + y), $"{x},{y} at {zoom}, display {display}");
+                    // Nothing looks out from under the picture.
+                    for (int y = 0; y < size.Height; y++) Equal(new Rgb(0, 0, 0), drawn.Sample(left + size.Width, top + y), $"right edge at {zoom}, display {display}");
+                    for (int x = 0; x < size.Width; x++) Equal(new Rgb(0, 0, 0), drawn.Sample(left + x, top + size.Height), $"lower edge at {zoom}, display {display}");
+                }
+        });
+        Test("zoom: far down in a long picture only the part in view is made smaller", () =>
+        {
+            using var picture = Fine(1000, 12000);
+            var painter = new PicturePainter(picture, static () => { });
+            var view = new Rect(0, 0, 800, 500);
+            foreach (int from in (int[])[0, 130, 260, 5000, 4700, 9600 - 500])
+            {
+                using var drawn = Pixels.Render(new PixelSize(800, 500), 1, dc => painter.Paint(dc, new Rect(0, -from, 800, 9600), view, 1), Color.Black);
+                using var expected = picture.Reduce(0.8f, new PixelRect(0, from, 800, 500));
+                for (int y = 0; y < 500; y += 7) for (int x = 0; x < 800; x += 3) Equal(expected.Sample(x, y), drawn.Sample(x, y), $"{x},{from + y}");
+            }
+        });
+        Test("zoom: a picture in real size or larger, and one of a few pixels, are left to the graphics card", () =>
+        {
+            using var picture = Fine(120, 90);
+            foreach (float zoom in (float[])[1, 3, 0.01f])
+            {
+                using var drawn = Pixels.Render(new PixelSize(400, 300), 1, dc => new PicturePainter(picture, static () => { }).Paint(dc, new Rect(0, 0, 120 * zoom, 90 * zoom), new Rect(0, 0, 400, 300), 1), Color.Black);
+                if (zoom >= 1) for (int i = 0; i < 90; i++) Equal(picture.Sample(i, i), drawn.Sample((int)(i * zoom), (int)(i * zoom)), $"{i} at {zoom}");
+            }
+        });
     }
 
     static ZoomStage Stage(int width, int height, Size? view = null, float scale = 1)

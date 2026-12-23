@@ -134,6 +134,17 @@ static class BarcodeTests
             Reads("lower case text only", 37, 1, "f2aa26f6f0 917a5d2398 aaaaaaaaa8 1680575c88 f791b4aff0 4d16520b58 a7fd64e1f0 09ab49f680 6614f98b28 95c599dbc0 2c41ef7af8 00d9007fd8 fc1fffe7e8 4dc800a2d8 29dbfe84a0 ceba02d700 268afad7e8 08ca8a8ad0 "
                 + "aaaaaaaaa8 945a8acf10 755afaf530 12aa02fd58 24bbfef5e0 424800c7d0 684ffff370 5962c51d10 317162c5a0 1f8ed07f88 f37bee4860 0cbdd6ee50 2ab5a9bf20 54380530c0 acece06d70 9bcc599718 aaaaaaaaa8 4b935fd150 ba11e9ea30");
         });
+        Test("barcode: the bytes in a code become text in the code page that it names", () =>
+        {
+            foreach (var (page, bytes, text) in ((int, byte[], string)[])[
+                (932, [0x93, 0xFA, 0x96, 0x7B], "日本"), (936, [0xC4, 0xE3, 0xBA, 0xC3], "你好"), (950, [0xA7, 0x41, 0xA6, 0x6E], "你好"), (949, [0xC7, 0xD1], "한"), (1250, [0xA3], "Ł"), (1251, [0xCF, 0xF0, 0xE8], "При"),
+                (1252, [0x80, 0xE9], "€é"), (28591, [0xE9, 0x41], "éA"), (28592, [0xA3, 0xB1], "Łą"), (28605, [0xA4], "€"), (65001, [0xE1, 0xBA, 0xA1], "ạ"), (20127, [0x41], "A"), (932, [], "")])
+                Equal(text, CodeText.Decode(bytes, page), $"code page {page}");
+            Equal("é", CodeText.Decode([0xE9], 12345), "one that Windows does not have");
+            // Without a name it is UTF-8 when it can be.
+            Equal("Việt", CodeText.Decode("Việt"u8, null)); Equal("é!", CodeText.Decode([0xE9, 0x21], null)); Equal("日本", CodeText.Decode([0x93, 0xFA, 0x96, 0x7B], null, 932));
+            foreach (var (number, page) in ((int, int?)[])[(3, 28591), (4, 28592), (17, 28605), (20, 932), (22, 1251), (26, 65001), (14, null), (899, null)]) Equal(page, CodeText.ForEci(number), $"number {number}");
+        });
         Test("barcode: damaged codes are repaired or refused", () =>
         {
             var random = new Random(3);

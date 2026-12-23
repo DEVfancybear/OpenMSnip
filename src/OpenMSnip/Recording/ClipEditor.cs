@@ -29,6 +29,12 @@ public sealed class ClipEditor : Component
     /// <summary>"Milliseconds" are those of one point.</summary>
     sealed record Trim(ClipTimeline.End End, float From, ClipPart Before, double Milliseconds) : BarDrag;
 
+    /// <summary>A part of a frame and how many pixels of the display each of its pixels gets, at most one.</summary>
+    readonly record struct Look(PixelRect Region, float Zoom)
+    {
+        public PixelSize Size => new(Math.Max(1, (int)MathF.Round(Region.Width * Zoom)), Math.Max(1, (int)MathF.Round(Region.Height * Zoom)));
+    }
+
     readonly Clip _clip;
     readonly ClipEdit _edit;
     readonly long _length;
@@ -37,7 +43,11 @@ public sealed class ClipEditor : Component
     readonly Bitmap?[] _thumbs = new Bitmap?[Thumbnails];
     readonly uint[] _pixels;
     // The renderer may still read the last picture, so three take turns.
-    readonly Bitmap[] _pictures;
+    readonly Bitmap?[] _pictures = new Bitmap?[3];
+    uint[] _scaled = [];
+    /// <summary>What the last picture shows. Its size is that on the display, because the graphics card would blur text in making it smaller.</summary>
+    Look _look;
+    float _displayScale;
     readonly CancellationTokenSource _closing = new();
     CancellationTokenSource? _export;
     CropFrame? _crop;
@@ -57,7 +67,7 @@ public sealed class ClipEditor : Component
         _length = Math.Max(1, clip.Frames.Duration);
         _edit = new ClipEdit(_length);
         _pixels = new uint[clip.Frames.Width * clip.Frames.Height];
-        _pictures = [.. Enumerable.Range(0, 3).Select(_ => new Bitmap(new PixelSize(clip.Frames.Width, clip.Frames.Height), PixelFormat.Bgra8888))];
+        _displayScale = clip.DisplayScale;
     }
 
     static readonly List<(Window Window, ClipEditor Editor)> s_open = [];
@@ -107,7 +117,8 @@ public sealed class ClipEditor : Component
         get
         {
             var region = ClipPlan.Region(State.Crop, _clip.Frames.Width, _clip.Frames.Height, _format == RecordingFormat.Mp4);
-            return new ClipPlan(State.Parts, State.Speed, Fps, ClipPlan.ScaleFor(region, LongestSide), State.Crop);
+            float scale = ClipPlan.ScaleFor(region, LongestSide);
+            return new ClipPlan(State.Parts, State.Speed, _format == RecordingFormat.Mp4 ? ClipDelivery.VideoRate(Fps, region, scale) : Fps, scale, State.Crop);
         }
     }
 
@@ -270,17 +281,30 @@ public sealed class ClipEditor : Component
         try
         {
             // Scrubbing moves on while a frame is read, so the newest position is read until it is reached.
-            for (int index; (index = _clip.Frames.IndexAt(State.SourceAt(_at))) != _shown && !_closing.IsCancellationRequested;)
+            while (!_closing.IsCancellationRequested)
             {
-                var target = _pictures[(_picture + 1) % 3];
+                var (index, look, next) = (_clip.Frames.IndexAt(State.SourceAt(_at)), Wanted(), (_picture + 1) % 3);
+                if (index == _shown && look == _look) break;
+                var size = look.Size;
+                if (_pictures[next] is not { } target || target.Size != size)
+                {
+                    Pictures.PicturePainter.Release(_pictures[next]);
+                    target = _pictures[next] = new Bitmap(size, PixelFormat.Bgra8888);
+                }
                 await Task.Run(() =>
                 {
                     _clip.Frames.Read(index, _pixels);
-                    for (int y = 0; y < target.Height; y++) _pixels.AsSpan(y * target.Width, target.Width).CopyTo(MemoryMarshal.Cast<byte, uint>(target.GetRow(y)));
+                    var (source, stride, first) = (_pixels, _clip.Frames.Width, look.Region.Y * _clip.Frames.Width + look.Region.X);
+                    if (look.Zoom < 1)
+                    {
+                        if (_scaled.Length < size.Width * size.Height) _scaled = new uint[size.Width * size.Height];
+                        VideoFrames.Scale(_pixels, stride, look.Region, _scaled, size, look.Zoom);
+                        (source, stride, first) = (_scaled, size.Width, 0);
+                    }
+                    for (int y = 0; y < size.Height; y++) source.AsSpan(first + y * stride, size.Width).CopyTo(MemoryMarshal.Cast<byte, uint>(target.GetRow(y)));
                 });
                 target.Invalidate();
-                _picture = (_picture + 1) % 3;
-                _shown = index;
+                (_picture, _shown, _look) = (next, index, look);
                 (_view.Current as DrawingSurfaceElement)?.InvalidatePaint();
             }
         }
@@ -364,7 +388,8 @@ public sealed class ClipEditor : Component
                     return true;
                 case PhysicalKey.Delete or PhysicalKey.Backspace when !e.IsRepeat: DeletePart(); return true;
                 case PhysicalKey.Enter or PhysicalKey.NumpadEnter when !e.IsRepeat: Export(RecordingTarget.Copy); return true;
-                case PhysicalKey.Escape when !e.IsRepeat: Leave(); return true;
+                // An open list has used the key already.
+                case PhysicalKey.Escape when !e.IsRepeat && !e.DefaultPrevented: Leave(); return true;
                 case PhysicalKey.KeyW when ctrl && !e.IsRepeat: Leave(); return true;
                 default: return false;
             }
@@ -379,7 +404,8 @@ public sealed class ClipEditor : Component
         bool video = _format == RecordingFormat.Mp4, busy = _export is not null;
         var size = Plan.Size(_clip.Frames.Width, _clip.Frames.Height, video);
         void Format(RecordingFormat f) { Pause(); _format = f; App.Config.RecordingFormat = f; App.SaveConfig(); Invalidate(); }
-        int rate = Array.IndexOf(Rates, Rates.MinBy(r => Math.Abs(r - Fps))), longest = Math.Max(0, Array.IndexOf(ClipDelivery.Sizes, LongestSide));
+        var sizes = ClipDelivery.Sizes(video);
+        int rate = Array.IndexOf(Rates, Rates.MinBy(r => Math.Abs(r - Fps))), longest = Math.Max(0, Array.IndexOf(sizes, LongestSide));
         string parts = State.Parts.Length > 1 ? "  ·  " + L.T("{0} parts", State.Parts.Length) : "";
         return new Div
         {
@@ -416,7 +442,7 @@ public sealed class ClipEditor : Component
                 Ui.Row(
                     Choice(Rates.Select(r => $"{r} fps"), rate, i => { Fps = Rates[i]; Invalidate(); }, L.T("Frames per second")),
                     Choice(s_speeds.Select(s => $"{s.ToString(CultureInfo.InvariantCulture)}×"), Array.IndexOf(s_speeds, State.Speed), i => SetSpeed(s_speeds[i]), L.T("Speed")),
-                    Choice(ClipDelivery.Sizes.Select(ClipDelivery.SizeName), longest, i => { LongestSide = ClipDelivery.Sizes[i]; Invalidate(); }, L.T("Longest side"), "clip-wide"),
+                    Choice(sizes.Select(ClipDelivery.SizeName), longest, i => { LongestSide = sizes[i]; Invalidate(); }, L.T("Longest side"), "clip-wide"),
                     new Text(busy ? L.T("Exporting… {0} %", (int)(_progress * 100)) : "") { Class = "muted grow" },
                     busy ? Ui.IconButton("close", L.T("Cancel"), _ => _export?.Cancel(), css: "danger", label: L.T("Cancel")) : null,
                     Ui.IconButton("folder", L.T("Save as…") + " (Ctrl+Shift+S)", _ => Export(RecordingTarget.SaveAs), enabled: !busy && _crop is null, label: L.T("Save as…")),
@@ -448,13 +474,24 @@ public sealed class ClipEditor : Component
         return new Rect((box.Width - w) / 2, (box.Height - h) / 2, w, h);
     }
 
+    Look Wanted()
+    {
+        // While cropping, the whole picture is needed.
+        var region = ClipPlan.Region(_crop is null ? State.Crop : null, _clip.Frames.Width, _clip.Frames.Height, _format == RecordingFormat.Mp4);
+        float zoom = PictureBox(region).Width * _displayScale / region.Width;
+        return new Look(region, zoom is > 0 and < 0.999f ? zoom : 1);
+    }
+
     void PaintView(DrawingSurfacePaintContext c)
     {
-        if (_shown < 0) return;
-        var image = _pictures[_picture];
-        // While cropping, the whole picture is needed.
-        var region = ClipPlan.Region(_crop is null ? State.Crop : null, image.Width, image.Height, _format == RecordingFormat.Mp4);
-        c.DrawingContext.DrawImage(image, new Rect(region.X, region.Y, region.Width, region.Height), PictureBox(region).Offset(c.ContentBox.X, c.ContentBox.Y), ImageSampling.Linear);
+        _displayScale = c.Scale;
+        if (_shown < 0 || _pictures[_picture] is not { } image) return;
+        var box = PictureBox(_look.Region).Offset(c.ContentBox.X, c.ContentBox.Y);
+        bool exact = MathF.Abs(box.Width * c.Scale - image.Width) < 1;
+        if (exact) box = new Rect(MathF.Round(box.X * c.Scale) / c.Scale, MathF.Round(box.Y * c.Scale) / c.Scale, image.Width / c.Scale, image.Height / c.Scale);
+        c.DrawingContext.DrawImage(image, box, exact ? ImageSampling.Nearest : ImageSampling.Linear);
+        // The window got another size, or cropping has begun or ended.
+        if (Wanted() != _look) Ui.Post(() => Ui.Run("clip", ShowFrame));
     }
 
     // ---- time line ----

@@ -253,6 +253,11 @@ public static partial class RecordingTests
         {
             var whole = new PixelRect(0, 0, 3840, 2160);
             Equal(0.25f, ClipPlan.ScaleFor(whole, 960)); Equal(1f, ClipPlan.ScaleFor(whole, 0)); Equal(1f, ClipPlan.ScaleFor(new PixelRect(0, 0, 300, 200), 960));
+            // Double size, unless the encoder would get too much to do.
+            foreach (var (width, height, scale) in ((int, int, float)[])[(300, 200, 2), (1920, 1080, 2), (2048, 1152, 2), (1000, 2048, 2), (2050, 500, 1), (2048, 1300, 1), (3840, 2160, 1)]) Equal(scale, ClipPlan.ScaleFor(new PixelRect(0, 0, width, height), RecordingOptions.Doubled), $"{width} × {height}");
+            Equal(120, ClipDelivery.VideoRate(120, new PixelRect(0, 0, 1920, 1080), 1)); Equal(60, ClipDelivery.VideoRate(120, new PixelRect(0, 0, 1920, 1080), 2)); Equal(120, ClipDelivery.VideoRate(120, new PixelRect(0, 0, 1000, 600), 2));
+            True(ClipDelivery.Sizes(video: true).Contains(RecordingOptions.Doubled) && !ClipDelivery.Sizes(video: false).Contains(RecordingOptions.Doubled), "a GIF has all colors already");
+            var doubled = AppConfig.Parse("""{ "recording": { "gifSize": -2, "videoSize": -2 } }""").Recording; Equal((0, RecordingOptions.Doubled), (doubled.GifSize, doubled.VideoSize));
             Equal(new PixelRect(100, 0, 160, 100), ClipPlan.Region(new Rect(0.3125f, 0, 0.503f, 0.5f), W, H, even: true));
             Equal(60, ScreenRecorder.Rate(120, whole)); Equal(120, ScreenRecorder.Rate(120, new PixelRect(0, 0, 1920, 1080))); Equal(120, ScreenRecorder.Rate(500, new PixelRect(0, 0, 100, 100)));
             var o = AppConfig.Parse("""{ "recording": { "fps": 900, "gifFps": 0, "gifSize": -4, "videoSize": 5, "finish": 77 } }""").Recording;

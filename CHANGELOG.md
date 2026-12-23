@@ -2,6 +2,22 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] - 2026-12-23
+
+### Added
+
+- **"Double size" for MP4**, under Settings > Recording > "MP4 size" and in the editor for recordings. A video has one color for four pixels, so thin colored text looks washed out at the original size. At double size it keeps its color. The files are about twice as large, and for regions that would then be wider or higher than 2560 pixels the limit is 60 fps. Regions larger than 2048 × 1152 stay at their original size.
+
+### Changed
+
+- **Pictures that are shown smaller than they are stay sharp.** The viewer, the picture editor, pins, the card after a capture, the shelf, the history, joined pictures and the preview of a recording left out thin strokes of small text. Saved and copied screenshots at 100 % were exact before and are the same as they were.
+- **The program is smaller**: 25 MB instead of 30 MB. It is as fast as before and needs no more memory.
+- The windows are drawn with AwAUI 0.3.13.
+
+### Fixed
+
+- Esc in an open list of the editor for recordings closed the list and also asked whether to discard the recording.
+
 ## [0.3.2] - 2026-12-23
 
 ### Changed
