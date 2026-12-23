@@ -6,8 +6,8 @@
 
 **Screenshot tool and screen recorder for Windows: capture, draw, pin, scroll, record GIF and MP4, read text (OCR) and translate.**
 
-[![Newest release](https://img.shields.io/github/v/release/DEVfancybear/OpenMSnip?label=release)](https://github.com/DEVfancybear/OpenMSnip/releases/latest)
-[![Build and tests](https://github.com/DEVfancybear/OpenMSnip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DEVfancybear/OpenMSnip/actions/workflows/ci.yml)
+[![Newest release](https://img.shields.io/github/v/release/FablePeak/OpenMSnip?label=release)](https://github.com/FablePeak/OpenMSnip/releases/latest)
+[![Build and tests](https://github.com/FablePeak/OpenMSnip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/FablePeak/OpenMSnip/actions/workflows/ci.yml)
 
 [Download](#download) · [What it does](#what-it-does) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Build it yourself](CONTRIBUTING.md)
 
@@ -21,7 +21,7 @@ It is an **unofficial port** of the macOS app [MSnip](https://github.com/xy-tuor
 
 ## Download
 
-1. Download **[OpenMSnip.exe](https://github.com/DEVfancybear/OpenMSnip/releases/latest)** and put it into a folder of your own.
+1. Download **[OpenMSnip.exe](https://github.com/FablePeak/OpenMSnip/releases/latest)** and put it into a folder of your own.
 2. Start it. The toolbar appears at the bottom of the screen, with a button for every function.
 3. Press **Capture** or `Alt+A`, and draw a frame around what you want to keep.
 
@@ -112,7 +112,7 @@ Links such as `openmsnip://capture` do the same for web pages and other programs
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) tells how to build and test the program, [CHANGELOG.md](CHANGELOG.md) what has changed. Report problems under [Issues](https://github.com/DEVfancybear/OpenMSnip/issues); "Copy diagnostics" under Settings > About collects what helps to find them.
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to build and test the program, [CHANGELOG.md](CHANGELOG.md) what has changed. Report problems under [Issues](https://github.com/FablePeak/OpenMSnip/issues); "Copy diagnostics" under Settings > About collects what helps to find them.
 
 ## License
 
