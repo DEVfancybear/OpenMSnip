@@ -29,7 +29,7 @@ try {
         $process = $runs[$part - 1]
         if (-not $process.WaitForExit([Math]::Max(0, [int]($deadline - [DateTime]::UtcNow).TotalMilliseconds))) { $process.Kill($true); "Part $part did not end within $Minutes minutes."; $failed++ }
         $output = Get-Content "$logs/$part.txt"
-        $output | Where-Object { $_ -match '^(FAIL|     )' }
+        $output | Where-Object { $_ -match '^(FAIL|     |   at OpenMSnip)' }
         Get-Content "$logs/$part.err"
         if ($output -join "`n" -match '(\d+) passed, (\d+) failed') { $passed += $Matches[1]; $failed += $Matches[2] }
         elseif ($process.HasExited) { "Part $part ended early with code $($process.ExitCode):"; $output | Select-Object -Last 15; $failed++ }

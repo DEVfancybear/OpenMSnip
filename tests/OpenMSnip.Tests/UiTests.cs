@@ -124,9 +124,11 @@ public static partial class UiTests
         CaptureSession.Start(immediate, r => result = r, [(display, Desktop((int)(1280 * scale), (int)(720 * scale), scale))], s_windows);
         await Frames(150);
         // The real pointer may be anywhere, but the capture greets the display with the pointer.
-        Pointer(Newest, RawPointerEventType.Move, new Point(640, 600));
+        // A message of the test before may still appear above it.
+        var window = Window("OpenMSnip Capture");
+        Pointer(window, RawPointerEventType.Move, new Point(640, 600));
         await Frames(20);
-        return (Newest, () => result);
+        return (window, () => result);
     }
 
     static async Task Scenarios()

@@ -2,20 +2,50 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-23
+
+OpenMSnip is now a single file: download `OpenMSnip.exe` and start it. It is a native program that needs neither .NET nor an installation. Version 0.1.0 can update itself to it under Settings > About.
 
 ### Added
 
-- **A home window** with a button for every function: capture, record, scroll, recognize, translate, pin, shelf, history and collage. It opens when the program starts and from the notification area.
-- **A tool bar for captures** like the one of MSnip: tools with their variants, sizes and colors in a second row, a grip to move it, buttons for scrolling, recording, text, formulas, translation, pinning and saving, and a menu with the folders used last.
-- **Buttons above an empty capture** that choose what the next region is for: picture, recording, scrolling, text, translation or the whole screen.
-- **One file:** `OpenMSnip.exe` is a native program that needs neither .NET nor an installation.
+- **A home window** with a button for every function. It opens when the program starts and from the icon next to the clock.
+- **A tool bar for captures** like the one of MSnip: tools with their variants, sizes and colors in a second row, a grip to move it, and buttons for scrolling, recording, text, formulas, translation, pinning and saving. Buttons above an empty capture choose what the next region is for.
+- **Capture**: marks can be chosen, moved and resized later; single windows without what covers them; elements inside windows; distances between edges; links and codes below the pointer; a watermark; the whole screen can be copied, saved or both; a countdown that can be moved, ended early or cancelled.
+- **Pins**: a bar with buttons, selecting text, cropping, resizing at the edges, dragging out as a file, snapping, a menu, notes from text and code, a glow, and reopening what was closed.
+- **Recording**: the region can be changed before it starts; a countdown; drawing while it records; up to 120 frames per second for MP4; interrupted recordings are offered again. The editor can split, remove, crop, undo and copy a single picture, and plays the sound.
+- **Scrolling screenshots** scroll by themselves, also sideways, show a preview, take back steps, and can be pinned, drawn on, read or translated at the end.
+- **Text recognition**: selecting text directly in the picture, tables, bar codes (EAN, UPC, Code 128, Code 39, Data Matrix, Aztec, PDF417), other services besides Windows, and formulas with a preview.
+- **Translation**: a region is translated in place inside the capture, paragraph by paragraph, or next to the picture. The window can compare services, improve, correct and explain a text, and has a history and 130 languages. A backup service helps out when the first one fails.
+- **Bar above selected text** with copying as one line or added to the clipboard, links, paths, colors, reading aloud, and language models. "Replace with translation" checks that nothing has changed before it writes.
+- **Copied pictures fit the program they are pasted into**: a picture in chats, a file in Explorer, a path in terminals.
+- **Pictures**: a viewer and an editor with crop, turn, flip and all drawing tools; the collage has text, backgrounds, shadows, drawing and sizes; the history has buttons and a menu on every picture.
+- **Shelf**: buttons and a menu on every card, joining pictures, pictures from web pages, finished recordings.
+- **Settings**: conflicts between shortcuts are found and solved, shortcuts can be pressed twice, settings can be exported and imported, quick tips, release notes, and diagnostics without private data.
+- **Menu next to the clock** with the last screenshots, pins, the recording and new versions.
+- **Command line** (`OpenMSnip.exe --capture`) and, when turned on, links such as `openmsnip://capture`.
+- HEIC and AVIF for saving, when Windows has the extensions for them.
+
+### Changed
+
+- OpenMSnip looks for a new version when its window or menu opens, at most every ten minutes. It installs nothing without you, and it can be turned off under Settings > About.
+- "Translate a region" shows the translation in place. The window beside the picture is a choice under Settings > Translation.
+- The small card after a screenshot appears for saved files and whole screens only. Choose "Every screenshot" under Settings > Shelf and history to have it always.
+- GIF recordings have 12 frames per second and at most 960 pixels, MP4 at most 1920 pixels. Both can be changed.
+- Pictures in a collage stand a little further apart and have a shadow.
 
 ### Fixed
 
-- Long JPEG pictures are saved completely.
+- Long JPEG pictures are saved completely, and a saved TIFF can be opened again.
 - The name chosen in the save dialog keeps its file type, and Shift on the save button opens the dialog.
-- Keys and double clicks reach the clip editor and the pins; global shortcuts pressed during a capture use the region instead of losing it.
+- Global shortcuts pressed during a capture use the region instead of losing it.
+- Keys and double clicks reach the clip editor and the pins; a quick press after moving a pin no longer closes it.
+- Replacing a selected text with its translation works in browsers, no longer cuts long texts, and puts back everything that was on the clipboard, formats included.
+- `Ctrl+C` is no longer sent to terminals, where it would stop the running program.
+- Typing in the translation window no longer sends the text to every service after each pause.
+- Log files no longer contain what a service answered.
+- The program starts with settings that hold a name twice.
+- Scrolling screenshots no longer stop after several steps back or with very small regions.
+- Vietnamese names for the drawing tools.
 
 ## [0.1.0] - 2026-12-22
 
