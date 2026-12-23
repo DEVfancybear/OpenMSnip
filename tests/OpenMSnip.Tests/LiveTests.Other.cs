@@ -209,13 +209,13 @@ public static partial class LiveTests
         await Live("live: the tray icon starts a capture and opens its menu", async () =>
         {
             nint window = await Until("the window of the tray icon", TrayWindow);
-            uint id = Enumerable.Range(0, 8).Select(i => (uint)i).FirstOrDefault(i => { var n = new NOTIFYICONIDENTIFIER { cbSize = (uint)Marshal.SizeOf<NOTIFYICONIDENTIFIER>(), hWnd = window, uID = i }; return Shell_NotifyIconGetRect(ref n, out _) >= 0; }, 99u);
-            True(id != 99, "Windows shows the icon");
+            uint id = TrayIcon(window) ?? throw new Exception("Windows does not show the icon");
             const uint tray = 0x8000 + 3;
+            var click = App.Config.TrayClick; App.Config.TrayClick = TrayClick.Capture;
             PostMessageW(window, tray, (nint)id, 0x202);
             nint overlay = await Until("the overlay", () => Overlay());
             await PostKey(overlay, 27);
-            await Until("the end", () => !CaptureSession.IsActive);
+            await Until("the end", () => !CaptureSession.IsActive); App.Config.TrayClick = click;
             // The menu blocks the UI thread until it closes.
             var items = Task.Run(async () =>
             {
@@ -232,6 +232,20 @@ public static partial class LiveTests
             PostMessageW(window, tray, (nint)id, 0x205);
             True(await items >= 20, "entries: " + await items);
         });
+        await Live("live: no icon stays next to the clock at the end, also after the scaling was changed", async () =>
+        {
+            // What Windows sends to every program then. Only this one gets it here.
+            const string message = "TaskbarCreated";
+            for (int round = 0; round < 2; round++)
+            {
+                nint window = await Until("the window of the tray icon", TrayWindow);
+                True(TrayIcon(window) is not null, "the icon is there");
+                SendMessageW(window, RegisterWindowMessageW(message), 0, 0); SendMessageW(window, RegisterWindowMessageW(message), 0, 0);
+                True(TrayIcon(window) is not null, "the icon is still there");
+                App.Controller.RemoveTray(); var left = TrayIcon(window);
+                App.Controller.CreateTray(); True(left is null, "icon " + left + " stays behind");
+            }
+        });
         await Live("live: starting with Windows is written and removed", () =>
         {
             var real = Autostart.Key;
@@ -242,22 +256,22 @@ public static partial class LiveTests
         });
         await Live("live: Windows lists the program in the Start menu, where its search looks", async () =>
         {
-            var saved = (StartMenu.Folder, App.Config.StartMenuFor);
-            StartMenu.Folder = Path.Combine(StartMenu.Folder, "OpenMSnip.Tests");
+            var saved = (Shortcut.StartMenu.Folder, App.Config.StartMenuFor);
+            Shortcut.StartMenu.Folder = Path.Combine(Shortcut.StartMenu.Folder, "OpenMSnip.Tests");
             try
             {
-                StartMenu.Set(true); True(StartMenu.IsListed);
+                Shortcut.StartMenu.Set(true); True(Shortcut.StartMenu.IsThere);
                 bool listed = false;
                 for (var clock = System.Diagnostics.Stopwatch.StartNew(); !listed && clock.Elapsed.TotalSeconds < 40;)
                 {
                     var ask = new System.Diagnostics.ProcessStartInfo("powershell.exe") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
                     foreach (var a in new[] { "-NoProfile", "-Command", "Get-StartApps -Name OpenMSnip | ForEach-Object AppID" }) ask.ArgumentList.Add(a);
                     using var windows = System.Diagnostics.Process.Start(ask)!;
-                    listed = (await windows.StandardOutput.ReadToEndAsync()).Contains(StartMenu.Program, StringComparison.OrdinalIgnoreCase);
+                    listed = (await windows.StandardOutput.ReadToEndAsync()).Contains(Shortcut.Program, StringComparison.OrdinalIgnoreCase);
                 }
                 True(listed, "Windows does not list it");
             }
-            finally { if (Directory.Exists(StartMenu.Folder)) Directory.Delete(StartMenu.Folder, true); (StartMenu.Folder, App.Config.StartMenuFor) = saved; }
+            finally { if (Directory.Exists(Shortcut.StartMenu.Folder)) Directory.Delete(Shortcut.StartMenu.Folder, true); (Shortcut.StartMenu.Folder, App.Config.StartMenuFor) = saved; }
         });
         await Live("live: every window draws its content", async () =>
         {
@@ -385,6 +399,16 @@ public static partial class LiveTests
         });
     }
 
+    static uint? TrayIcon(nint window)
+    {
+        for (uint i = 0; i < 8; i++)
+        {
+            var icon = new NOTIFYICONIDENTIFIER { cbSize = (uint)Marshal.SizeOf<NOTIFYICONIDENTIFIER>(), hWnd = window, uID = i };
+            if (Shell_NotifyIconGetRect(ref icon, out _) >= 0) return i;
+        }
+        return null;
+    }
+
     static nint TrayWindow()
     {
         nint found = 0;
@@ -402,6 +426,7 @@ public static partial class LiveTests
     }
 
     [StructLayout(LayoutKind.Sequential)] struct NOTIFYICONIDENTIFIER { public uint cbSize; public nint hWnd; public uint uID; public Guid guidItem; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessageW(string name);
     [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
     [DllImport("user32.dll")] static extern nint SendMessageW(nint window, uint message, nint w, nint l);
     [DllImport("user32.dll")] static extern int GetMenuItemCount(nint menu);

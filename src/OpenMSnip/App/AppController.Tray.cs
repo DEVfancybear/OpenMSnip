@@ -31,6 +31,7 @@ public sealed partial class AppController
     {
         if (!Platform.Tray.IsSupported) { Log.Warn("tray", "The tray is not available"); return; }
         _tray = Platform.Tray.Create();
+        TrayWindow.Follow();
         _tray.Clicked += () => Ui.Guard("tray", TrayClicked);
         ShowStage();
         _tray.IsVisible = true;

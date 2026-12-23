@@ -2,6 +2,21 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-23
+
+### Added
+
+- **An icon on the desktop.** The program puts it there at its first start, and version 0.2.1 gets it with the update. The search of File Explorer finds OpenMSnip there; it does not look into the folder for programs. The switch is "Show an icon on the desktop" under Settings > General. An icon that you delete does not come back.
+- **The toolbar can be hidden.** The new button beside "Close" puts it away into the taskbar, and a click there brings it back. It stays hidden after a recording and after an update.
+
+### Changed
+
+- **A click on the icon next to the clock shows the toolbar** instead of starting a capture. This also changes for those who have used an earlier version. To capture with a click, choose it once more under Settings > General > "Click on the icon next to the clock".
+
+### Fixed
+
+- After the scaling of the main display was changed, the icon next to the clock stayed behind when the program ended, and did not turn into the red dot of a recording.
+
 ## [0.2.1] - 2026-12-23
 
 ### Added

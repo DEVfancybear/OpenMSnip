@@ -53,7 +53,7 @@ public static class AutoUpdate
         App.Config.UpdateTried = offer.Version;
         App.SaveConfig();
         // The toolbar comes back as it was, but does not take the keyboard from a program that is in use.
-        Updater.Restart(MainBar.IsOpen ? "--toolbar" : Startup.Background);
+        Updater.Restart(MainBar.IsHidden ? "--toolbar-hidden" : MainBar.IsOpen ? "--toolbar" : Startup.Background);
     }
 
     /// <summary>Shows a message as soon as somebody is there to read it.</summary>

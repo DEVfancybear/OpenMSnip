@@ -21,6 +21,12 @@ public static partial class UiTests
 
     public static async Task<SavedPicture> ReadBack(string path)
     {
+        // The name appears before the content is complete.
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); ; await Task.Delay(50))
+        {
+            try { using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read)) break; }
+            catch (IOException) when (clock.Elapsed.TotalSeconds < 5) { }
+        }
         using var stream = new InMemoryRandomAccessStream();
         using (var writer = new DataWriter(stream)) { writer.WriteBytes(File.ReadAllBytes(path)); await writer.StoreAsync(); writer.DetachStream(); }
         stream.Seek(0);

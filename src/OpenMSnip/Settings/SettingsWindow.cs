@@ -174,9 +174,10 @@ public sealed partial class SettingsView : Component
             }),
             Choice(L.T("Appearance"), L.T("Applies to windows. The capture tools have a setting of their own."), [(AppearanceMode.System, L.T("Same as Windows")), (AppearanceMode.Light, L.T("Light")), (AppearanceMode.Dark, L.T("Dark"))], C.Appearance, v => { C.Appearance = v; ToolWindow.Retheme(); }),
             Switch(L.T("Start with Windows"), null, Autostart.IsEnabled, Autostart.Set),
-            Switch(L.T("Show in the Start menu"), L.T("Windows Search then finds OpenMSnip by its name."), StartMenu.IsListed, StartMenu.Set),
+            Switch(L.T("Show in the Start menu"), L.T("Windows Search then finds OpenMSnip by its name."), Shortcut.StartMenu.IsThere, Shortcut.StartMenu.Set),
+            Switch(L.T("Show an icon on the desktop"), null, Shortcut.Desktop.IsThere, Shortcut.Desktop.Set),
             Number(L.T("Message duration (seconds)"), L.T("0 hides everyday messages. Errors are always shown."), C.ToastSeconds, 0, 30, 0.5, v => C.ToastSeconds = v),
-            Choice(L.T("Click on the icon next to the clock"), L.T("With Alt it always opens the shelf."), [(TrayClick.Capture, L.T("Capture a region")), (TrayClick.Menu, L.T("Open the menu")), (TrayClick.Window, L.T("Open the toolbar")), (TrayClick.Shelf, L.T("Open the shelf"))], C.TrayClick, v => { C.TrayClick = v; App.Controller.RebuildMenu(); })),
+            Choice(L.T("Click on the icon next to the clock"), L.T("With Alt it always opens the shelf."), [(TrayClick.Window, L.T("Open the toolbar")), (TrayClick.Capture, L.T("Capture a region")), (TrayClick.Menu, L.T("Open the menu")), (TrayClick.Shelf, L.T("Open the shelf"))], C.TrayClick, v => { C.TrayClick = v; App.Controller.RebuildMenu(); })),
         Group(L.T("Saving")),
         Card(
             Row(L.T("Folder"), ImageActions.SaveFolder, Action("external", L.T("Open"), () => ImageActions.OpenFolder(ImageActions.SaveFolder)), Action("folder", L.T("Change…"), PickFolder), string.IsNullOrWhiteSpace(C.SaveDirectory) ? null : Action("retry", L.T("Default"), () => Set(() => C.SaveDirectory = null))),

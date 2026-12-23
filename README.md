@@ -11,7 +11,7 @@
 
 [Download](#download) · [What it does](#what-it-does) · [Shortcuts](#shortcuts) · [Privacy](#privacy) · [Build it yourself](CONTRIBUTING.md)
 
-<img src="docs/toolbar.png" width="817" alt="The OpenMSnip toolbar: capture, whole screen, scrolling screenshot, delay, record, read text, translate, pin, shelf, history and settings">
+<img src="docs/toolbar.png" width="849" alt="The OpenMSnip toolbar: capture, whole screen, scrolling screenshot, delay, record, read text, translate, pin, shelf, history and settings">
 
 </div>
 
@@ -25,11 +25,11 @@ It is an **unofficial port** of the macOS app [MSnip](https://github.com/xy-tuor
 2. Start it. The toolbar appears at the bottom of the screen, with a button for every function.
 3. Press **Capture** or `Alt+A`, and draw a frame around what you want to keep.
 
-When you close the toolbar, OpenMSnip stays next to the clock and the shortcuts keep working. A click on that icon captures, a right click opens the menu with all functions, the toolbar and "Quit".
+The button with the line hides the toolbar in the taskbar, where a click brings it back. When you close it, OpenMSnip stays next to the clock and the shortcuts keep working. A click on that icon shows the toolbar again, a right click opens the menu with all functions and "Quit". Under Settings > General a click can also capture at once, open the menu or open the shelf.
 
-The first start also puts OpenMSnip into the Start menu, so that Windows Search finds it by its name. Turn that off with "Show in the Start menu" under Settings > General.
+The first start also puts OpenMSnip into the Start menu, so that Windows Search finds it by its name, and an icon on the desktop. Turn that off with "Show in the Start menu" and "Show an icon on the desktop" under Settings > General.
 
-The program runs from where you put it. Opened straight from the browser or from the zip file, it would lie in a temporary folder that Windows empties, so it copies itself to `%LOCALAPPDATA%\Programs\OpenMSnip` and goes on from there. To remove OpenMSnip, turn off "Show in the Start menu" and "Start with Windows", quit the program and delete the file.
+The program runs from where you put it. Opened straight from the browser or from the zip file, it would lie in a temporary folder that Windows empties, so it copies itself to `%LOCALAPPDATA%\Programs\OpenMSnip` and goes on from there. To remove OpenMSnip, turn off "Show in the Start menu", "Show an icon on the desktop" and "Start with Windows", quit the program and delete the file.
 
 OpenMSnip needs 64-bit Windows 10 (version 2004) or later, but not .NET. The program is not signed, so Windows may warn before the first start ("More info", then "Run anyway"). The interface is in English and Vietnamese.
 

@@ -26,7 +26,7 @@ public static class ProgramPlace
         bool test = false;
 #if DEBUG
         // Lets a debug build move into a folder for tests. Not part of release builds.
-        if (Environment.GetEnvironmentVariable("OPENMSNIP_PROGRAMS") is { Length: > 0 } folder) (Folder, StartMenu.Folder, test) = (Path.Combine(folder, "OpenMSnip"), folder, true);
+        if (Environment.GetEnvironmentVariable("OPENMSNIP_PROGRAMS") is { Length: > 0 } folder) (Folder, Shortcut.StartMenu.Folder, Shortcut.Desktop.Folder, test) = (Path.Combine(folder, "OpenMSnip"), folder, Path.Combine(folder, "Desktop"), true);
 #endif
         if (!IsTemporary(Program) || Program.Equals(Home, StringComparison.OrdinalIgnoreCase)) return false;
         // A copy beside another one or with settings of its own is there on purpose.
@@ -35,7 +35,7 @@ public static class ProgramPlace
         {
             bool isNew = !File.Exists(Home);
             if (isNew || IsOlder(Home)) Copy(isNew);
-            if (isNew) StartMenu.List(Home);
+            if (isNew) Shortcut.WriteAll(Home);
             Autostart.Move(Program, Home);
             LinkScheme.Move(Program, Home);
             Launch(Home, args);

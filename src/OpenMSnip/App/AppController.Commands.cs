@@ -11,6 +11,7 @@ public sealed partial class AppController
     {
         switch (command)
         {
+            case StartCommand.Home { Hidden: true }: MainBar.OpenHidden(); break;
             case StartCommand.Home home: MainBar.Open(activate: !home.Quiet); break;
             case StartCommand.Settings: ShowSettings(); break;
             case StartCommand.Idle: break;

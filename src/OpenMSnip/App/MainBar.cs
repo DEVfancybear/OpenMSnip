@@ -43,7 +43,8 @@ sealed class MainBar : Component
     int _chosen = -1;
     bool _away;
 
-    MainBar()
+    /// <param name="hidden">Only its button in the taskbar is there at first.</param>
+    MainBar(bool hidden = false)
     {
         _groups =
         [
@@ -75,13 +76,22 @@ sealed class MainBar : Component
         {
             Title = Title, Decorations = WindowDecorations.None, TransparentBackground = true, Topmost = true, ShowInTaskbar = true, ShowActivated = false, Resizable = false,
             CornerPreference = WindowCornerPreference.None, Icon = AppIcon.Bitmap(32), Size = new Size(bounds.Width / scale, bounds.Height / scale), Position = new Point(bounds.X / scale, bounds.Y / scale),
+            State = hidden ? WindowState.Minimized : WindowState.Normal,
         }) { Content = this };
         _window.Closed += _ => { Tip.Hide(); Watch(false); if (s_current == this) s_current = null; };
         _window.Show();
-        _window.SetPhysicalBounds(bounds);
+        if (hidden) _window.StateChanged += PlaceOnce; else _window.SetPhysicalBounds(bounds);
         AppIcon.Give(_window);
         _window.ExcludeFromCapture();
         Watch(true);
+    }
+
+    /// <summary>A window has its place only once it is on the screen.</summary>
+    void PlaceOnce(Window window)
+    {
+        if (window.WindowState != WindowState.Normal) return;
+        window.StateChanged -= PlaceOnce;
+        window.SetPhysicalBounds(_bounds);
     }
 
     static Command Does(string icon, string caption, string name, GlobalAction action, bool primary = false) => new(icon, caption, name, () => App.Controller.Run(action), action, primary);
@@ -89,6 +99,11 @@ sealed class MainBar : Component
     // ---- window ----
 
     public static bool IsOpen => s_current is not null;
+    /// <summary>Only its button in the taskbar is there. It comes back when somebody asks for it, and never by itself.</summary>
+    public static bool IsHidden => s_current is { _window.WindowState: WindowState.Minimized };
+
+    /// <summary>The state in which an update has found the bar.</summary>
+    public static void OpenHidden() => s_current ??= new MainBar(hidden: true);
 
     /// <summary>Opens the bar, or brings it back to the front.</summary>
     public static void Open(bool activate = true)
@@ -109,9 +124,16 @@ sealed class MainBar : Component
     public static void Reload()
     {
         if (s_current is not { } old) return;
+        bool hidden = IsHidden;
         old._window.Close();
-        s_current = new MainBar();
+        s_current = new MainBar(hidden);
         s_current.Follow();
+    }
+
+    void Hide()
+    {
+        Tip.Hide();
+        _window.WindowState = WindowState.Minimized;
     }
 
     /// <summary>The person closed the bar. The first time, a message tells where the program is now.</summary>
@@ -121,10 +143,12 @@ sealed class MainBar : Component
         if (App.Config.ToolbarHintSeen) return;
         App.Config.ToolbarHintSeen = true;
         App.SaveConfig();
-        Toast.Show(L.T("OpenMSnip stays next to the clock, and its shortcuts keep working. Start it again to see the toolbar."), ToastKind.Info, seconds: 7);
+        Toast.Show(App.Config.TrayClick == TrayClick.Window
+            ? L.T("OpenMSnip stays next to the clock, and its shortcuts keep working. Click its icon there to see the toolbar.")
+            : L.T("OpenMSnip stays next to the clock, and its shortcuts keep working. Start it again to see the toolbar."), ToastKind.Info, seconds: 7);
     }
 
-    Size Measure() => new(Grip + Edge * 2 + _all.Sum(c => c.Width) + Line * (_groups.Length - 1) + Cross + Gap * (_all.Length + _groups.Length) + Shadow * 2 + 2, Height + Shadow * 2);
+    Size Measure() => new(Grip + Edge * 2 + _all.Sum(c => c.Width) + Line * (_groups.Length - 1) + Cross * 2 + Gap * (_all.Length + _groups.Length + 1) + Shadow * 2 + 2, Height + Shadow * 2);
 
     /// <summary>Where the bar was left, or at the bottom of the display with the pointer.</summary>
     static (PixelRect Bounds, float Scale) Start(Size size)
@@ -157,7 +181,7 @@ sealed class MainBar : Component
     {
         if (_window.IsClosed) return;
         if (!IsBusy) { if (_away) Ui.After(300, Return); return; }
-        if (_away) return;
+        if (_away || IsHidden) return;
         _away = true;
         Tip.Hide();
         _window.Hide();
@@ -226,7 +250,7 @@ sealed class MainBar : Component
         .mb-button.primary:hover, .mb-button.primary.chosen { background-color: #2f85f7; }
         .mb-caption { font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; }
         .mb-icon { height: 20px; display: flex; flex-direction: row; align-items: center; gap: 2px; }
-        .tb.mb-bar .mb-close { width: 28px; min-width: 28px; height: 48px; border-radius: 8px; color: var(--tb-soft); }
+        .tb.mb-bar .mb-window { width: 28px; min-width: 28px; height: 48px; border-radius: 8px; color: var(--tb-soft); }
         """;
 
     void Hint(string? text)
@@ -253,7 +277,8 @@ sealed class MainBar : Component
             if (i > 0) row.Add(AnnotationToolbar.Separator());
             foreach (var c in group) row.Add(Button(c));
         }
-        row.Add(Ui.IconButton("close", L.T("Close"), _ => Leave(), css: "danger mb-close", hover: Hint));
+        row.Add(Ui.IconButton("minus", L.T("Hide in the taskbar"), _ => Hide(), css: "mb-window", hover: Hint));
+        row.Add(Ui.IconButton("close", L.T("Close"), _ => Leave(), css: "danger mb-window", hover: text => Hint(text is null ? null : L.T("Close. OpenMSnip stays next to the clock."))));
         return new Div
         {
             Class = "root mb " + AnnotationToolbar.Tone, Ref = _root, TabIndex = 0, OnKeyDown = KeyDown, Children = [new Div { Class = "tb mb-bar", Role = Role.Toolbar, Children = row }],

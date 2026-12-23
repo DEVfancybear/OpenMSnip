@@ -179,6 +179,15 @@ public static partial class CoreTests
             var r = AppConfig.Parse("""{"historyLimit":"many","toastSeconds":4,"exportFormat":"Webp","unknown":1}""");
             Equal(15, r.HistoryLimit); Equal(4.0, r.ToastSeconds); Equal(ExportFormat.Png, r.ExportFormat);
         });
+        Test("config: a click on the icon shows the toolbar, also for those who never chose anything in an earlier version", () =>
+        {
+            Equal(TrayClick.Window, new AppConfig().TrayClick); Equal(TrayClick.Window, AppConfig.Parse("{}").TrayClick);
+            Equal(TrayClick.Window, AppConfig.Parse("""{"trayClick":"Capture","delaySeconds":5}""").TrayClick); Equal(TrayClick.Shelf, AppConfig.Parse("""{"trayClick":"Shelf"}""").TrayClick);
+            // From now on it is a choice.
+            var chosen = AppConfig.Parse(new AppConfig { TrayClick = TrayClick.Capture }.ToJson()); Equal(TrayClick.Capture, chosen.TrayClick);
+            Equal(TrayClick.Capture, ((ImportResult.Read)ConfigTransfer.Import(ConfigTransfer.Export(chosen), new AppConfig())).Config.TrayClick);
+            Equal(new AppConfig().Revision, AppConfig.Parse("""{"revision":-7}""").Revision);
+        });
         Test("config: a name that is there twice does not stop the program", () => Equal((5.0, 60), (AppConfig.Parse("""{"toastSeconds":4,"toastSeconds":5}""").ToastSeconds, AppConfig.Parse("""{"recording":{"fps":10,"fps":60}}""").Recording.Fps)));
         Test("config: settings that are missing inside a group keep their defaults", () =>
         {

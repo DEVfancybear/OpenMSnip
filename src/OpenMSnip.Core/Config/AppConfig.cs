@@ -147,7 +147,10 @@ public sealed class AppConfig
     public LatexOptions Latex { get; set; } = new();
     public CollageOptions Collage { get; set; } = new();
     public FullScreenOutput FullScreenOutput { get; set; } = FullScreenOutput.Copy;
-    public TrayClick TrayClick { get; set; } = TrayClick.Capture;
+    public TrayClick TrayClick { get; set; } = TrayClick.Window;
+    const int CurrentRevision = 1;
+    /// <summary>Tells settings of earlier versions apart, whose defaults were stored like a choice. Those files have no revision.</summary>
+    public int Revision { get; set; } = CurrentRevision;
     /// <summary>Seconds before a delayed capture that is started by its shortcut, and what the menu offers besides.</summary>
     public int DelaySeconds { get; set; } = 3;
     [JsonIgnore] public static IReadOnlyList<int> Delays => [3, 5, 10];
@@ -157,6 +160,8 @@ public sealed class AppConfig
     public bool InstallUpdates { get; set; } = true;
     /// <summary>The program file that the entry in the Start menu was written for, or empty before the first start.</summary>
     public string StartMenuFor { get; set; } = "";
+    /// <summary>The same for the icon on the desktop.</summary>
+    public string DesktopFor { get; set; } = "";
     /// <summary>The release that was installed without a question. When the program is still older afterwards, it is not tried again.</summary>
     public string UpdateTried { get; set; } = "";
     /// <summary>The button for the tips stands out until they were opened once.</summary>
@@ -211,6 +216,9 @@ public sealed class AppConfig
             }
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { Log.Warn("config", $"Ignoring setting {property.Name}", e); }
         }
+        // Until 0.2.1 a click on the icon took a screenshot, unless somebody had chosen something else.
+        if (!root.ContainsKey("revision") && config.TrayClick == TrayClick.Capture) config.TrayClick = TrayClick.Window;
+        config.Revision = CurrentRevision;
         config.Normalize();
         return config;
     }

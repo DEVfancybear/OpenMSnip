@@ -155,12 +155,18 @@ public static partial class UiTests
             run.Clear();
             await Choose("Delayed Screenshot/After 10 seconds"); True(DelayedCapture.IsRunning); await Choose("Cancel the delayed screenshot"); True(!DelayedCapture.IsRunning && Entry("Delayed Screenshot/After 3 seconds") is not null);
             async Task<List<GlobalAction>> Tray(TrayClick setting, KeyModifiers keys = KeyModifiers.None) { run.Clear(); App.Config.TrayClick = setting; App.Controller.RebuildMenu(); AppController.Keys = () => keys; await Task.Delay(520); s_tray.RaiseClick(); s_tray.RaiseClick(); await Frames(); return run; }
+            // Without a choice it shows the toolbar, also when that was closed or hidden, and starts nothing.
+            foreach (Action leave in (Action[])[() => { }, MainBar.CloseWindow, () => { MainBar.CloseWindow(); MainBar.OpenHidden(); True(MainBar.IsHidden); }])
+            {
+                leave(); await Frames(); Equal(0, (await Tray(new AppConfig().TrayClick)).Count, "nothing is started"); await Frames(200); True(MainBar.IsOpen && !MainBar.IsHidden, "the toolbar"); Equal(1, s_platform.Windows.Count(w => !w.IsClosed && w.Options.Title == MainBar.Title));
+            }
+            CloseAll(); await Frames();
             Equal(GlobalAction.Capture, (await Tray(TrayClick.Capture)).Single(), "a double click counts once");
             Equal(GlobalAction.ToggleShelf, (await Tray(TrayClick.Shelf)).Single()); Equal(GlobalAction.ToggleShelf, (await Tray(TrayClick.Capture, KeyModifiers.Alt)).Single());
             Equal(TrayIconClickBehavior.ClickOpensActionRightClickOpensMenu, s_tray.ClickBehavior); App.Config.TrayClick = TrayClick.Menu; App.Controller.RebuildMenu(); Equal(TrayIconClickBehavior.ClickOpensMenu, s_tray.ClickBehavior);
             var before = s_platform.Windows.ToList(); await Tray(TrayClick.Window); True(s_platform.Windows.Except(before).Any(w => Has(w, "Record the screen")), "the window opens");
             var tips = await Opened(() => Entry("Quick tips")!.RaiseClick(), wait: 500); Save(tips, "tips"); await Push(tips, "Got it"); True(tips.IsClosed && App.Config.TipsSeen);
-            App.Config.TrayClick = TrayClick.Capture;
+            App.Config.TrayClick = new AppConfig().TrayClick;
         }));
         await TestAsync("ui shell: a newer version is noticed quietly, at most every ten minutes", () => WithTray(async () =>
         {

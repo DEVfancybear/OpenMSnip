@@ -69,6 +69,7 @@ public static class ShellTests
             static GlobalAction? Of(string text) => (StartCommands.FromArgument(text) as StartCommand.Run)?.Action;
             Equal(GlobalAction.Capture, Of("--capture")); Equal(GlobalAction.Capture, Of("--enter=capture")); Equal(GlobalAction.SilentOcr, Of("--ENTER=Silent_OCR")); Equal(GlobalAction.LongShot, Of("--longshot")); Equal(GlobalAction.TranslateReplace, Of("--translate-replace"));
             True(StartCommands.FromArgument("--settings") is StartCommand.Settings); True(StartCommands.FromArgument("--background") is StartCommand.Idle);
+            Equal(new StartCommand.Home(Quiet: true), StartCommands.FromArgument("--toolbar")); Equal(new StartCommand.Home(Quiet: true, Hidden: true), StartCommands.FromArgument("--toolbar-hidden"));
             foreach (var bad in new[] { "", "--", "capture", "-capture", "--enter=", "--enter", "--capture now", "--data", "--allow-second", "--apply-update", "--quit", "--" + new string('a', 500), "C:\\picture.png" }) True(StartCommands.FromArgument(bad) is null, bad);
             // Every function can be started.
             foreach (var action in Enum.GetValues<GlobalAction>()) True(Of("--" + action switch { GlobalAction.TextTranslate => "text-translate", GlobalAction.TranslateReplace => "translate-replace", GlobalAction.DelayedCapture => "delay", GlobalAction.ToggleShelf => "shelf", GlobalAction.TogglePins => "pins", GlobalAction.RepeatCapture => "repeat", GlobalAction.SilentOcr => "silent-ocr", _ => action.ToString() }) == action, action.ToString());
@@ -104,7 +105,7 @@ public static class ShellTests
         });
         Test("settings file: keys, accounts and folders stay here", () =>
         {
-            var c = new AppConfig { StartMenuFor = @"C:\Users\someone\OpenMSnip.exe", UpdateTried = "9.9.9", SaveDirectory = @"C:\Users\someone\Pictures", RecentFolders = [@"D:\private"], HistoryLimit = 33, Latex = new() { Engine = LatexEngine.Mathpix, MathpixAppId = "mathpix-id" }, MainTranslator = "own" };
+            var c = new AppConfig { StartMenuFor = @"C:\Users\someone\OpenMSnip.exe", DesktopFor = @"C:\Users\someone\OpenMSnip.exe", UpdateTried = "9.9.9", SaveDirectory = @"C:\Users\someone\Pictures", RecentFolders = [@"D:\private"], HistoryLimit = 33, Latex = new() { Engine = LatexEngine.Mathpix, MathpixAppId = "mathpix-id" }, MainTranslator = "own" };
             c.WindowSizes["settings"] = new(900, 700);
             c.Translators.Add(new() { Id = "own", Kind = TranslatorKind.Webhook, Name = "Mine", Endpoint = "https://me:pass@example.com/v1?key=abc#x", Account = "account-1", BodyTemplate = """{"q":"{{text}}","api_key":"abc-123","list":[{"Authorization":"Bearer zzz"}],"token":"{{text}}"}""" });
             var text = ConfigTransfer.Export(c);

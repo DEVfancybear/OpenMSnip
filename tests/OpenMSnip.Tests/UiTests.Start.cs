@@ -123,6 +123,28 @@ public static partial class UiTests
             }
             finally { AppController.Started = null; }
         }));
+        await TestAsync("ui toolbar: it hides in the taskbar and stays there until somebody wants it back", () => OnDesk(async () =>
+        {
+            static bool Hidden() => StartBar.WindowState == WindowState.Minimized;
+            try
+            {
+                var bar = await Opened(AppController.ShowHome); var place = Place(bar);
+                var close = Named(bar, "Close").GetBoundingClientRect(); var hide = Named(bar, "Hide in the taskbar").GetBoundingClientRect();
+                True(hide.Right <= close.X && close.X - hide.Right < 8, $"beside each other: {hide} {close}"); True(!MainBar.IsHidden);
+                await Push(bar, "Hide in the taskbar"); await Frames(200);
+                True(!bar.IsClosed && Hidden() && MainBar.IsHidden && MainBar.IsOpen); True(Shown("OpenMSnip") is null, "it needs no message");
+                // Whatever else happens leaves it there.
+                App.Controller.StartDelayed(30); await Frames(200); True(DelayedCapture.IsRunning); DelayedCapture.Cancel(tell: false); await Frames(700); True(Hidden(), "after a countdown");
+                L.SetLanguage(AppLanguage.Vietnamese); MainBar.Reload(); await Frames(200); L.SetLanguage(AppLanguage.English); MainBar.Reload(); await Frames(200); True(Hidden(), "after another language");
+                App.Controller.Execute(new StartCommand.Home(Quiet: true, Hidden: true)); await Frames(200); True(Hidden()); Equal(1, s_platform.Windows.Count(w => !w.IsClosed), "one bar only");
+                AppController.ShowHome(); await Frames(200); True(!Hidden() && !MainBar.IsHidden); Equal(place, Place(StartBar), "the same place"); CloseAll(); await Frames();
+                // After an update it starts hidden. The click in the taskbar comes from Windows.
+                App.Controller.Execute(new StartCommand.Home(Quiet: true, Hidden: true)); await Frames(200); True(Hidden());
+                StartBar.SetWindowState(WindowState.Normal); await Frames(200); True(!MainBar.IsHidden); Equal(place, Place(StartBar));
+                await Push(StartBar, "Hide in the taskbar"); await Frames(200); True(Hidden(), "and can be hidden again");
+            }
+            finally { L.SetLanguage(AppLanguage.English); DelayedCapture.Cancel(tell: false); }
+        }));
         await TestAsync("ui toolbar: it follows the language and the dark toolbars, and fits a small display", () => OnDesk(async () =>
         {
             try

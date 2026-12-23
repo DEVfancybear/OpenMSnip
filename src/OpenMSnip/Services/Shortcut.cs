@@ -5,55 +5,70 @@ using OpenMSnip.Core;
 namespace OpenMSnip.Services;
 
 /// <summary>
-/// The entry in the Start menu, which is also what Windows Search finds. The program is one file without an installation, so it
-/// writes the entry itself at the first start.
+/// A shortcut that leads to the program: the entry in the Start menu, which Windows Search finds, and the icon on the desktop,
+/// which the search of File Explorer finds. The program is one file without an installation, so it writes them itself at the first start.
 /// </summary>
-public static partial class StartMenu
+public sealed partial class Shortcut
 {
+    public static readonly Shortcut StartMenu = new(Environment.SpecialFolder.Programs, c => c.StartMenuFor, (c, program) => c.StartMenuFor = program);
+    public static readonly Shortcut Desktop = new(Environment.SpecialFolder.DesktopDirectory, c => c.DesktopFor, (c, program) => c.DesktopFor = program);
+    static readonly Shortcut[] s_all = [StartMenu, Desktop];
+
     // Replaced by tests.
-    internal static string Folder = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
     internal static string Program = Environment.ProcessPath!;
+    internal string Folder;
 
-    static string Shortcut => Path.Combine(Folder, "OpenMSnip.lnk");
+    readonly Func<AppConfig, string> _writtenFor;
+    readonly Action<AppConfig, string> _remember;
 
-    public static bool IsListed => File.Exists(Shortcut);
+    Shortcut(Environment.SpecialFolder folder, Func<AppConfig, string> writtenFor, Action<AppConfig, string> remember) => (Folder, _writtenFor, _remember) = (Environment.GetFolderPath(folder), writtenFor, remember);
 
-    /// <summary>Lists the program at its first start and after it was moved. An entry that somebody has removed stays away.</summary>
+    string File => Path.Combine(Folder, "OpenMSnip.lnk");
+
+    public bool IsThere => System.IO.File.Exists(File);
+
+    /// <summary>Writes the shortcuts at the first start and after the program was moved. One that somebody has removed stays away.</summary>
     public static void Refresh()
     {
         // Such a program could not move to a better place, and will be gone soon.
         if (ProgramPlace.IsTemporary(Program)) return;
-        bool removed = App.Config.StartMenuFor.Length > 0 && !IsListed;
-        if (removed || string.Equals(App.Config.StartMenuFor, Program, StringComparison.OrdinalIgnoreCase)) return;
-        Set(true);
+        foreach (var shortcut in s_all)
+        {
+            var writtenFor = shortcut._writtenFor(App.Config);
+            bool removed = writtenFor.Length > 0 && !shortcut.IsThere;
+            if (!removed && !string.Equals(writtenFor, Program, StringComparison.OrdinalIgnoreCase)) shortcut.Set(true);
+        }
     }
 
-    public static void Set(bool on)
+    public void Set(bool on)
     {
         try
         {
-            if (on) Write(Program); else File.Delete(Shortcut);
-            App.Config.StartMenuFor = Program;
+            if (on) Write(Program); else System.IO.File.Delete(File);
+            _remember(App.Config, Program);
             App.SaveConfig();
         }
-        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException) { Log.Warn("start", "The entry in the Start menu could not be changed", e); }
+        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException) { Log.Warn("start", $"The shortcut in {Folder} could not be changed", e); }
     }
 
     /// <summary>For a program that was just put into its place and has not run there yet.</summary>
-    internal static void List(string program)
+    internal static void WriteAll(string program)
     {
-        try { Write(program); }
-        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException) { Log.Warn("start", "The entry in the Start menu could not be written", e); }
+        foreach (var shortcut in s_all)
+        {
+            try { shortcut.Write(program); }
+            catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException) { Log.Warn("start", $"The shortcut in {shortcut.Folder} could not be written", e); }
+        }
     }
 
-    static void Write(string program)
+    void Write(string program)
     {
         Directory.CreateDirectory(Folder);
         Marshal.ThrowExceptionForHR(CoCreateInstance(s_shellLink, 0, 1, typeof(IShellLink).GUID, out var link));
         Marshal.ThrowExceptionForHR(link.SetPath(program));
         Marshal.ThrowExceptionForHR(link.SetWorkingDirectory(Path.GetDirectoryName(program)!));
         Marshal.ThrowExceptionForHR(link.SetDescription(L.T("Screenshots, recording, text recognition and translation")));
-        Marshal.ThrowExceptionForHR(((IPersistFile)link).Save(Shortcut, 1));
+        Marshal.ThrowExceptionForHR(((IPersistFile)link).Save(File, 1));
     }
 
     static readonly Guid s_shellLink = new("00021401-0000-0000-C000-000000000046");
