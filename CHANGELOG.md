@@ -2,6 +2,17 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.5] - 2026-12-24
+
+### Changed
+
+- The windows are drawn with AwAUI 0.3.16. It gives the memory of the graphics card back by itself, removes the icon next to the clock also after the scaling of the display was changed, and tells the program about a click on it with the right button. The program did all of that on its own before and no longer needs to. It uses as little memory as 0.3.4.
+- Symbols in buttons and menus are a little sharper on displays at 125 % or 150 %.
+
+### Fixed
+
+- Opening OpenMSnip while it was already running sometimes showed nothing, when the computer was busy at that moment.
+
 ## [0.3.4] - 2026-12-24
 
 ### Changed

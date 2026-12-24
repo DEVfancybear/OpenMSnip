@@ -28,9 +28,9 @@ public sealed partial class AppController
     {
         if (!Platform.Tray.IsSupported) { Log.Warn("tray", "The tray is not available"); return; }
         _tray = Platform.Tray.Create();
-        // The library could only show a menu of Windows, so it gets none and the right button is noticed here.
-        TrayWindow.Follow(() => Ui.Post(ShowTrayMenu));
         _tray.Clicked += () => Ui.Guard("tray", TrayClicked);
+        // It has no menu of Windows, so that it tells when the person asks for one.
+        _tray.ContextRequested += () => Ui.Guard("tray", ShowTrayMenu);
         ShowStage();
         _tray.IsVisible = true;
         RecordingSession.Changed += FollowRecording;

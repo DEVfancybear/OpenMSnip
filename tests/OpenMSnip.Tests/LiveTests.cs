@@ -172,7 +172,8 @@ public static partial class LiveTests
 
     static async Task PostKey(nint window, ushort vk)
     {
-        nint scan = (nint)(MapVirtualKeyW(vk, 0) << 16);
+        // Without the mark for the arrows and their neighbors, they would be keys of the number pad.
+        nint scan = (nint)(MapVirtualKeyW(vk, 0) << 16 | (vk is >= 33 and <= 40 ? 1u << 24 : 0));
         PostMessageW(window, 0x100, vk, 1 | scan); PostMessageW(window, 0x101, vk, 1 | scan | unchecked((nint)0xC0000000));
         await Task.Delay(60);
     }

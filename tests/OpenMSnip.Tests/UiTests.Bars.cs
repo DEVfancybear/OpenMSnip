@@ -44,8 +44,8 @@ public static partial class UiTests
             {
                 ("Rectangle", null, ToolKind.Rect), ("Rectangle", "Ellipse", ToolKind.Ellipse), ("Rectangle", "Spotlight", ToolKind.Spotlight), ("Pen", null, ToolKind.Pen), ("Pen", "Highlighter", ToolKind.Highlighter),
                 ("Pen", "Line", ToolKind.Line), ("Arrow", null, ToolKind.Arrow), ("Numbered step", null, ToolKind.Step), ("Mosaic", null, ToolKind.Mosaic), ("Mosaic", "Blur", ToolKind.Blur),
-                // The button remembers the last choice, and the next test starts with the first one.
-                ("Rectangle", "Rectangle", ToolKind.Rect),
+                // The buttons remember the last choice, and the next test starts with the first ones.
+                ("Rectangle", "Rectangle", ToolKind.Rect), ("Pen", "Pen", ToolKind.Pen), ("Mosaic", "Mosaic", ToolKind.Mosaic),
             })
             {
                 var r = await After(async w =>

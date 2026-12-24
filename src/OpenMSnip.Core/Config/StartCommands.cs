@@ -74,8 +74,8 @@ public static class StartCommands
         };
     }
 
-    /// <summary>The words that the running copy receives from a second start. The running copy reads them again and trusts nothing.</summary>
-    public static string[] Message(string[] args) => args is [Link, var link, ..] ? [Link, link] : args.FirstOrDefault(a => FromArgument(a) is not null) is { } found ? [found] : [];
+    /// <summary>The words that the running copy receives from a second start, at least one. The running copy reads them again and trusts nothing.</summary>
+    public static string[] Message(string[] args) => args is [Link, var link, ..] ? [Link, link] : args.FirstOrDefault(a => FromArgument(a) is not null) is { } found ? [found] : ["--home"];
 
     /// <summary>Null when a message is not one of the known commands.</summary>
     public static StartCommand? Read(string[] message, bool linksAllowed) => message switch

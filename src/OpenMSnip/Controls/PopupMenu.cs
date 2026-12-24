@@ -27,6 +27,8 @@ public sealed class PopupMenu
     /// <summary>The place whose menu was closed by a press on it. The click that follows must not open it again.</summary>
     static (PixelRect Anchor, long Time) s_dismissed;
     public static bool IsOpen => s_open is { IsOpen: true };
+    /// <summary>A window that nobody sees. It has the keyboard between the end of the menu and the window of the command that was chosen.</summary>
+    static readonly Lazy<nint> s_unseen = new(() => Win32.CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, parent: -3, 0, 0, 0));
 
     /// <param name="text">May end with a tab and the name of a key.</param>
     public PopupMenu Add(string text, Action click, bool isChecked = false, bool enabled = true, string icon = "")
@@ -68,7 +70,7 @@ public sealed class PopupMenu
         if (menu.IsReal) menu.GiveBack = chosen =>
         {
             // The program has to stay in front, or Windows would open the window of the command behind the others.
-            if (owner is null && chosen) { TrayWindow.TakeKeyboard(); return; }
+            if (owner is null && chosen) { Win32.SetForegroundWindow(s_unseen.Value); return; }
             nint back = owner is null ? before : owner.IsClosed ? 0 : owner.Hwnd();
             if (back != 0 && Win32.IsWindowVisible(back) != 0) Win32.SetForegroundWindow(back);
         };

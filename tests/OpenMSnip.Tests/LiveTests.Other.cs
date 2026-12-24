@@ -222,6 +222,12 @@ public static partial class LiveTests
             await Until("the keyboard", () => Win32.GetForegroundWindow() == menu); True(PopupWindow() == 0, "Windows shows no menu of its own");
             await PostKey(menu, 27);
             await Until("the end of the menu", () => !PopupMenu.IsOpen);
+            // The first entry opens the toolbar, which has to come to the front.
+            PostMessageW(window, tray, (nint)id, 0x205);
+            menu = await Until("the menu again", () => OwnWindow("OpenMSnip Menu"));
+            await Until("the keyboard again", () => Win32.GetForegroundWindow() == menu);
+            await PostKey(menu, 40); await PostKey(menu, 13);
+            try { await Until("the toolbar in front", () => OwnWindow(MainBar.Title) is not 0 and var bar && Win32.GetForegroundWindow() == bar); } finally { MainBar.CloseWindow(); }
         });
         await Live("live: no icon stays next to the clock at the end, also after the scaling was changed", async () =>
         {

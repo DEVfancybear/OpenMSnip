@@ -49,7 +49,7 @@ public static partial class UiTests
                 Pointer(w, RawPointerEventType.Move, new Point(900, 400)); await Frames(500);
                 foreach (var key in new[] { PhysicalKey.Backquote, PhysicalKey.Slash })
                 {
-                    var before = Picture(w); await Stroke(w, key); True(!before.AsSpan().SequenceEqual(Picture(w)), $"{key} changes the picture"); await Stroke(w, key); True(before.AsSpan().SequenceEqual(Picture(w)), $"{key} again puts it back");
+                    var before = Picture(w); await Stroke(w, key); True(!before.AsSpan().SequenceEqual(Picture(w)), $"{key} changes the picture"); await Stroke(w, key); await WaitFor(() => before.AsSpan().SequenceEqual(Picture(w)), $"{key} to put it back");
                 }
             }, select: false);
         });

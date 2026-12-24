@@ -194,7 +194,7 @@ public static partial class UiTests
                     }
                     await Press(menu, PhysicalKey.Escape); True(menu.IsClosed, "Esc closes it");
                 }
-                App.Controller.ShowTrayMenu(); await Frames(200); var first = Window("OpenMSnip Menu");
+                s_tray.RaiseContextRequested(); await Frames(200); var first = Window("OpenMSnip Menu");
                 var c = Named(first, "Recent screenshots (").GetBoundingClientRect().Center; Pointer(first, RawPointerEventType.Move, c); await WaitFor(() => Shown("OpenMSnip Submenu") is not null, "the recent ones", 3);
                 var sub = Window("OpenMSnip Submenu"); Save(sub, $"tray-recent-{scale}"); True(Place(sub) is var s && s.X >= -shadow && s.Right <= 1920 + shadow && s.Bottom <= 1040 + shadow, $"{s} is on the display");
                 int pins = App.Controller.Pins.Count; AppController.Keys = () => KeyModifiers.Control;

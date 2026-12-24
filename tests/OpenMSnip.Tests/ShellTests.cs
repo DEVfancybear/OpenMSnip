@@ -81,7 +81,7 @@ public static class ShellTests
                 True(StartCommands.FromLink(bad) is null, bad);
             // What stands behind a link is dropped before anything reads it.
             Equal("--link|openmsnip://capture", string.Join("|", StartCommands.Message(["--link", "openmsnip://capture", "--data", @"\\server\share", "--fullscreen"])));
-            Equal("--ocr", string.Join("|", StartCommands.Message(["--data", "x", "--ocr", "--capture"]))); Equal(0, StartCommands.Message(["--data", "x"]).Length);
+            Equal("--ocr", string.Join("|", StartCommands.Message(["--data", "x", "--ocr", "--capture"]))); Equal("--home", string.Join("|", StartCommands.Message(["--data", "x"]))); True(StartCommands.Read(StartCommands.Message([]), false) is StartCommand.Home);
             True(StartCommands.Read([], false) is StartCommand.Home); True(StartCommands.Read(["--link", "openmsnip://capture"], false) is null, "links are off"); True(StartCommands.Read(["--link", "openmsnip://capture"], true) is StartCommand.Run);
             True(StartCommands.Read(["--link", "--fullscreen"], true) is null); True(StartCommands.Read(["--capture", "--ocr"], true) is null); True(StartCommands.Read([""], true) is null);
         });
@@ -92,10 +92,14 @@ public static class ShellTests
             using var stop = new CancellationTokenSource();
             var received = new System.Collections.Concurrent.ConcurrentQueue<string>();
             var server = Task.Run(() => CommandPipe.ServeAsync(name, m => received.Enqueue(string.Join("|", m)), stop.Token));
-            True(CommandPipe.Send(name, ["--capture"])); True(CommandPipe.Send(name, ["--link", "openmsnip://capture"])); True(CommandPipe.Send(name, [])); CommandPipe.Send(name, [new string('x', 5000)]);
+            True(CommandPipe.Send(name, ["--capture"])); True(CommandPipe.Send(name, ["--link", "openmsnip://capture"])); True(CommandPipe.Send(name, ["--home"])); CommandPipe.Send(name, [new string('x', 5000)]);
             True(CommandPipe.Send(name, ["--ocr"]), "it goes on after a message that is too long");
             for (int i = 0; i < 100 && received.Count < 4; i++) await Task.Delay(20);
-            Equal("--capture / --link|openmsnip://capture /  / --ocr", string.Join(" / ", received));
+            Equal("--capture / --link|openmsnip://capture / --home / --ocr", string.Join(" / ", received));
+            // One right after the other. A start without a command used to send nothing, and could end before it was noticed.
+            received.Clear(); for (int i = 0; i < 300; i++) True(CommandPipe.Send(name, StartCommands.Message([])), $"start {i}");
+            for (int i = 0; i < 100 && received.Count < 300; i++) await Task.Delay(20);
+            Equal(300, received.Count, "commands that arrived");
             stop.Cancel(); await server;
         });
         Test("release notes: plain text without links", () =>

@@ -26,9 +26,6 @@ public static class Housekeeping
     /// </summary>
     public static RenderBackend? Renderer { get; set; }
 
-    /// <summary>What the desktop does after the renderer has let its pictures go.</summary>
-    public static Action<RenderBackend>? TrimGraphics { get; set; }
-
     /// <summary>How often memory was given back.</summary>
     internal static int Rounds { get; private set; }
 
@@ -61,11 +58,7 @@ public static class Housekeeping
     {
         // Only the thread of the windows may touch the renderer.
         if (Renderer is not { } renderer) { Task.Run(Collect); return; }
-        Ui.Post(() =>
-        {
-            try { renderer.TrimMemory(thorough); if (thorough) TrimGraphics?.Invoke(renderer); }
-            finally { Task.Run(Collect); }
-        });
+        Ui.Post(() => { try { renderer.TrimMemory(thorough); } finally { Task.Run(Collect); } });
 
         void Collect()
         {

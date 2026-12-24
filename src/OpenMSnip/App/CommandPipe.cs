@@ -16,6 +16,7 @@ public static partial class CommandPipe
     [LibraryImport("user32.dll")] private static partial int AllowSetForegroundWindow(uint process);
 
     /// <summary>False when no running copy answers in time.</summary>
+    /// <param name="message">Has at least one word. Windows waits until that was read, but forgets a connection on which nothing was written when it ends early.</param>
     public static bool Send(string name, string[] message, int timeout = 3000)
     {
         try
