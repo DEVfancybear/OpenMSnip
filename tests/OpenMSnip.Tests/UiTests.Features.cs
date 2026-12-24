@@ -264,7 +264,8 @@ public static partial class UiTests
                     packages++; return damaged ? [.. zip.Reverse()] : zip;
                 }));
                 (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered, AutoUpdate.FullScreen) = (() => idle, () => alone, () => metered, () => film);
-                Updater.Reset(); App.Config.UpdateTried = "";
+                Updater.Reset(); Toast.Close(); App.Config.UpdateTried = "";
+                Toast.Show("Of something before", seconds: 60); CloseAll(); True(Toast.Current == 0, "a message whose window is gone does not count");
                 // Either switch keeps it from doing anything.
                 (App.Config.LookForUpdates, App.Config.InstallUpdates) = (false, true); await Step(); True(Updater.State is UpdateState.Idle);
                 (App.Config.LookForUpdates, App.Config.InstallUpdates) = (true, false); await Step(); True(Updater.State is UpdateState.Idle);

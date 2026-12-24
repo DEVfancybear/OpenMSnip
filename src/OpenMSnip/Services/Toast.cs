@@ -25,7 +25,7 @@ public static class Toast
     internal static PixelRect Bounds { get; private set; }
 
     /// <summary>The number of the message on the screen, 0 when there is none.</summary>
-    internal static int Current => s_window is null ? 0 : s_version;
+    internal static int Current => s_window is { IsClosed: false } ? s_version : 0;
 
     /// <summary>Shows a message instead of the last one. The number of the message is for <see cref="Update"/>.</summary>
     public static int Show(string message, ToastKind kind = ToastKind.Success, Rgb? swatch = null, double? seconds = null, string? detail = null, params ToastAction[] actions)
