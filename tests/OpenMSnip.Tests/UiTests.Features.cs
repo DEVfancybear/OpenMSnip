@@ -246,10 +246,10 @@ public static partial class UiTests
         {
             var root = Directory.CreateTempSubdirectory("openmsnip-update").FullName;
             var saved = (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder, Updater.Replaceable);
-            var savedAuto = (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered);
+            var savedAuto = (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered, AutoUpdate.FullScreen);
             var zip = UpdateTests.Package("9.1.0", ("LICENSE", "x"));
             string answer = UpdateTests.Json("v9.1.0", digest: "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(zip)), size: zip.Length);
-            bool busy = false, alone = true, metered = true, damaged = false; var idle = TimeSpan.FromHours(1); int packages = 0;
+            bool busy = false, alone = true, metered = true, damaged = false, film = false; var idle = TimeSpan.FromHours(1); int packages = 0;
             List<string> installed = [];
             async Task Step() { await AutoUpdate.StepAsync(); await Frames(100); }
             try
@@ -263,7 +263,7 @@ public static partial class UiTests
                     if (u.AbsoluteUri == UpdateFeed.LatestRelease) return System.Text.Encoding.UTF8.GetBytes(answer);
                     packages++; return damaged ? [.. zip.Reverse()] : zip;
                 }));
-                (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered) = (() => idle, () => alone, () => metered);
+                (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered, AutoUpdate.FullScreen) = (() => idle, () => alone, () => metered, () => film);
                 Updater.Reset(); App.Config.UpdateTried = "";
                 // Either switch keeps it from doing anything.
                 (App.Config.LookForUpdates, App.Config.InstallUpdates) = (false, true); await Step(); True(Updater.State is UpdateState.Idle);
@@ -277,7 +277,18 @@ public static partial class UiTests
                 Updater.Reset(); damaged = false;
                 await Step(); await Step(); True(Updater.State is UpdateState.Ready); Equal(0, installed.Count);
                 busy = true; await Step(); Equal(0, installed.Count, "a recording"); busy = false;
-                idle = TimeSpan.FromSeconds(20); await Step(); Equal(0, installed.Count, "somebody works"); idle = TimeSpan.FromHours(1);
+                True(Toast.Current == 0, "nobody is there to read a message");
+                // Whoever works without a break learns of it once, and not in the middle of something else.
+                idle = TimeSpan.FromSeconds(20); film = true; await Step(); True(Toast.Current == 0, "a film"); film = false; busy = true; await Step(); True(Toast.Current == 0, "a recording"); busy = false;
+                Toast.Show("Something else", seconds: 60); await Step(); Equal("Something else", Message(), "another message stays"); Toast.Close();
+                foreach (var language in (AppLanguage[])[AppLanguage.Vietnamese, AppLanguage.English])
+                {
+                    L.SetLanguage(language); AutoUpdate.Reset(); await Step(); Save(Window("OpenMSnip"), "update-message-" + language); Toast.Close();
+                }
+                AutoUpdate.Reset(); await Step(); True(Message().Contains("Version 9.1.0 is ready"), Message()); Equal(0, installed.Count, "somebody works");
+                await Push(Window("OpenMSnip"), "Close"); await Step(); True(Toast.Current == 0, "it is said once");
+                AutoUpdate.Reset(); MainBar.OpenHidden(); await Step(); await Push(Window("OpenMSnip"), "Restart and install"); Equal("--toolbar-hidden", installed.Single()); Equal("", App.Config.UpdateTried); installed.Clear(); CloseAll(); await Frames();
+                idle = TimeSpan.FromHours(1);
                 alone = false; await Step(); Equal(0, installed.Count, "an open picture");
                 SettingsView.Show(SettingsPage.About); await Frames(200); Save(Newest, "update-automatic"); CloseAll();
                 alone = true; await Step(); Equal("--background", installed.Single()); Equal("9.1.0", App.Config.UpdateTried);
@@ -294,7 +305,7 @@ public static partial class UiTests
             {
                 (App.Config.LookForUpdates, App.Config.UpdateTried) = (false, ""); CloseAll(); Updater.Reset();
                 (Updater.Http, Updater.Target, Updater.Install, Updater.Busy, UpdateInstaller.Folder, Updater.Replaceable) = saved;
-                (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered) = savedAuto;
+                (AutoUpdate.SinceInput, AutoUpdate.Alone, AutoUpdate.Metered, AutoUpdate.FullScreen) = savedAuto;
                 Directory.Delete(root, true);
             }
         });

@@ -2,6 +2,12 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **A message tells when a new version is ready**, with a button that installs it at once. Before, a downloaded version waited without a word until nobody used the computer for a minute. It still installs itself then. The message comes once for each version, and not during a capture, a recording or a film.
+
 ## [0.3.6] - 2026-12-24
 
 ### Fixed
