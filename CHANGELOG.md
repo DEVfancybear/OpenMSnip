@@ -2,6 +2,16 @@
 
 All notable changes to OpenMSnip. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.6] - 2026-12-24
+
+### Fixed
+
+- **The toolbar can be seen when you control this computer from afar** with a program such as Chrome Remote Desktop, and when you share the screen. So can menus, messages, the bars of pins, the card after a capture, a shelf that stays open and the options before a recording. Windows had left them out of everything that reads the screen. They are now left out only while OpenMSnip itself takes a picture or records, so they are still not in your screenshots. The buttons during a recording can be seen from afar when they are beside the region. The frame of a recording and the bar of a scrolling screenshot still cannot be seen.
+
+### Changed
+
+- Screenshots by other programs can now show the toolbar.
+
 ## [0.3.5] - 2026-12-24
 
 ### Changed

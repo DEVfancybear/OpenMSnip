@@ -7,6 +7,7 @@ using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.LongShot;
 using OpenMSnip.Native;
+using OpenMSnip.Recording;
 using OpenMSnip.Services;
 using OpenMSnip.Settings;
 using static OpenMSnip.Tests.T;
@@ -225,6 +226,31 @@ public static partial class UiTests
                 await Push(StartBar, "Hide in the taskbar"); await Frames(200); True(Hidden(), "and can be hidden again");
             }
             finally { L.SetLanguage(AppLanguage.English); DelayedCapture.Cancel(tell: false); }
+        }));
+        await TestAsync("ui toolbar: whoever controls the computer from afar sees it, and only pictures of the program do not", () => WithRecorder(async _ =>
+        {
+            var real = Unseen.Set; var outside = new Dictionary<string, bool>(); Unseen.Set = (window, on) => outside[window.Title] = on;
+            const string toolbar = MainBar.Title, controls = "OpenMSnip Recording Controls", message = "OpenMSnip";
+            try
+            {
+                App.Config.ToolbarHintSeen = true; MainBar.Open(activate: false); await Frames(150); Toast.Show("Something to read", seconds: 60); await Frames(); True(!outside[toolbar] && !outside[message], "seen at first");
+                using (Unseen.ForPicture())
+                {
+                    True(outside[toolbar] && outside[message], "no part of a picture");
+                    Toast.Show("Something else", seconds: 60); True(outside[message], "nor is a message that comes just now");
+                    using (Unseen.ForPicture()) { }
+                    True(outside[toolbar], "the first picture is not finished yet");
+                }
+                True(!outside[toolbar] && !outside[message], "seen again");
+
+                var session = await Recorded(clip => clip.Dispose()); Toast.Show("While recording", seconds: 60); True(outside[message], "no part of a recording"); True(!outside[controls], "buttons beside the region can be reached");
+                using (Unseen.ForPicture()) True(outside[controls], "a picture during the recording"); True(!outside[controls]);
+                session.Finish(RecordingTarget.Edit); await WaitFor(() => !RecordingSession.IsActive, "the end"); True(!outside[message], "after the recording");
+
+                session = new RecordingSession(s_screen, s_screen.Bounds, clip => clip.Dispose()); True(!outside["OpenMSnip Recording Region"], "the options before the start"); session.Start();
+                await WaitFor(() => session.State == RecordingState.Recording, "the recording"); True(outside[controls], "buttons inside of the region"); session.Cancel(); await WaitFor(() => !outside[message], "after it was cancelled");
+            }
+            finally { Unseen.Set = real; MainBar.CloseWindow(); Toast.Close(); }
         }));
         await TestAsync("ui toolbar: it follows the language and the dark toolbars, and fits a small display", () => OnDesk(async () =>
         {

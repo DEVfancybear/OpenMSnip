@@ -37,7 +37,7 @@ sealed class PinPanel : Component
             Resizable = false, CornerPreference = WindowCornerPreference.None, Position = new Point(r.X / scale, r.Bottom / scale), Size = new Size(_size.Width + Shadow * 2, _size.Height + Shadow * 2),
         }) { Content = this };
         _window.Show();
-        _window.ExcludeFromCapture();
+        _window.LeaveOut();
         Place();
     }
 

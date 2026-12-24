@@ -45,7 +45,7 @@ public sealed class DelayedCapture
         }) { Content = view };
         _window.Show();
         _window.SetPhysicalBounds(_bounds);
-        _window.ExcludeFromCapture();
+        _window.LeaveOut();
         _escape = Application.Current!.Platform.HotKeys.Register(new GlobalHotKeyGesture(PhysicalKey.Escape, KeyModifiers.None), () => Cancel());
         Ui.Run("delay", async () =>
         {

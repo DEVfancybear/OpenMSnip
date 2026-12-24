@@ -52,7 +52,7 @@ public static class Toast
         s_settle = () => window.SetPhysicalBounds(Bounds = Place(display, (int)(width * display.Scale), (int)(height * display.Scale), swatch is null ? null : (pointer.X, pointer.Y), MainBar.Taken));
         s_settle();
         if (actions.Length == 0) window.SetClickThrough();
-        window.ExcludeFromCapture();
+        window.LeaveOut();
         if (kind == ToastKind.Busy) return version;
         double shown = seconds ?? (App.Config.ToastSeconds > 0 ? App.Config.ToastSeconds : 2.3);
         Leave(actions.Length > 0 && seconds is null ? Math.Clamp(shown * 2, 5, 12) : shown);

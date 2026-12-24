@@ -133,10 +133,15 @@ public sealed class CaptureSession
         var displays = prepared?.Select(p => p.Display).ToList() ?? Displays.All();
         if (displays.Count == 0) throw new InvalidOperationException("No display was found.");
         var shots = new Bitmap[displays.Count];
-        Parallel.For(0, displays.Count, i => shots[i] = prepared?[i].Shot ?? ScreenCapture.Capture(displays[i].Bounds));
-        long captured = clock.ElapsedMilliseconds;
-        if (windows is not null) Windows = windows;
-        else if (App.Config.AutoSnap != AutoSnapMode.Off) Windows = WindowFinder.Snapshot(App.Config.AutoSnap == AutoSnapMode.WindowAndControls);
+        long captured;
+        // What is missing in the pictures is missing in the list of windows as well.
+        using (prepared is null ? Unseen.ForPicture() : null)
+        {
+            Parallel.For(0, displays.Count, i => shots[i] = prepared?[i].Shot ?? ScreenCapture.Capture(displays[i].Bounds));
+            captured = clock.ElapsedMilliseconds;
+            if (windows is not null) Windows = windows;
+            else if (App.Config.AutoSnap != AutoSnapMode.Off) Windows = WindowFinder.Snapshot(App.Config.AutoSnap == AutoSnapMode.WindowAndControls);
+        }
         var underCursor = Displays.UnderCursor().Handle;
         int front = Math.Max(0, displays.Select(d => d.Handle).ToList().IndexOf(underCursor));
         for (int i = 0; i < displays.Count; i++)

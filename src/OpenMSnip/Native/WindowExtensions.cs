@@ -43,7 +43,9 @@ public static class WindowExtensions
         if (w.Hwnd() is var hwnd and not 0) Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
     }
 
-    /// <summary>Hides the window from screen captures and recordings (Windows 10 2004 or later).</summary>
+    /// <summary>Hides the window from screen captures and recordings (Windows 10 2004 or later), and so also from everybody who
+    /// controls this computer from afar. For windows that belong to a region being read; all others use <see cref="Unseen"/>.
+    /// </summary>
     public static bool ExcludeFromCapture(this Window w, bool exclude = true)
     {
         nint hwnd = w.Hwnd();
@@ -58,7 +60,7 @@ public static class WindowExtensions
     public static void ShowAgain(this Window w)
     {
         w.Show();
-        w.ExcludeFromCapture();
+        w.LeaveOut();
     }
 
     /// <summary>

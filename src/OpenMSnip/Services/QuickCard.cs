@@ -33,7 +33,7 @@ public static class QuickCard
         }) { Content = new QuickCardView(content, () => { if (s_window == window) Close(); }) };
         window.Show();
         window.SetPhysicalBounds(new PixelRect(d.WorkArea.X + d.WorkArea.Width - w - gap, d.WorkArea.Y + d.WorkArea.Height - h - gap, w, h));
-        window.ExcludeFromCapture();
+        window.LeaveOut();
     }
 
     public static void Close() { s_window?.Close(); s_window = null; }

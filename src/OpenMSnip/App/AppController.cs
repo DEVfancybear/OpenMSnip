@@ -135,11 +135,14 @@ public sealed partial class AppController(Action shutdown)
         }
     }
 
+    /// <summary>A display without the toolbar and the other windows that are no part of pictures.</summary>
+    static Bitmap Read(Display display) { using var unseen = Unseen.ForPicture(); return ScreenCapture.Capture(display.Bounds); }
+
     /// <summary>The whole display under the pointer.</summary>
     public void CaptureFullScreen(FullScreenOutput output)
     {
         var display = Displays.UnderCursor();
-        var shot = ScreenCapture.Capture(display.Bounds);
+        var shot = Read(display);
         DeliverFullScreen(new CaptureResult(output == FullScreenOutput.Save ? CaptureAction.QuickSave : CaptureAction.Copy, display, shot, new Rect(0, 0, display.LogicalSize.Width, display.LogicalSize.Height), [], new ExportOptions()), output);
     }
 
@@ -157,7 +160,7 @@ public sealed partial class AppController(Action shutdown)
     {
         if (CaptureSession.LastRegion is not { } region) { Run(GlobalAction.Capture); return; }
         var display = Displays.At(region.X + region.Width / 2, region.Y + region.Height / 2);
-        var shot = ScreenCapture.Capture(display.Bounds);
+        var shot = Read(display);
         Ui.Run("capture", () => DeliverAsync(new CaptureResult(CaptureAction.Copy, display, shot, display.ToLocal(region), [], new ExportOptions()), unseen: true));
     }
 

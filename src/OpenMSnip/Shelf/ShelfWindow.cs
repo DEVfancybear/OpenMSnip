@@ -87,7 +87,7 @@ public sealed class ShelfWindow : IDisposable
     }
 
     /// <summary>A shelf that stays would be in the way on every screenshot.</summary>
-    void Stand() => _window?.ExcludeFromCapture(IsKept || Always);
+    void Stand() { if (IsKept || Always) _window?.LeaveOut(); else _window?.LetIn(); }
 
     static PixelRect BoundsFor(int cards, Display d)
     {

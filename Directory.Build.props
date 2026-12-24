@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <Version>0.3.5</Version>
+    <Version>0.3.6</Version>
     <!-- A native build would share the threads of Windows with its shell, whose dialogs then can wait forever. -->
     <UseWindowsThreadPool>false</UseWindowsThreadPool>
     <AwAUIVersion>0.3.16</AwAUIVersion>

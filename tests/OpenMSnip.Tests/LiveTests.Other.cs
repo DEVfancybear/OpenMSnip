@@ -250,6 +250,8 @@ public static partial class LiveTests
             using var expected = ScreenCapture.Capture(region);
             void Clean(string when)
             {
+                using (var afar = ScreenCapture.Capture(region)) True(Difference(expected, afar) > 0.01, $"{when}: seen from afar");
+                using var unseen = Unseen.ForPicture();
                 using var seen = ScreenCapture.Capture(region);
                 int wrong = 0;
                 for (int y = 0; y < seen.Height; y += 2) for (int x = 0; x < seen.Width; x += 2) if (seen.Sample(x, y) != expected.Sample(x, y)) wrong++;
@@ -275,6 +277,7 @@ public static partial class LiveTests
                 for (int i = 0; i < 3; i++)
                 {
                     pins.Bar.Enter(pin); await Until("the bar of the pin", () => OwnWindow("OpenMSnip Pin Bar")); await Task.Delay(300);
+                    using (Unseen.ForPicture())
                     using (var seen = ScreenCapture.Capture(region))
                     {
                         int black = 0; for (int y = 0; y < seen.Height; y += 2) for (int x = 0; x < seen.Width; x += 2) if (seen.Sample(x, y) == new Rgb(0, 0, 0) && expected.Sample(x, y) != new Rgb(0, 0, 0)) black++;

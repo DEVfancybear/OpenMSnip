@@ -69,6 +69,7 @@ public static partial class Win32
     [LibraryImport("user32.dll")] public static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
     [LibraryImport("user32.dll")] public static unsafe partial int GetWindowTextW(nint hwnd, char* text, int max);
     [LibraryImport("user32.dll")] public static unsafe partial int GetClassNameW(nint hwnd, char* text, int max);
+    [LibraryImport("dwmapi.dll")] public static partial int DwmFlush();
     [LibraryImport("dwmapi.dll")] public static unsafe partial int DwmGetWindowAttribute(nint hwnd, uint attribute, void* value, uint size);
     [LibraryImport("user32.dll", SetLastError = true)] public static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, uint flags);
     [LibraryImport("user32.dll")] public static partial int SetForegroundWindow(nint hwnd);

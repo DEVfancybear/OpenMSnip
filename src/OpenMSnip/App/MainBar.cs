@@ -83,7 +83,7 @@ sealed class MainBar : Component
         _window.Show();
         if (hidden) _window.StateChanged += PlaceOnce; else _window.SetPhysicalBounds(bounds);
         AppIcon.Give(_window);
-        _window.ExcludeFromCapture();
+        _window.LeaveOut();
         Watch(true);
     }
 

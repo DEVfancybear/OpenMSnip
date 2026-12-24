@@ -34,6 +34,7 @@ public sealed class RecordingSession
     ScreenRecorder? _recorder;
     RecordingGuard? _guard;
     TaskCompletionSource? _skip;
+    IDisposable? _unseen;
     bool _closed;
 
     public RecordingState State { get; private set; }
@@ -109,6 +110,7 @@ public sealed class RecordingSession
         var recorder = s._recorder;
         s.Close();
         recorder?.Stop()?.Leave();
+        s._unseen?.Dispose();
     }
 
     // ---- region and options ----
@@ -123,7 +125,7 @@ public sealed class RecordingSession
         }) { Content = new RecordingSetup(this, _display, r => _region = Fit(_display, _display.ToPhysical(r))) };
         _setup.Show();
         _setup.SetPhysicalBounds(_display.Bounds);
-        _setup.ExcludeFromCapture();
+        _setup.LeaveOut();
         _setup.ForceForeground();
         Changed?.Invoke();
     }
@@ -147,7 +149,6 @@ public sealed class RecordingSession
         }) { Content = _bar };
         _panel.Show();
         PlacePanel();
-        _panel.ExcludeFromCapture();
     }
 
     void PlacePanel()
@@ -155,7 +156,10 @@ public sealed class RecordingSession
         if (_panel is not { IsClosed: false } panel) return;
         var size = _bar!.Size;
         panel.Resize(size);
-        panel.SetPhysicalBounds(PlaceBelow(_display, _region, (int)(size.Width * _display.Scale), (int)(size.Height * _display.Scale)));
+        var place = PlaceBelow(_display, _region, (int)(size.Width * _display.Scale), (int)(size.Height * _display.Scale));
+        panel.SetPhysicalBounds(place);
+        // Beside the region it cannot get into the recording, and somebody who controls this computer from afar has to reach its buttons.
+        panel.LeaveOut(recordings: WindowFinder.Intersect(place, _region) is { Width: > 0, Height: > 0 });
     }
 
     void Set(RecordingState state)
@@ -196,6 +200,7 @@ public sealed class RecordingSession
         if (_closed || State != RecordingState.Countdown) return;
         CloseLive();
         _panel?.Close();
+        _unseen?.Dispose();
         OpenSetup();
         SkipCountdown();
     }
@@ -204,6 +209,7 @@ public sealed class RecordingSession
     {
         if (_closed || State != RecordingState.Ready) return;
         _setup!.Close();
+        _unseen = Unseen.ForRecording();
         _frame = new RecordingFrame(_display, _region);
         _hud = new InteractionHud(_display, _region);
         State = RecordingState.Countdown;
@@ -314,7 +320,7 @@ public sealed class RecordingSession
             s_finishing++;
             try
             {
-                if (await Task.Run(recorder.Stop) is not { } clip) { Toast.Show(notice ?? L.T("Nothing was recorded"), ToastKind.Info); return; }
+                if (await StopAsync(recorder) is not { } clip) { Toast.Show(notice ?? L.T("Nothing was recorded"), ToastKind.Info); return; }
                 if (target != RecordingTarget.Edit && await Deliver(clip, target, notice))
                 {
                     clip.Frames.Settle();
@@ -356,11 +362,11 @@ public sealed class RecordingSession
         if (_closed) return;
         var recorder = _recorder;
         Close();
-        if (recorder is null) return;
+        if (recorder is null) { _unseen?.Dispose(); return; }
         var edit = _edit;
         Ui.Run("record", async () =>
         {
-            if (await Task.Run(recorder.Stop) is not { } clip) return;
+            if (await StopAsync(recorder) is not { } clip) return;
             clip.Frames.Settle();
             if (clip.Frames.Duration < 2000) { clip.Dispose(); return; }
             Forget();
@@ -381,6 +387,12 @@ public sealed class RecordingSession
     /// <summary>The last discarded recording, as long as it can still be brought back.</summary>
     static Clip? s_discarded;
     static void Forget() { s_discarded?.Dispose(); s_discarded = null; }
+
+    /// <summary>The other windows of the program come back to the screens of others only after the last frame.</summary>
+    async Task<Clip?> StopAsync(ScreenRecorder recorder)
+    {
+        try { return await Task.Run(recorder.Stop); } finally { _unseen?.Dispose(); }
+    }
 
     /// <summary>Everything that is on the screen only while recording.</summary>
     void CloseLive()

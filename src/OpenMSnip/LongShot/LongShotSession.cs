@@ -53,6 +53,7 @@ public sealed class LongShotSession
     readonly Window _barWindow, _previewWindow;
     readonly nint[] _tools;
     readonly Task _capture;
+    readonly IDisposable _unseen;
     PixelRect _region;
     bool _closed;
 
@@ -97,6 +98,7 @@ public sealed class LongShotSession
         s_current = this;
         (_display, _region, _completed) = (display, region, completed);
         (_stitcher, _plan) = (new ScrollStitcher(), ScrollPlan.Exact(region));
+        _unseen = Unseen.ForRecording();
         _frame = new LongShotFrame(this);
         _bar = new LongShotBar(this);
         _barWindow = Tool("OpenMSnip Scrolling Screenshot", LongShotBar.Size, _bar);
@@ -523,6 +525,7 @@ public sealed class LongShotSession
         _frame.Close();
         _barWindow.Close();
         _previewWindow.Close();
+        _unseen.Dispose();
         Changed?.Invoke();
         // The capture thread may still be in the middle of a frame.
         _ = _capture.ContinueWith(_ => { _stage.Dispose(); _wake.Dispose(); Services.Housekeeping.WorkEnded(); }, TaskScheduler.Default);

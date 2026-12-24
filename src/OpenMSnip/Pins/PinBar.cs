@@ -47,7 +47,7 @@ sealed class PinBar : Component
             _window.Closed += _ => { _window = null; _pin = null; Tip.Hide(); };
             _window.Show();
             // The bar is no part of the picture that somebody may want to capture.
-            _window.ExcludeFromCapture();
+            _window.LeaveOut();
             Follow(pin);
         }
         Raise(pin);
@@ -180,7 +180,7 @@ static class Tip
         window.Show();
         window.Place(bounds, s);
         window.SetClickThrough();
-        window.ExcludeFromCapture();
+        window.LeaveOut();
     }
 
     sealed class TipView(string text) : Component

@@ -114,7 +114,7 @@ public sealed class FloatingMenu
     /// <summary>Calls back when the person goes on in another window.</summary>
     internal void WhenLeft(Action left) => _window.Deactivated += _ => { if (IsOpen && !_closing) left(); };
 
-    internal void HideFromCaptures() => _view.Hidden = _window.ExcludeFromCapture();
+    internal void HideFromCaptures() { _window.LeaveOut(); _view.Hidden = true; }
 
     /// <summary>The menu or one of its submenus is at this place of the screen.</summary>
     internal bool Covers(int x, int y) => IsOpen && (WindowFinder.Contains(Bounds, x, y) || _view.Child?.Covers(x, y) == true);
