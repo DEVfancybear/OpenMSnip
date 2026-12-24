@@ -21,6 +21,7 @@ for (int i = 0; i < args.Length; i++)
     }
 
 var clock = Stopwatch.StartNew();
+TestHome.Open(live ? "openmsnip-live" : "openmsnip-test");
 if (live)
 {
     // Like the program itself: drag and drop needs a single-threaded apartment.
@@ -54,6 +55,7 @@ PinTests.Run();
 CropTests.Run();
 await MemoryTests.RunAsync();
 await UiTests.RunAsync();
+Directory.Delete(TestHome.Folder, true);
 if (times) foreach (var (name, seconds) in T.Times.OrderByDescending(t => t.Seconds).Take(25)) Console.WriteLine($"{seconds,6:0.0} s  {name}");
 Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
 return T.Failed == 0 ? 0 : 1;

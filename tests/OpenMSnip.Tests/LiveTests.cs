@@ -23,19 +23,16 @@ namespace OpenMSnip.Tests;
 /// </summary>
 public static partial class LiveTests
 {
-    static string s_home = "";
+    static string Home => TestHome.Folder;
 
     public static void Run()
     {
-        s_home = Directory.CreateTempSubdirectory("openmsnip-live").FullName;
-        AppConfig.Directory = Path.Combine(s_home, "config");
-        Log.Directory = Path.Combine(s_home, "logs");
         var platform = DesktopPlatform.Create();
         Ui.Initialize(platform);
         AwAppBuilder.Create().UsePlatform(platform).UseGpuRenderer().UseShutdownMode(ShutdownMode.OnExplicitShutdown).Run<LiveApp>([]);
         (platform as IDisposable)?.Dispose();
         if (Failed > 0 && File.Exists(Log.FilePath)) Console.WriteLine("--- log\n" + File.ReadAllText(Log.FilePath));
-        try { Directory.Delete(s_home, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { Directory.Delete(Home, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public sealed class LiveApp : Application
@@ -49,8 +46,7 @@ public static partial class LiveTests
             try
             {
                 clipboard = ClipboardBackup.Take();
-                App.Config.SaveDirectory = Path.Combine(s_home, "shots");
-                FrameSpool.Folder = Path.Combine(s_home, "recordings");
+                App.Config.SaveDirectory = Path.Combine(Home, "shots");
                 App.Config.HotKeysEnabled = false;
                 App.Config.ShelfTrigger = ShelfTrigger.ManualOnly;
                 App.Config.SelectionBarEnabled = false;

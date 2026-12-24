@@ -287,6 +287,13 @@ public static partial class CoreTests
             Equal("OpenMSnip-20260304-050607.png", FilenameTemplate.Render("CON", at, 1, 1, "png"));
             True(!FilenameTemplate.Render(@"..\..\x", at, 1, 1, "png").Contains(".."));
         });
+        Test("log: tests stay away from the files of the user", () =>
+        {
+            foreach (var folder in (string[])[Log.Directory, AppConfig.Directory, UpdateInstaller.Folder, FrameSpool.Folder]) True(folder.StartsWith(TestHome.Folder + Path.DirectorySeparatorChar), folder);
+            var mark = Guid.NewGuid().ToString("N");
+            Log.Info("test", mark);
+            True(File.ReadAllText(Path.Combine(TestHome.Folder, "logs", "openmsnip.log")).Contains(mark));
+        });
         Test("log: secrets are masked", () => { var s = Log.Mask("key sk-abcdef123456 for a.b@example.com"); True(!s.Contains("abcdef")); True(!s.Contains("example")); });
     }
 }

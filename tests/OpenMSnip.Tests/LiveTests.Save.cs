@@ -34,7 +34,7 @@ public static partial class LiveTests
         {
             await Target.Set();
             using var picture = ScreenCapture.Capture(region);
-            var folder = Directory.CreateDirectory(Path.Combine(s_home, "chosen")).FullName;
+            var folder = Directory.CreateDirectory(Path.Combine(Home, "chosen")).FullName;
             // Typed name with extension; name without one; another type from the list; and cancelled.
             Equal(Path.Combine(folder, "ảnh một.png"), await SaveAs(Path.Combine(folder, "ảnh một.png")));
             await UiTests.CheckSaved(Path.Combine(folder, "ảnh một.png"), picture, ExportFormat.Png);

@@ -57,7 +57,7 @@ public static partial class LiveTests
 
         OtherProgram(string file, int x, int y)
         {
-            var script = Path.Combine(s_home, "partner.ps1");
+            var script = Path.Combine(Home, "partner.ps1");
             File.WriteAllText(script, Script);
             var start = new ProcessStartInfo("powershell.exe") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in (string[])["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script, x.ToString(), y.ToString(), file, Environment.ProcessId.ToString()]) start.ArgumentList.Add(a);
@@ -126,7 +126,7 @@ public static partial class LiveTests
             int peak = samples.Max(Math.Abs), last = Array.FindLastIndex(samples, s => s != 0) / 2;
             Console.WriteLine($"     microphone level {peak / 327.67:0.0} %, sound until {last * 1000 / AudioTrack.Rate} ms{(peak == 0 ? " (muted?)" : "")}");
             if (peak > 0) True(last > AudioTrack.Rate * 1.2, "sound over the whole length");
-            var path = Path.Combine(s_home, "microphone.mp4");
+            var path = Path.Combine(Home, "microphone.mp4");
             await ClipExporter.ExportAsync(clip, new ClipPlan(0, clip.Frames.Duration, 1, 15), RecordingFormat.Mp4, true, path, null, default);
             var profile = await global::Windows.Media.MediaProperties.MediaEncodingProfile.CreateFromFileAsync(await global::Windows.Storage.StorageFile.GetFileFromPathAsync(path));
             True(profile.Audio is { SampleRate: AudioTrack.Rate, ChannelCount: 2 }, "the video has a sound track");
@@ -357,7 +357,7 @@ public static partial class LiveTests
 
     static async Task WithOtherProgram()
     {
-        var file = Path.Combine(s_home, "from the other program.txt");
+        var file = Path.Combine(Home, "from the other program.txt");
         File.WriteAllText(file, "x");
         var area = Displays.At(Target.Bounds.X, Target.Bounds.Y).WorkArea;
         OtherProgram? other = null;

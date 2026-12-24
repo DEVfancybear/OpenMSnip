@@ -21,12 +21,8 @@ public static partial class UiTests
     public static Task RunAsync()
     {
         if (T.Filter is { } filter && !filter.StartsWith("ui")) return Task.CompletedTask;
-        var home = Directory.CreateTempSubdirectory("openmsnip-test").FullName;
-        AppConfig.Directory = Path.Combine(home, "config");
-        Log.Directory = Path.Combine(home, "logs");
-        FrameSpool.Folder = Path.Combine(home, "recordings");
         // Pictures for other programs are named after the second: runs side by side would write and delete the same files.
-        Environment.SetEnvironmentVariable("TMP", Directory.CreateDirectory(Path.Combine(home, "temp")).FullName);
+        Environment.SetEnvironmentVariable("TMP", Directory.CreateDirectory(Path.Combine(TestHome.Folder, "temp")).FullName);
         s_platform = new HeadlessPlatform();
         // The programs, the mouse and the clipboard of the user are out of reach for every test.
         OtherPrograms.Current = new FakePrograms { HasClipboard = false };
@@ -34,7 +30,6 @@ public static partial class UiTests
         // The size of windows must not depend on the computer that runs the tests.
         Displays.Simulated = [new Display(1, "test", new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1040), 1, true)];
         AwAppBuilder.Create().UsePlatform(s_platform).UseShutdownMode(ShutdownMode.OnExplicitShutdown).Run<TestApp>([]);
-        Directory.Delete(home, true);
         return Task.CompletedTask;
     }
 

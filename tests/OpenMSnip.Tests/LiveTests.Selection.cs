@@ -93,7 +93,7 @@ public static partial class LiveTests
     static async Task SelectionTests()
     {
         const string first = "Selected words in a program\nand a second line", second = "Đã thay bằng tiếng Việt\nvà dòng thứ hai";
-        var folder = Directory.CreateDirectory(Path.Combine(s_home, "programs")).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(Home, "programs")).FullName;
         string Unique(string name) => $"openmsnip-{name}-{Environment.ProcessId}";
 
         static string? Lines(SelectionReading.Selected? selection) => selection?.Text.Trim().ReplaceLineEndings("\n");
