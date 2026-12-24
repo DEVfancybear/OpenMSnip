@@ -32,7 +32,7 @@ if (live)
     ui.SetApartmentState(ApartmentState.STA);
     ui.Start();
     done.Wait();
-    Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed in {clock.Elapsed.TotalSeconds:0.0} s");
+    Console.WriteLine($"\n{T.Passed} passed, {T.Failed} failed{(T.Skipped > 0 ? $", {T.Skipped} skipped" : "")} in {clock.Elapsed.TotalSeconds:0.0} s");
     return T.Failed == 0 ? 0 : 1;
 }
 CoreTests.Run();
@@ -64,7 +64,7 @@ namespace OpenMSnip.Tests
 {
     public static class T
     {
-        public static int Passed, Failed;
+        public static int Passed, Failed, Skipped;
         public static int Part, Parts = 1;
         public static string? Filter, Output;
         public static readonly List<(string Name, double Seconds)> Times = [];
@@ -89,6 +89,7 @@ namespace OpenMSnip.Tests
             if (!Wants(name)) return;
             var clock = Stopwatch.StartNew();
             try { await body(); Passed++; }
+            catch (SkipException e) { Skipped++; Console.WriteLine($"SKIP {name}\n     {e.Message}"); }
             catch (Exception e) { Fail(name, e); }
             Times.Add((name, clock.Elapsed.TotalSeconds));
         }
@@ -116,4 +117,7 @@ namespace OpenMSnip.Tests
     }
 
     public sealed class AssertException(string message) : Exception(message);
+
+    /// <summary>The surroundings do not allow this test. It says so instead of failing or passing.</summary>
+    public sealed class SkipException(string message) : Exception(message);
 }

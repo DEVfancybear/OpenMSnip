@@ -319,6 +319,9 @@ public static partial class LiveTests
             try
             {
                 Shortcut.StartMenu.Set(true); True(Shortcut.StartMenu.IsThere);
+                // An app from the Store, such as the terminal of an assistant, keeps what its programs write in %APPDATA% to itself.
+                var place = PlaceOnDisk(Directory.GetFiles(Shortcut.StartMenu.Folder).Single());
+                if (!place.StartsWith(Shortcut.StartMenu.Folder, StringComparison.OrdinalIgnoreCase)) throw new SkipException($"Windows cannot see the shortcut, because it was put into {Path.GetDirectoryName(place)}. Start the tests from an ordinary terminal.");
                 bool listed = false;
                 for (var clock = System.Diagnostics.Stopwatch.StartNew(); !listed && clock.Elapsed.TotalSeconds < 40;)
                 {
@@ -456,6 +459,18 @@ public static partial class LiveTests
             finally { App.Config.ShelfTrigger = ShelfTrigger.ManualOnly; }
         });
     }
+
+    /// <summary>Where a file really is.</summary>
+    static unsafe string PlaceOnDisk(string file)
+    {
+        using var handle = File.OpenHandle(file);
+        var path = stackalloc char[1024];
+        uint length = GetFinalPathNameByHandleW(handle.DangerousGetHandle(), path, 1024, 0);
+        True(length is > 4 and < 1024, "the place of the file");
+        return new string(path, 4, (int)length - 4); // without the "\\?\" in front
+    }
+
+    [LibraryImport("kernel32.dll")] private static unsafe partial uint GetFinalPathNameByHandleW(nint file, char* path, uint length, uint flags);
 
     static uint? TrayIcon(nint window)
     {

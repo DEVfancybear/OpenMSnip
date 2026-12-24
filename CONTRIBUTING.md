@@ -35,7 +35,7 @@ dotnet run --project tests/OpenMSnip.Tests -- --live
 
 The first line runs everything that works without a screen; `scripts/test.ps1` runs the same in several parts at once. A name filter works with all of them, and `--out` keeps pictures of the windows.
 
-`--live` uses the real desktop for some minutes: it opens a window of its own, captures, records, scrolls, pins and translates in it, and drags files to and from a small helper window. It waits until nobody uses mouse and keyboard, moves the mouse, sends a few English sentences to Google, listens to the microphone for two seconds without keeping the sound, and puts the clipboard back at the end.
+`--live` uses the real desktop for some minutes: it opens a window of its own, captures, records, scrolls, pins and translates in it, and drags files to and from a small helper window. It waits until nobody uses mouse and keyboard, moves the mouse, sends a few English sentences to Google, listens to the microphone for two seconds without keeping the sound, and puts the clipboard back at the end. Start it from an ordinary terminal: inside an app from the Store, Windows does not see what the tests put into the Start menu, and that test is skipped.
 
 Every push is built and tested on GitHub, once as usual and once as native code.
 
