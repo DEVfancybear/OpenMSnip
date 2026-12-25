@@ -81,6 +81,27 @@ static class SelectionTests
             // What did not exist then has its usual value.
             True(old.SelectionBarCopies && old.SmartPaste); Equal(QuickAccessMode.SaveOnly, AppConfig.Parse("{}").QuickAccess);
         });
+        Test("letters: commands reach the window in front before other programs, everything else goes its way", () =>
+        {
+            const int A = 0x41, W = 0x57, Ctrl = 0x11, Alt = 0x12, Win = 0x5B;
+            List<string> posted = []; HashSet<int> down = []; nint front = 7; bool typing = false; long now = 0;
+            var keys = new OpenMSnip.Native.LetterKeys(w => w is 7 or 8 && !typing) { IsDown = down.Contains, Now = () => now, Front = () => front, Post = (w, m, k, d) => posted.Add($"{w} {(m == 0x100 ? "down" : "up")} {(char)k} {(uint)d:x8}") };
+            string Do(int key, bool up = false) { posted.Clear(); bool taken = keys.Takes(key, 0x1E, false, up); return (taken ? "taken" : "passed") + string.Concat(posted.Select(p => ", " + p)); }
+            Equal("taken, 7 down A 001e0001", Do(A)); Equal("taken, 7 down A 401e0001", Do(A), "held"); Equal("taken, 7 up A c01e0001", Do(A, up: true)); Equal("passed", Do(A, up: true), "not twice");
+            // Telex and VNI also use digits and brackets.
+            foreach (int key in new[] { 0x30, 0x39, 0xDB, 0xDD, 0xBA }) { True(Do(key).StartsWith("taken", StringComparison.Ordinal), $"{key:x}"); Do(key, up: true); }
+            foreach (int key in new[] { 0x08, 0x0D, 0x1B, 0x20, 0x25, 0x10, 0x70, 0xE7, 0x60 }) { Equal("passed", Do(key), $"{key:x}"); Equal("passed", Do(key, up: true)); }
+            foreach (int held in new[] { Ctrl, Alt, Win }) { down.Add(held); Equal("passed", Do(W)); Equal("passed", Do(W, up: true)); down.Clear(); }
+            typing = true; Equal("passed", Do(W)); Equal("passed", Do(W, up: true)); typing = false;
+            front = 9; Equal("passed", Do(W), "another program"); Equal("passed", Do(W, up: true)); front = 7;
+            // The key of the shortcut that opened the capture is still down: whoever got its beginning gets its end.
+            down.Add(W); Equal("passed", Do(W)); down.Clear(); Equal("passed", Do(W, up: true));
+            // The other way round nobody sees the rest of a key that was handed over.
+            Do(A); typing = true; Equal("taken", Do(A)); Equal("taken, 7 up A c01e0001", Do(A, up: true)); typing = false;
+            Do(A); front = 9; Equal("taken", Do(A)); Equal("taken, 7 up A c01e0001", Do(A, up: true)); front = 8; Equal("taken, 8 down A 001e0001", Do(A)); Do(A, up: true);
+            // A key that opened another window does nothing there while it is held. Without its end it counts again after a while.
+            front = 7; Do(A); front = 8; now += 1000; Equal("taken", Do(A)); now += 1000; Equal("taken", Do(A)); now += 2000; Equal("taken, 8 down A 001e0001", Do(A)); Do(A, up: true);
+        });
         Test("speech: the voice chosen in Windows reads its own language", () =>
         {
             (string Id, string Language)[] voices = [("david", "en-US"), ("zira", "en-US"), ("huihui", "zh-CN"), ("hanhan", "zh-TW"), ("an", "vi-VN")];

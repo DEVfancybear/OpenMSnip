@@ -8,6 +8,7 @@ using OpenMSnip.Controls;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
 using OpenMSnip.Ocr;
+using OpenMSnip.Pictures;
 using OpenMSnip.Pins;
 using OpenMSnip.Recording;
 using OpenMSnip.Services;
@@ -273,6 +274,31 @@ public static partial class UiTests
                 }
                 await Stroke(w, PhysicalKey.KeyZ); await Stroke(w, PhysicalKey.Escape); True(CaptureSession.IsActive, "Esc closes the ruler first");
             }, select: false);
+        });
+
+        await TestAsync("ui keys: letters are commands unless a text is typed", async () =>
+        {
+            await After(async w =>
+            {
+                w.SendActivated(true); True(LetterKeys.IsTyping == false, "a region"); await Stroke(w, PhysicalKey.KeyR); await Drag(w, new Point(250, 200), new Point(300, 240)); True(LetterKeys.IsTyping == false, "a drawing tool");
+                await Stroke(w, PhysicalKey.KeyW); True(LetterKeys.IsTyping == false, "the text tool alone"); await Click(w, new Point(330, 300)); await Frames(100); True(LetterKeys.IsTyping == true, "a text");
+                w.TypeText("abc"); await Stroke(w, PhysicalKey.Enter); await Frames(100); True(LetterKeys.IsTyping == false, "the text is done");
+                await Stroke(w, PhysicalKey.Escape); await Push(w, "Rounded corners"); True(LetterKeys.IsTyping == false, "a button");
+                await Click(w, Named(w, "Corner radius in percent").GetBoundingClientRect().Center); True(LetterKeys.IsTyping == true, "a field"); await Stroke(w, PhysicalKey.Escape); await Frames(100); True(LetterKeys.IsTyping == false, "the field is closed");
+            });
+            True(LetterKeys.IsTyping is null, "no capture");
+
+            // The other windows whose letters are commands: a pin, the editor, the viewer, a recording and joined pictures.
+            var pins = App.Controller.Pins;
+            var pin = await Opened(() => pins.Pin(Desktop(300, 200), 1, new PixelRect(400, 300, 300, 200))); pin.SendActivated(true); await Click(pin, new Point(60, 60));
+            Equal(false, LetterKeys.IsTyping, "a pin"); pin.SendActivated(false); Equal(null, LetterKeys.IsTyping, "another program is in front"); pin.SendActivated(true); Equal(false, LetterKeys.IsTyping, "the pin again"); pins.CloseAll(); await Frames(200); Equal(null, LetterKeys.IsTyping, "the pin is closed");
+            var editor = await Opened(() => PictureEditor.Show(Desktop(600, 400), 1)); editor.SendActivated(true); await Frames(200); Equal(false, LetterKeys.IsTyping, "the editor");
+            await Stroke(editor, PhysicalKey.KeyW); await Click(editor, new Point(450, 300)); await Frames(100); Equal(true, LetterKeys.IsTyping, "a text in the editor");
+            await Stroke(editor, PhysicalKey.Escape); await Frames(100); Equal(false, LetterKeys.IsTyping, "the text is left"); editor.Close(); await Frames(200); Equal(null, LetterKeys.IsTyping, "the editor is closed");
+            var viewer = await Opened(() => PictureViewer.Show([new PictureItem("a", () => Task.FromResult<Bitmap?>(Desktop(300, 200)))])); viewer.SendActivated(true); await Frames(200);
+            Equal(false, LetterKeys.IsTyping, "the viewer"); viewer.Close(); await Frames(200); Equal(null, LetterKeys.IsTyping, "the viewer is closed");
+            var clip = await Opened(() => ClipEditor.Show(ThreeColors())); clip.SendActivated(true); await Frames(200); Equal(false, LetterKeys.IsTyping, "a recording"); clip.Close(); await Frames(200);
+            var joined = await Opened(() => OpenMSnip.Shelf.CollageView.Show([])); joined.SendActivated(true); await Frames(200); Equal(false, LetterKeys.IsTyping, "joined pictures"); joined.Close(); await Frames(200); Equal(null, LetterKeys.IsTyping, "all are closed");
         });
 
         await TestAsync("ui actions: corners, watermark and text background", async () =>

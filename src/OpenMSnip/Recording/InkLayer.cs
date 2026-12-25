@@ -35,6 +35,7 @@ sealed class InkLayer : IDisposable
             Title = "OpenMSnip Drawing", Decorations = WindowDecorations.None, TransparentBackground = true, Topmost = true, ShowInTaskbar = false, ShowActivated = false, Resizable = false,
             CornerPreference = WindowCornerPreference.None, Size = size, Position = new Point(region.X / display.Scale, region.Y / display.Scale),
         }) { Content = _view };
+        LetterKeys.Serve(_window);
         _window.Show();
         _window.SetPhysicalBounds(region);
         _window.SetClickThrough();

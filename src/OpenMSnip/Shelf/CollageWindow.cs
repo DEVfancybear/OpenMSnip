@@ -43,6 +43,7 @@ public sealed partial class CollageView : Component
     {
         var view = new CollageView(images);
         var window = ToolWindow.Show(L.T("Join pictures"), view, new Size(1060, 700), min: new Size(820, 540));
+        LetterKeys.Serve(window);
         window.ClosingRequested += view.Closing;
         if (images.Count == 0) view.AddItems(Library.History.Items.Take(RecentAtStart).Reverse());
         return window;

@@ -4,6 +4,7 @@ using AwAUI.Platform;
 using OpenMSnip.Capture;
 using OpenMSnip.Core;
 using OpenMSnip.Native;
+using OpenMSnip.Pictures;
 using OpenMSnip.Services;
 using static OpenMSnip.Tests.T;
 
@@ -125,6 +126,32 @@ public static partial class LiveTests
             }
             finally { MainBar.CloseWindow(); App.Config.WindowPlaces.Remove("toolbar"); }
         });
+        await Live("live mouse: letters are commands in a pin and in the editor, whatever watches the keyboard", async () =>
+        {
+            using var other = new Stranger();
+            try
+            {
+                await Target.Set();
+                var pin = App.Controller.Pins.Pin(ScreenCapture.Capture(region), 1, region); nint own = pin.Window.Hwnd();
+                pin.Window.ForceForeground(); await PostDrag(own, new PixelRect(region.X + 200, region.Y + 150, 0, 0)); await Until("the keyboard for the pin", () => Win32.GetForegroundWindow() == own && LetterKeys.IsTyping == false);
+                var size = pin.Content.Image.Size;
+                await PressIn(own, (ushort)'R'); await Until("the turned pin", () => pin.Content.Image.Size == new PixelSize(size.Height, size.Width));
+                var turned = pin.Content.Image; await PressIn(own, (ushort)'F'); await Until("the mirrored pin", () => pin.Content.Image != turned);
+                True(!other.Saw('R', 'F'), "commands stay in the pin"); App.Controller.Pins.CloseAll();
+
+                PictureEditor.Show(ScreenCapture.Capture(region), 1); nint editor = await Until("the editor", () => OwnWindow(L.T("Edit picture")));
+                await Until("the keyboard for the editor", () => Win32.GetForegroundWindow() == editor && LetterKeys.IsTyping == false); await Task.Delay(400);
+                var r = BoundsOf(editor); int x = r.X + r.Width / 2, y = r.Y + r.Height / 2;
+                await PressIn(editor, (ushort)'A'); await PostDrag(editor, new PixelRect(x - 100, y - 60, 160, 20));
+                // Shift goes the usual way and the letter does not, but together they still are the ellipse. The picture is for the eye.
+                await PressIn(editor, Shift, (ushort)'R'); await PostDrag(editor, new PixelRect(x + 90, y - 60, 80, 50));
+                await PressIn(editor, (ushort)'W'); await PostDrag(editor, new PixelRect(x - 60, y + 40, 0, 0)); await Task.Delay(200);
+                True(LetterKeys.IsTyping == true, "W chose the text tool"); True(!other.Saw('A', 'W'), "commands stay in the editor");
+                foreach (char c in "VIEETJ") await PressIn(editor, c); await Task.Delay(300); True(other.SawAll("VIETJ"), "a text goes through the programs for typing");
+                using (var look = ScreenCapture.Capture(r)) Keep(look, "editor-typing");
+            }
+            finally { App.Controller.Pins.CloseAll(); foreach (var w in AwAUI.UI.Application.Current!.WindowManager!.Windows.ToList()) if (w.Title == L.T("Edit picture")) w.Close(); }
+        });
         await Live("live mouse: a capture from the first key to the last", async () =>
         {
             await Target.Set();
@@ -163,12 +190,15 @@ public static partial class LiveTests
                 using (var copied = await ClipboardImage(untouched)) Equal(0.0, Difference(expected, copied), "a drag with the real mouse, Ctrl+C");
                 await Until("the end of the capture", () => !CaptureSession.IsActive);
 
-                // An arrow is bent, and a text points at something. The picture is for the eye. Programs for typing
-                // Vietnamese join letters that are pressed one after the other, so these go to the window directly.
+                // An arrow is bent, and a text points at something. The picture is for the eye. Programs for typing Vietnamese
+                // join letters that are pressed one after the other: they must not see commands, but the letters of a text.
+                using var other = new Stranger();
                 own = await Capture(); untouched = Win32.GetClipboardSequenceNumber();
-                await PostKey(own, (ushort)'A'); await PostDrag(own, new PixelRect(region.X + 60, region.Y + 60, 240, 20));
+                await PressIn(own, (ushort)'A'); await PostDrag(own, new PixelRect(region.X + 60, region.Y + 60, 240, 20));
                 await PostDrag(own, new PixelRect(region.X + 180, region.Y + 70, 0, 60));
-                await PostKey(own, (ushort)'W'); await PostDrag(own, new PixelRect(region.X + 60, region.Y + 260, 120, -60));
+                await PressIn(own, (ushort)'W'); await PostDrag(own, new PixelRect(region.X + 60, region.Y + 260, 120, -60));
+                True(LetterKeys.IsTyping == true, "W chose the text tool"); True(!other.Saw('A', 'W'), "commands stay in the capture");
+                foreach (char c in "VIEETJ") await PressIn(own, c); True(other.SawAll("VIETJ"), "a text goes through the programs for typing"); PostMessageW(own, 0x102, ' ', 1);
                 foreach (char c in "Look here") PostMessageW(own, 0x102, c, 1); await Task.Delay(300); using (var middle = ScreenCapture.Capture(region)) Keep(middle, "marks-typing");
                 await PostKey(own, 13); await Task.Delay(100); await PostKey(own, 27); await Task.Delay(100); await PressIn(own, Ctrl, (ushort)'C');
                 using (var copied = await ClipboardImage(untouched)) { Keep(copied, "marks"); True(Difference(expected, copied) is > 0.005 and < 0.3, $"{Difference(expected, copied)}"); }

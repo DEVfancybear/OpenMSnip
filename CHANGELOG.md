@@ -4,6 +4,12 @@ All notable changes to OpenMSnip. The format is based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-25
+
+### Fixed
+
+- **Letter shortcuts work while a program for typing Vietnamese is running**, such as VKey. It joined two letters that were pressed one after the other: A and then W did not choose the text tool, and the chosen mark could be deleted. Captures, pins, the picture editor and viewer, drawing on a recording, the recording editor and joined pictures now get letters, digits and signs before such programs. Texts are typed with them as before.
+
 ## [0.4.0] - 2026-12-25
 
 This version catches up with the original MSnip for macOS.

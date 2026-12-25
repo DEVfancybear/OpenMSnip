@@ -93,6 +93,7 @@ public static partial class Win32
     [LibraryImport("user32.dll")] public static partial int UnhookWindowsHookEx(nint hook);
     [LibraryImport("user32.dll")] public static partial nint CallNextHookEx(nint hook, int code, nuint w, nint l);
     [LibraryImport("user32.dll")] public static unsafe partial int GetMessageW(MSG* msg, nint hwnd, uint min, uint max);
+    [LibraryImport("user32.dll")] public static partial int PostMessageW(nint window, uint msg, nuint w, nint l);
     [LibraryImport("user32.dll")] public static partial int PostThreadMessageW(uint thread, uint msg, nuint w, nint l);
     [LibraryImport("kernel32.dll")] public static partial uint GetCurrentThreadId();
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);

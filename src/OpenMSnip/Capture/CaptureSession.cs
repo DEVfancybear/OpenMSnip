@@ -155,6 +155,7 @@ public sealed class CaptureSession
             }) { Content = view };
             _overlays.Add((window, view));
             window.Closed += _ => Cancel();
+            LetterKeys.Serve(window);
             window.Show();
             window.SetPhysicalBounds(d.Bounds);
         }

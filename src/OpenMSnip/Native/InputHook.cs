@@ -90,14 +90,17 @@ public sealed class InputHook : IDisposable
         {
             // SAFETY: see above.
             var info = unsafe(*(Win32.KBDLLHOOKSTRUCT*)data);
-            // Keys that the app presses itself are no input of the user.
-            if (info.dwExtraInfo != InputSimulator.Mark && s_lastKey != (info.time, info.vkCode, message))
-            {
-                s_lastKey = (info.time, info.vkCode, message);
-                try { s_keyboard?.Invoke((int)info.vkCode, message is 0x100 or 0x104); } catch (Exception e) { Log.Error("hook", "Keyboard handler failed", e); }
-            }
+            Report(info, message);
         }
         return Win32.CallNextHookEx(0, code, message, data);
+    }
+
+    internal static void Report(in Win32.KBDLLHOOKSTRUCT info, nuint message)
+    {
+        // Keys that the app presses itself are no input of the user.
+        if (info.dwExtraInfo == InputSimulator.Mark || s_lastKey == (info.time, info.vkCode, message)) return;
+        s_lastKey = (info.time, info.vkCode, message);
+        try { s_keyboard?.Invoke((int)info.vkCode, message is 0x100 or 0x104); } catch (Exception e) { Log.Error("hook", "Keyboard handler failed", e); }
     }
 
     [UnmanagedCallersOnly]

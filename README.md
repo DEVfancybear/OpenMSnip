@@ -81,6 +81,7 @@ Capturing, recording, drawing, pinning, history, codes and text recognition with
 On your computer:
 
 - A shortcut that is pressed twice makes OpenMSnip watch which keys are pressed. It compares them with the shortcut and keeps nothing. The bar next to selected text watches the mouse and asks the program in front which text is selected. Both can be turned off.
+- Where letters are shortcuts, such as in a capture, a pin or the picture editor, letters, digits and signs go to that window before other programs see them, so that programs for typing Vietnamese do not change shortcuts. That happens only while the window is in front, stops while you type a text, and nothing is kept.
 - Programs that do not report their selection are asked for a copy, and the clipboard is put back at once. That is never done in terminals, password managers and remote desktops.
 - Recordings that were interrupted stay in your temporary folder for up to seven days, copied ones for three days.
 - "Copy diagnostics" on the About page only fills the clipboard. Names, folders, addresses and keys are taken out; read it before you send it to anybody.

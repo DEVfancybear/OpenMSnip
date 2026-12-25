@@ -26,6 +26,7 @@ public static class PictureEditor
         });
         var min = new Size(840, 480);
         window = ToolWindow.Show(L.T("Edit picture"), view, SizeFor(image.Size, new Size(0, 136), new Size(900, 560)), min: min);
+        LetterKeys.Serve(window);
         window.ClosingRequested += view.Closing;
     }
 

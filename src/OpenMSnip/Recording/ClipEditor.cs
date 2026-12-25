@@ -99,6 +99,7 @@ public sealed class ClipEditor : Component
         var editor = new ClipEditor(clip);
         float w = Math.Clamp(clip.Frames.Width / clip.DisplayScale + 32, 760, 1100), h = Math.Clamp(clip.Frames.Height / clip.DisplayScale + 230, 460, 820);
         var window = ToolWindow.Show(L.T("Recording"), editor, new Size(w, h), min: new Size(720, 420));
+        LetterKeys.Serve(window);
         editor._window = window;
         window.Closing += editor.MayClose;
         s_open.Add((window, editor));

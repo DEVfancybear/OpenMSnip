@@ -59,6 +59,7 @@ public sealed class PinWindow
         Window.Closed += _ => { _view.Closed(); _manager.OnClosed(this); };
         // Windows raises a pin that becomes active, also above its own bar.
         Window.Activated += _ => { MainBar.StayAbove(); _manager.Bar.Raise(this); };
+        LetterKeys.Serve(Window);
         Window.Show();
         ApplyBounds();
         MainBar.StayAbove();

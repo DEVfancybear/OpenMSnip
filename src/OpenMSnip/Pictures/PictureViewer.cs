@@ -34,6 +34,7 @@ public static class PictureViewer
         var size = pictures[index].Path is { } path && PngHeader.Size(path) is { } s ? s : new AwAUI.PixelSize(1280, 800);
         var least = new AwAUI.Size(720, 480);
         s_window = ToolWindow.Show(L.T("Pictures"), view, PictureEditor.SizeFor(size, new AwAUI.Size(0, pictures.Count > 1 ? ViewerView.HeaderHeight + ViewerView.StripHeight : ViewerView.HeaderHeight), least), min: least);
+        LetterKeys.Serve(s_window);
         s_window.ClosingRequested += view.Closing;
         // A closed window would keep everything that it has shown.
         s_window.Closed += w => { if (s_window == w) (s_window, s_view) = (null, null); };
