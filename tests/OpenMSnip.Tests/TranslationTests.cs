@@ -168,12 +168,12 @@ public static class TranslationTests
             True(Fails<ServiceException>(() => { Ask(new TranslatorProfile { Kind = TranslatorKind.Google }, Languages.Custom("friendly")); return Task.CompletedTask; }).Message.Contains("own words"));
             Equal("T", Ask(new TranslatorProfile { Kind = TranslatorKind.Tencent, Endpoint = "https://tmt.example.org", Account = "id", Region = "ap-singapore" })); Equal("ap-singapore", service.Calls[^1].Header("X-TC-Region"));
             Equal("W", Ask(new TranslatorProfile { Kind = TranslatorKind.DeepL, Endpoint = "http://127.0.0.1:1188" })); Equal("/translate", service.Calls[^1].Path);
-            var hook = new TranslatorProfile { Kind = TranslatorKind.Webhook, Endpoint = "http://127.0.0.1:9/x", Headers = """{"X-Key":"abc","Authorization":"Own token"}""" };
-            Equal("W", Ask(hook)); Equal(("abc", "Own token"), (service.Calls[^1].Header("X-Key"), service.Calls[^1].Header("Authorization")));
+            var hook = new TranslatorProfile { Kind = TranslatorKind.Webhook, Endpoint = "http://127.0.0.1:9/x", Headers = """{"X-Key":"own-key","Authorization":"Own token"}""" };
+            Equal("W", Ask(hook)); Equal(("own-key", "Own token"), (service.Calls[^1].Header("X-Key"), service.Calls[^1].Header("Authorization")));
             Equal("L", Ask(Model("g") with { Headers = """{"X-Team":"7"}""" })); Equal("7", service.Calls[^1].Header("X-Team"));
-            Fails<ServiceException>(() => { Ask(hook with { Headers = "X-Key: abc" }); return Task.CompletedTask; });
-            // They may hold a token, so they are not written with the settings.
-            True(!new AppConfig { Translators = [hook] }.ToJson().Contains("abc"));
+            Fails<ServiceException>(() => { Ask(hook with { Headers = "X-Key: own-key" }); return Task.CompletedTask; });
+            // They may hold a token, so they are not written with the settings. The id of a service is random and may hold any hexadecimal digits.
+            True(!new AppConfig { Translators = [hook] }.ToJson().Contains("own-key"));
         });
         Test("translate: the full address of a service is accepted in every form", () =>
         {
