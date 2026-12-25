@@ -45,11 +45,21 @@ static class SelectionTests
         {
             Equal(new SelectedThing.Color(new Rgb(12, 110, 243)), SelectedText.Find("#0C6EF3")[0]); True(SelectedText.Find("rgb(1, 2, 3)")[0] is SelectedThing.Color);
             True(SelectedText.Find("https://example.com")[0] is SelectedThing.Link); True(SelectedText.Find(folder)[0] is SelectedThing.Folder); Equal(0, SelectedText.Find("Just some words").Count);
-            foreach (var (text, useful) in new[] { ("a", true), ("  ", false), ("-----", false), ("…!?", false), ("你好", true), (new string('x', 4000), true), (new string('x', 4001), false) }) Equal(useful, SelectedText.IsUseful(text), text[..Math.Min(9, text.Length)]);
+            foreach (var (text, useful) in new[] { ("a", true), ("  ", false), ("-----", false), ("…!?", false), ("你好", true), (new string('x', 4000), true), (new string('x', 16001), false) }) Equal(useful, SelectedText.IsUseful(text), text[..Math.Min(9, text.Length)]);
         }));
         Test("selection: spaces and line breaks around a text stay around its translation", () =>
         {
             Equal("  b\r\n", SelectedText.WithSpacesOf("  a\r\n", " b ")); Equal("b", SelectedText.WithSpacesOf("a", "b\n")); Equal("\tb c", SelectedText.WithSpacesOf("\ta a", "b c"));
+        });
+        Test("selection: a path is one word on every command line", () =>
+        {
+            foreach (var (path, quoted) in new[]
+            {
+                (@"C:\shots\a_1-2.png", @"C:\shots\a_1-2.png"), (@"C:\ảnh\截图.png", @"C:\ảnh\截图.png"), (@"C:\my shots\a.png", "\"C:\\my shots\\a.png\""), (@"C:\R&D\a.png", "\"C:\\R&D\\a.png\""),
+                (@"C:\a(1);b.png", "\"C:\\a(1);b.png\""), (@"C:\it's.png", "\"C:\\it's.png\""), (@"C:\$home\a.png", @"'C:\$home\a.png'"), (@"C:\$it's.png", @"'C:\$it''s.png'"),
+            }) Equal(quoted, ShellPath.Quote(path));
+            Equal("\"C:\\$home\\a.png\"", ShellPath.Quote(@"C:\$home\a.png", commandPrompt: true), "the command prompt knows no single quotes");
+            Equal("a\r\nb\n\n c", SelectedText.WithoutLineEnds("a  \r\nb\t \n  \n c   "));
         });
         Test("selection: editors get an address of their own kind", () =>
         {
@@ -71,6 +81,13 @@ static class SelectionTests
             // What did not exist then has its usual value.
             True(old.SelectionBarCopies && old.SmartPaste); Equal(QuickAccessMode.SaveOnly, AppConfig.Parse("{}").QuickAccess);
         });
+        Test("speech: the voice chosen in Windows reads its own language", () =>
+        {
+            (string Id, string Language)[] voices = [("david", "en-US"), ("zira", "en-US"), ("huihui", "zh-CN"), ("hanhan", "zh-TW"), ("an", "vi-VN")];
+            string? Voice(string language, string? preferred = null) => OpenMSnip.Services.Speech.Choose(voices, preferred, language);
+            Equal("david", Voice("en")); Equal("zira", Voice("en", "zira")); Equal("an", Voice("vi", "zira")); Equal(null, Voice("fr", "zira")); Equal(null, Voice("fil"));
+            Equal("huihui", Voice("zh-Hans", "hanhan")); Equal("hanhan", Voice("zh-Hant", "huihui")); voices = [("hanhan", "zh-TW")]; Equal("hanhan", Voice("zh-Hans"), "better than none");
+        });
         Test("selection: files are listed on the clipboard as Explorer does it", () =>
         {
             var data = ClipboardBytes.Files(@"C:\á.png", @"D:\b.png");
@@ -91,6 +108,10 @@ static class SelectionTests
                 var corner = BarPlacement.Place(x, y, null, 450, 54, area, 1.5f);
                 True(corner.X >= 0 && corner.Y >= 0 && corner.X + corner.Width <= 1920 && corner.Y + corner.Height <= 1040 && !(x >= corner.X && x < corner.X + 450 && y >= corner.Y && y < corner.Y + 54), $"{x}, {y}: {corner}");
             }
+            // Below when that is wanted, but above where the screen ends.
+            Equal(426, BarPlacement.Place(800, 410, line, 300, 36, area, 1, BarPosition.Below).Y); True(BarPlacement.Place(800, 1020, new(500, 1010, 300, 20), 300, 36, area, 1, BarPosition.Below).Y + 36 <= 1010);
+            Equal(720, BarPlacement.Place(800, 700, null, 300, 36, area, 1, BarPosition.Below).Y); True(BarPlacement.Place(800, 1030, null, 300, 36, area, 1, BarPosition.Below).Y + 36 <= 1030);
+            Equal(new PixelRect(137, 105, 26, 26), BarPlacement.Icon(new PixelRect(0, 100, 300, 36), 26));
             // The place of a text far away from the pointer is not the right one.
             Equal(BarPlacement.Place(800, 700, null, 300, 36, area, 1), BarPlacement.Place(800, 700, line, 300, 36, area, 1));
         });

@@ -83,6 +83,16 @@ public sealed class AnnotationDocument
         Items = Items.RemoveAt(index);
     }
 
+    /// <summary>Moves a mark one place up or down in the pile, or to its end. Returns where it is now.</summary>
+    public int Reorder(int index, bool forward, bool toEnd = false)
+    {
+        int to = Math.Clamp(toEnd ? forward ? Items.Count - 1 : 0 : index + (forward ? 1 : -1), 0, Math.Max(0, Items.Count - 1));
+        if (index < 0 || index >= Items.Count || to == index) return index;
+        Push(Items);
+        Items = Items.RemoveAt(index).Insert(to, Items[index]);
+        return to;
+    }
+
     public void Clear()
     {
         if (Items.IsEmpty) return;

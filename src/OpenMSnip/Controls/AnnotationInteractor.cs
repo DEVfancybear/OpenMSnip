@@ -17,23 +17,24 @@ public sealed class AnnotationInteractor
     {
         public sealed record Draw(Annotation Mark) : Drag;
         public sealed record Move(Annotation Original) : Drag;
-        public sealed record Handle(AnnotationHandle Which, Annotation Original) : Drag;
+        public sealed record Handle(Grip Which, Annotation Original) : Drag;
         public sealed record Erase : Drag;
     }
 
-    public sealed record TextEdit(Point Origin, string Text, int? Index);
+    /// <summary>A text that is being typed. With a tail, a line leads there; with an end, the text stays where the drag for that line ended while it grows.</summary>
+    public sealed record TextEdit(Point Origin, string Text, int? Index, Point? Tail = null, Point? End = null);
 
     readonly Action _changed, _repaint;
     readonly Ref<Element> _editor = new();
     Drag? _drag;
-    Point _anchor, _last;
+    Point _anchor, _last, _end;
     /// <summary>What Ctrl+C took, and the copy inserted last: each further one is moved a little from that.</summary>
     Annotation? _clipboard, _copied;
     /// <summary>A press with a slightly unsteady hand selects a mark and does not shift it.</summary>
     bool _moved;
     const float MoveStart = 2.5f;
     int? _hover;
-    AnnotationHandle? _hoverHandle;
+    Grip? _hoverHandle;
     /// <summary>The style for new marks, while a finished text is edited with its own.</summary>
     AnnotationStyle? _outer;
 
@@ -90,7 +91,12 @@ public sealed class AnnotationInteractor
     {
         Doc.MoveAll(dx, dy);
         // Only the text box is part of the tree; marks are just painted again.
-        if (Editing is { } edit) { Editing = edit with { Origin = new Point(edit.Origin.X + dx, edit.Origin.Y + dy) }; _changed(); }
+        if (Editing is { } edit)
+        {
+            static Point? Moved(Point? p, float dx, float dy) => p is { } at ? new Point(at.X + dx, at.Y + dy) : null;
+            Editing = edit with { Origin = new Point(edit.Origin.X + dx, edit.Origin.Y + dy), Tail = Moved(edit.Tail, dx, dy), End = Moved(edit.End, dx, dy) };
+            _changed();
+        }
         _repaint();
     }
 
@@ -140,7 +146,7 @@ public sealed class AnnotationInteractor
     // ---- pointer ----
 
     /// <summary>The handle of the selected mark at a point.</summary>
-    public AnnotationHandle? HandleAt(Point p) => Editing is null ? SelectedItem?.HitHandle(p) : null;
+    public Grip? HandleAt(Point p) => Editing is null ? SelectedItem?.HitHandle(p) : null;
 
     /// <summary>Starts a drawing or editing action. Returns false when the point belongs to the host.</summary>
     public bool PointerDown(Point p, KeyModifiers modifiers, int clicks)
@@ -151,13 +157,20 @@ public sealed class AnnotationInteractor
         bool ctrl = modifiers.Has(KeyModifiers.Control);
         if (SelectedItem is { } current && current.HitHandle(p) is { } handle)
         {
+            // The second click of a double click takes a point or a leader away again.
+            if (clicks >= 2 && handle.Handle is (AnnotationHandle.Anchor or AnnotationHandle.TextTail))
+            {
+                Doc.Replace(Selected!.Value, current switch { Annotation.Line l => l.WithoutAnchor(handle.Index), Annotation.Label t => t with { Tail = null }, _ => current });
+                Changed();
+                return true;
+            }
             _drag = new Drag.Handle(handle, current);
             Doc.Begin();
             return true;
         }
         if (Tool != ToolKind.Eraser && Doc.HitMoveIndex(p, Selected, Tool, ctrl) is { } hit)
         {
-            if (clicks >= 2 && Doc.Items[hit] is Annotation.Label text) { BeginText(text.Box.TopLeft, text.Text, hit); return true; }
+            if (clicks >= 2 && Doc.Items[hit] is Annotation.Label text) { BeginText(new TextEdit(text.Box.TopLeft, text.Text, hit, text.Tail)); return true; }
             (Selected, _drag) = (hit, new Drag.Move(Doc.Items[hit]));
             Doc.Begin();
             Changed();
@@ -165,8 +178,9 @@ public sealed class AnnotationInteractor
         }
         if (Selected is not null) { Selected = null; Changed(); if (Tool is null) return false; }
         if (Tool is not { } tool || !Limit.Contains(p)) return false;
-        if (tool == ToolKind.Text) { BeginText(p, "", null); return true; }
-        if (Annotation.Begin(tool, Style, p, Doc.NextStepNumber()) is { } mark) _drag = new Drag.Draw(mark);
+        // A click places a text, and a drag pulls a line from the thing that it is about.
+        if (tool == ToolKind.Text) _drag = new Drag.Draw(new Annotation.Label("", new Rect(p.X, p.Y, 0, 0)) { Style = Style });
+        else if (Annotation.Begin(tool, Style, p, Doc.NextStepNumber()) is { } mark) _drag = new Drag.Draw(mark);
         else
         {
             _drag = new Drag.Erase();
@@ -192,8 +206,11 @@ public sealed class AnnotationInteractor
                     Annotation.Line l => l with { End = shift ? Geometry.AngleSnappedEnd(l.Start, p) : p },
                     Annotation.Step s => s with { Tail = Geometry.Distance(s.Center, p) > s.Style.StepRadius + 6 ? p : null },
                     Annotation.Shape s => s with { Box = Geometry.Normalized(_anchor, shift ? Geometry.SquareEnd(_anchor, p) : p) },
+                    Annotation.Label l when Geometry.Distance(_anchor, p) < Leader.MinDrag => l with { Tail = null },
+                    Annotation.Label l when (shift ? Geometry.AngleSnappedEnd(_anchor, p) : p) is var end && Leader.EmptySize(l.Style) is var size => l with { Tail = _anchor, Box = new Rect(Leader.Place(_anchor, end, size, Limit), size) },
                     Annotation.Label => mark,
                 });
+                _end = shift && mark is Annotation.Label ? Geometry.AngleSnappedEnd(_anchor, p) : p;
                 _repaint();
                 break;
             case Drag.Move or Drag.Handle when !_moved && Geometry.Distance(_anchor, p) < MoveStart: break;
@@ -247,6 +264,9 @@ public sealed class AnnotationInteractor
         bool used = true;
         switch (drag)
         {
+            case Drag.Draw { Mark: Annotation.Label label }:
+                BeginText(label.Tail is { } tail ? new TextEdit(label.Box.TopLeft, "", null, tail, _end) : new TextEdit(_anchor, "", null));
+                return true;
             case Drag.Draw { Mark: var mark }:
                 if (!mark.IsTrivial)
                 {
@@ -289,6 +309,23 @@ public sealed class AnnotationInteractor
     public void DuplicateSelected() { if (SelectedItem is { } item) { Selected = Doc.PasteCopy(item, Limit); Changed(); } }
     public void RemoveSelected() { if (Selected is { } i) { Doc.RemoveAt(i); Selected = null; Changed(); } }
 
+    /// <summary>What lies in front covers the others.</summary>
+    public void Reorder(bool forward, bool toEnd = false) { if (Selected is { } i) { Selected = Doc.Reorder(i, forward, toEnd); Changed(); } }
+
+    /// <summary>The text that the leader button belongs to has a line already.</summary>
+    public bool HasLeader => Editing is { } edit ? edit.Tail is not null : SelectedItem is Annotation.Label { Tail: not null };
+    public bool IsCurve => Editing is null && SelectedItem is Annotation.Line { Anchors.IsEmpty: false };
+
+    /// <summary>Gives the text a line to something beside it, or takes the line away.</summary>
+    public void ToggleLeader()
+    {
+        if (Editing is { } edit) Editing = edit with { Tail = edit.Tail is null ? Leader.Suggest(new Rect(edit.Origin, Measured(edit.Text)), Limit) : null, End = null };
+        else if (SelectedItem is Annotation.Label text && Selected is { } i) Doc.Replace(i, text with { Tail = text.Tail is null ? Leader.Suggest(text.HandleBox!.Value, Limit) : null });
+        Changed();
+    }
+
+    public void Straighten() { if (SelectedItem is Annotation.Line line && Selected is { } i) { Doc.Replace(i, line with { Anchors = [] }); Changed(); } }
+
     public bool KeyDown(KeyEvent e)
     {
         bool ctrl = e.Modifiers.Has(KeyModifiers.Control), shift = e.Modifiers.Has(KeyModifiers.Shift);
@@ -305,6 +342,7 @@ public sealed class AnnotationInteractor
                     if (Doc.PasteCopy(_copied ?? c, Limit) is { } pasted) { Selected = pasted; _copied = Doc.Items[pasted]; }
                     Changed();
                     return true;
+                case PhysicalKey.BracketLeft or PhysicalKey.BracketRight when Selected is not null: Reorder(e.PhysicalKey == PhysicalKey.BracketRight, shift); return true;
                 case PhysicalKey.KeyD when SelectedItem is not null: DuplicateSelected(); return true;
                 case PhysicalKey.Delete or PhysicalKey.Backspace when shift: Clear(); return true;
                 default: return false;
@@ -339,34 +377,42 @@ public sealed class AnnotationInteractor
 
     // ---- text ----
 
-    void BeginText(Point origin, string text, int? index)
+    void BeginText(TextEdit edit)
     {
-        Editing = new TextEdit(origin, text, index);
-        if (index is { } i) (_outer, Style) = (Style, Doc.Items[i].Style);
+        Editing = edit;
+        if (edit.Index is { } i) (_outer, Style) = (Style, Doc.Items[i].Style);
         Selected = null;
         Changed();
         Ui.FocusWhenReady(_editor);
     }
 
+    Size Measured(string text) => TextRendering.MeasureAnnotation(text, Style);
+
+    /// <summary>Where a text of this size begins.</summary>
+    Point OriginOf(TextEdit edit, Size size) => edit is { Tail: { } tail, End: { } end } ? Leader.Place(tail, end, size, Limit) : edit.Origin;
+
     public void CommitText()
     {
         if (Editing is not { } edit) return;
         var (text, style) = (edit.Text.TrimEnd(), Style);
-        var box = new Rect(edit.Origin, TextRendering.MeasureAnnotation(text, style));
+        var size = Measured(text);
+        var box = new Rect(OriginOf(edit, size), size);
         bool empty = string.IsNullOrWhiteSpace(text);
         if (edit.Index is { } i && i < Doc.Items.Count)
         {
             if (empty) Doc.RemoveAt(i);
-            else if (Doc.Items[i] is Annotation.Label old && (text != old.Text || style != old.Style)) Doc.Replace(i, old with { Text = text, Style = style, Box = box });
+            else if (Doc.Items[i] is Annotation.Label old && (text != old.Text || style != old.Style || edit.Tail != old.Tail)) Doc.Replace(i, old with { Text = text, Style = style, Box = box, Tail = edit.Tail });
             Selected = empty ? null : i;
         }
         else if (!empty)
         {
-            Doc.Add(new Annotation.Label(text, box) { Style = style });
+            Doc.Add(new Annotation.Label(text, box, edit.Tail) { Style = style });
             Selected = Doc.Items.Count - 1;
         }
         CancelText();
     }
+
+    internal void TypeForTest(string text) { if (Editing is { } edit) Editing = edit with { Text = text }; }
 
     void CancelText()
     {
@@ -376,20 +422,33 @@ public sealed class AnnotationInteractor
         EditingEnded?.Invoke();
     }
 
-    /// <summary>The live text box. Offset and scale map renderer points to window points.</summary>
+    static string Hint(AnnotationStyle style) => L.T(style.TextCapsule ? "Type a label" : "Type text");
+
+    /// <summary>The frame of the text that is being typed, as it will be when it is done.</summary>
+    Rect EditedBox(TextEdit edit)
+    {
+        var size = Measured(edit.Text.Length == 0 ? Hint(Style) : edit.Text);
+        return new Rect(OriginOf(edit, size), size);
+    }
+
+    /// <summary>The live text box, which looks like the finished text. Offset and scale map renderer points to window points.</summary>
     public Node? BuildEditor(Point offset, float scale = 1)
     {
         if (Editing is not { } edit) return null;
-        string hint = L.T(Style.TextCapsule ? "Type a label" : "Type text");
-        var size = TextRendering.MeasureAnnotation(edit.Text.Length == 0 ? hint : edit.Text + "M", Style);
+        var (frame, style) = (EditedBox(edit), Style);
+        var padding = TextRendering.Padding(style);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        string color = Style.TextCapsule && Style.Color is { R: > .8f, G: > .8f } ? "#1c1e24" : Style.TextCapsule ? "#ffffff" : Hex(Style.Color);
-        float left = offset.X + edit.Origin.X * scale - 3, top = offset.Y + edit.Origin.Y * scale - 2, height = (size.Height + 6) * scale;
+        bool light = style.Color is { R: > .8f, G: > .8f };
+        string color = !style.TextCapsule ? Hex(style.Color) : light ? "#1c1e24" : "#ffffff";
+        // The letters stand where they will stay. The room for the next letter is outside the frame, so that nothing moves while typing.
+        const float edge = 1;
+        float left = offset.X + frame.X * scale - edge, top = offset.Y + frame.Y * scale - edge, height = frame.Height * scale + 2 * edge, more = style.TextCapsule ? 0 : style.FontSize * scale;
+        string look = style.TextCapsule ? $"background-color:{Hex(style.Color)};border-radius:{MathF.Min(12, frame.Height * 0.42f) * scale}px" : $"background-color:#00000014;border-radius:4px;text-shadow:0 {scale}px {2.2f * scale}px #00000073";
         var box = new TextArea
         {
-            Id = "annotation-text", Ref = _editor, Value = edit.Text, Placeholder = hint,
-            Style = string.Create(inv, $"position:absolute;left:{left}px;top:{top}px;width:{(size.Width + 12) * scale}px;height:{height}px;font-size:{Style.FontSize * scale}px;font-weight:600;line-height:1.33;padding:1px 2px;border:1px dashed #60a5fa;border-radius:4px;min-width:0;min-height:0;resize:none;overflow:hidden;color:{color};background-color:{(Style.TextCapsule ? Hex(Style.Color) : "#00000040")};"),
-            OnInput = e => { if (Editing is { } now) { Editing = now with { Text = e.Value }; _changed(); } },
+            Id = "annotation-text", Ref = _editor, Value = edit.Text, Placeholder = Hint(style),
+            Style = string.Create(inv, $"position:absolute;left:{left}px;top:{top}px;width:{frame.Width * scale + 2 * edge + more}px;height:{height}px;font-size:{style.FontSize * scale}px;font-weight:600;line-height:{TextRendering.LineHeight(style.FontSize) * scale}px;padding:{padding.Height * scale}px 0 0 {padding.Width * scale}px;border:{edge}px dashed #60a5fa;min-width:0;min-height:0;resize:none;overflow:hidden;color:{color};{look};"),
+            OnInput = e => { if (Editing is { } now) { Editing = now with { Text = e.Value }; _changed(); if (now.Tail is not null) _repaint(); } },
             OnPointerDown = e => e.StopPropagation(),
             OnBlur = _ => CommitText(),
             OnKeyDownCapture = e =>
@@ -406,7 +465,7 @@ public sealed class AnnotationInteractor
             Children =
             [
                 box,
-                new Div { Class = "text-hint", Style = string.Create(inv, $"left:{left}px;top:{top + height + 4}px;"), Children = [new Text(L.T(Style.TextCapsule ? "Enter: done · Ctrl+B: without background" : "Enter: done · Ctrl+B: background"))] },
+                new Div { Class = "text-hint", Style = string.Create(inv, $"left:{left}px;top:{top + height + 4}px;"), Children = [new Text(L.T(style.TextCapsule ? "Enter: done · Shift+Enter: new line · Ctrl+B: without background" : "Enter: done · Shift+Enter: new line · Ctrl+B: background"))] },
             ],
         };
     }
@@ -421,6 +480,7 @@ public sealed class AnnotationInteractor
         if (Editing?.Index is { } hidden && hidden < Doc.Items.Count) items = Doc.Items.RemoveAt(hidden);
         else if (Draft is { } draft) items = Doc.Items.Add(draft);
         renderer.Draw(dc, items, area);
+        if (Editing is { Tail: { } tail } edit) AnnotationRenderer.DrawLeader(dc, EditedBox(edit), tail, Style);
         if (Editing is null && _drag is null && _hover is { } h && h != Selected && h < Doc.Items.Count) PaintHover(dc, Doc.Items[h]);
         if (Editing is null && SelectedItem is { } s) PaintSelected(dc, s, renderer.Scale, area);
         if (Tool == ToolKind.Eraser && Limit.Contains(Pointer))
@@ -448,7 +508,7 @@ public sealed class AnnotationInteractor
     {
         PaintOutline(dc, a, s_accent, Color.White.WithAlpha(0.65f));
         // Lines have no frame, so their ends are shown.
-        if (a is Annotation.Line) foreach (var (_, p) in a.Handles()) Dot(dc, p, 3.2f, Color.White, s_accent);
+        if (a is Annotation.Line) foreach (var (handle, p) in a.Handles()) if (handle.Handle != AnnotationHandle.Insert) Dot(dc, p, 3.2f, Color.White, s_accent);
     }
 
     static void Dot(DrawingContext dc, Point p, float radius, Color fill, Color edge)
@@ -463,7 +523,9 @@ public sealed class AnnotationInteractor
         var held = (_drag as Drag.Handle)?.Which;
         var hot = held ?? _hoverHandle;
         foreach (var (handle, p) in a.Handles())
-            if (handle == hot) Dot(dc, p, 6, s_accent, Color.White); else Dot(dc, p, 4.8f, Color.White, s_accent);
+            // Between the points of a line, a fainter dot can be pulled out to bend it.
+            if (handle != hot && handle.Handle == AnnotationHandle.Insert) Dot(dc, p, 3.6f, Color.White.WithAlpha(0.75f), s_accent.WithAlpha(0.6f));
+            else if (handle == hot) Dot(dc, p, 6, s_accent, Color.White); else Dot(dc, p, 4.8f, Color.White, s_accent);
         if (held is not { } changing || !_moved) return;
         var text = TextRendering.Layout(a.Readout(changing, scale), 11.5f, Color.White, bold: true);
         var box = a.Bounds;
@@ -476,7 +538,7 @@ public sealed class AnnotationInteractor
     public string Cursor(Point p)
     {
         if (HandleAt(p) is { } handle)
-            return handle switch
+            return handle.Handle switch
             {
                 AnnotationHandle.Left or AnnotationHandle.Right => "ew-resize", AnnotationHandle.Top or AnnotationHandle.Bottom => "ns-resize",
                 AnnotationHandle.TopLeft or AnnotationHandle.BottomRight or AnnotationHandle.StepRadius => "nwse-resize", AnnotationHandle.TopRight or AnnotationHandle.BottomLeft => "nesw-resize",

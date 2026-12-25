@@ -85,7 +85,9 @@ public sealed class PinWindow
         if (Display.Scale is var now && now != scale) { Zoom = bounds.Width / now / Content.LogicalSize.Width; _view.Refresh(); }
     }
 
-    public void MoveTo(int x, int y) => SetBounds(new PixelRect(x, y, _imageBounds.Width, _imageBounds.Height));
+    public void MoveTo(int x, int y) => SetBounds(InReach(new PixelRect(x, y, _imageBounds.Width, _imageBounds.Height)));
+
+    static PixelRect InReach(PixelRect bounds) => PinGeometry.Reachable(bounds, [.. Displays.All().Select(d => (d.WorkArea, d.Scale))]);
 
     /// <summary>Moves the pin with the mouse. It snaps to the edges of the display and of other pins unless Alt is held.</summary>
     internal void DragTo(int x, int y, bool snap)
@@ -93,7 +95,7 @@ public sealed class PinWindow
         var moved = new PixelRect(x, y, _imageBounds.Width, _imageBounds.Height);
         var display = Displays.UnderCursor();
         if (snap) moved = PinGeometry.Snapped(moved, display.WorkArea, _manager.All.Where(p => p != this && !p.Window.IsClosed).Select(p => p.ImageBounds), display.Scale);
-        SetBounds(moved);
+        SetBounds(InReach(moved));
     }
 
     float Limited(float zoom)

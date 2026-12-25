@@ -62,6 +62,14 @@ public static class PinTests
                 Equal(P(-1911), Move(-1911, 700).X, "nine points are too far");
             }
         });
+        Test("pin: a part always stays where the mouse can take it", () =>
+        {
+            (PixelRect, float)[] two = [(new PixelRect(0, 0, 1920, 1040), 1), (new PixelRect(1920, 0, 2560, 1400), 1.5f)];
+            string At(int x, int y, int w = 400, int h = 300) { var r = PinGeometry.Reachable(new PixelRect(x, y, w, h), two); Equal(w, r.Width); return $"{r.X},{r.Y}"; }
+            foreach (var (x, y) in new[] { (100, 100), (-352, 0), (1700, 500), (0, 992), (4400, 1300) }) Equal($"{x},{y}", At(x, y), "stays");
+            Equal("-352,0", At(-900, 0)); Equal("0,992", At(0, 5000)); Equal("4408,1328", At(9000, 9000)); Equal("-352,-252", At(-9999, -9999));
+            Equal("0,1010", At(0, 1100, 30, 30), "a small pin stays whole");
+        });
         Test("pin: new pins stand in the middle, stepped, and always on the display", () =>
         {
             foreach (var scale in s_scales)

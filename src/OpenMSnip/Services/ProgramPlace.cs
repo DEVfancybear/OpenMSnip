@@ -49,6 +49,27 @@ public static class ProgramPlace
         }
     }
 
+    /// <summary>
+    /// Somebody has downloaded a newer version into another folder. Without this the older copy would come back with the next start
+    /// of Windows. What is turned off stays off, and a copy that is as new as this one keeps its entries.
+    /// </summary>
+    public static void TakeOver()
+    {
+        // Such a program will be gone soon.
+        if (IsTemporary(Program)) return;
+        try
+        {
+            if (Autostart.Owner is { } starts && IsOutdated(starts)) { Autostart.Move(starts, Program); Log.Info("start", "Starts with Windows instead of an older copy"); }
+            if (LinkScheme.Owner is { } opens && IsOutdated(opens)) { LinkScheme.Move(opens, Program); Log.Info("start", "Opens links instead of an older copy"); }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Warn("start", "The entries of an older copy could not be changed", e); }
+    }
+
+    static bool IsOutdated(string program) => !program.Equals(Program, StringComparison.OrdinalIgnoreCase) && (!File.Exists(program) || IsOlder(program));
+
+    /// <summary>The program of a command such as "C:\Tools\OpenMSnip.exe" --background, whose path is always quoted.</summary>
+    internal static string? FirstQuoted(string? command) => command?.Split('"') is ["", { Length: > 0 } program, _, ..] ? program : null;
+
     static bool IsOlder(string program) => FileVersionInfo.GetVersionInfo(program) is var there && new Version(there.FileMajorPart, there.FileMinorPart, there.FileBuildPart) < Version.Parse(App.Version);
 
     /// <summary>Writes the content only, as an installer does: the mark of a download belongs to the file that Windows has already asked about.</summary>

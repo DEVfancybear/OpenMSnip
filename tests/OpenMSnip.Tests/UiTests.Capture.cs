@@ -70,6 +70,29 @@ public static partial class UiTests
             (App.Config.LineWidth, App.Config.FontSize, App.Config.BlockSize, App.Config.ColorIndex) = (width, font, block, 0);
         });
 
+        await TestAsync("ui capture: a Ctrl+C that another program sends after a drag does not end the capture", async () =>
+        {
+            var (real, clock, now) = (StrayCopy.FromProgram, StrayCopy.Clock, 1000L);
+            async Task<CaptureAction?> Copied(Func<HeadlessWindow, Task> before) => (await After(async w => { await before(w); await Stroke(w, PhysicalKey.KeyC, Ctrl); }, select: false))?.Action;
+            try
+            {
+                (StrayCopy.FromProgram, StrayCopy.Clock) = (() => true, () => now);
+                Equal(null, await Copied(w => Drag(w, s_from, s_to)));
+                Equal(null, await Copied(async w => { await Drag(w, s_from, s_to); now += 300; await Push(w, "Rectangle"); await Drag(w, new Point(230, 180), new Point(300, 220)); }), "after a mark was drawn");
+                Equal(CaptureAction.Copy, await Copied(async w => { await Drag(w, s_from, s_to); now += 300; }), "later it is meant");
+                Equal(CaptureAction.Copy, await Copied(async w => { await Drag(w, s_from, s_to); now += 300; await Click(w, new Point(300, 250)); }), "a click is no drag");
+                // Somebody at another computer: the keys come from a program too, but one after the other.
+                Equal(CaptureAction.Copy, (await After(async w =>
+                {
+                    await Drag(w, s_from, s_to);
+                    w.SendKey(new RawKeyEvent(RawKeyEventType.Down, PhysicalKey.ControlLeft, Ctrl, false, 0, TimeSpan.Zero)); now += 80; w.TypeKey(PhysicalKey.KeyC, Ctrl); await Frames();
+                }, select: false))?.Action);
+                StrayCopy.FromProgram = () => false;
+                Equal(CaptureAction.Copy, await Copied(w => Drag(w, s_from, s_to)), "a real key is never ignored");
+            }
+            finally { (StrayCopy.FromProgram, StrayCopy.Clock) = (real, clock); }
+        });
+
         await TestAsync("ui capture: marks go along when the region moves, also for undo", async () =>
         {
             async Task<CaptureResult> Moved(Func<HeadlessWindow, Task> act) => (await After(async w =>

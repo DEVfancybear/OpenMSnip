@@ -11,11 +11,14 @@ namespace OpenMSnip.Translation;
 /// <param name="tip">Shows the names of the buttons.</param>
 sealed class BarView(IReadOnlyList<BarButton> context, IReadOnlyList<BarButton> own, HoverTip tip) : Component
 {
-    public const float Shadow = 8, Height = 36 + Shadow * 2;
+    public const float Shadow = 8, Height = 36 + Shadow * 2, IconSide = 26;
     const float ButtonWidth = 28, SlimWidth = 14, Gap = 2, Padding = 6, Divider = 5;
 
     public Action<bool>? Hovered { get; init; }
     public Action? Close { get; init; }
+    /// <summary>Only the icon of the first button is shown, until <see cref="Open"/>.</summary>
+    public bool Compact { get; set; }
+    public Action? Expand { get; init; }
     /// <summary>The menus open under the button. The number is its left edge in the bar.</summary>
     public Action<float>? More { get; init; }
     public Action<float>? Choices { get; init; }
@@ -47,6 +50,8 @@ sealed class BarView(IReadOnlyList<BarButton> context, IReadOnlyList<BarButton> 
     }
 
     protected override void OnUnmount() => tip.Hide();
+
+    public void Open() { Compact = false; Invalidate(); }
 
     /// <summary>The first button is ready for Enter.</summary>
     public void Focus() { if (_current < 0) _current = 0; Invalidate(); Ui.FocusWhenReady(_root); }
@@ -86,6 +91,7 @@ sealed class BarView(IReadOnlyList<BarButton> context, IReadOnlyList<BarButton> 
     protected override string GlobalStyleSheet => Theme.Css + AnnotationToolbar.StyleSheet + """
         .selbar { padding: 8px; }
         .selbar .ib { width: 28px; }
+        .selbar .icon { width: 26px; height: 26px; padding: 0; justify-content: center; cursor: pointer; }
         .selbar .ib.slim { min-width: 14px; width: 14px; margin-left: -2px; }
         .selbar .ib.key { background-color: var(--tb-on); }
         .selbar .sep { width: 1px; margin: 0 2px; }
@@ -94,6 +100,12 @@ sealed class BarView(IReadOnlyList<BarButton> context, IReadOnlyList<BarButton> 
 
     protected override Node Build()
     {
+        if (Compact)
+            return new Div
+            {
+                Key = "icon", Class = $"root selbar {AnnotationToolbar.Tone}", OnPointerEnter = _ => { Expand?.Invoke(); Hovered?.Invoke(true); },
+                Children = [new Div { Class = "tb icon", Role = Role.Button, AriaLabel = L.T("Show the buttons"), Children = [Icons.Get(_slots[0].Button.Icon, 15)], OnClick = _ => Expand?.Invoke() }],
+            };
         var bar = new NodeList();
         foreach (var (slot, i) in _slots.Select((s, i) => (s, i)))
         {
@@ -109,7 +121,7 @@ sealed class BarView(IReadOnlyList<BarButton> context, IReadOnlyList<BarButton> 
         }
         return new Div
         {
-            Ref = _root, TabIndex = 0, Class = $"root selbar {AnnotationToolbar.Tone}", OnKeyDown = KeyDown, OnPointerEnter = _ => Hovered?.Invoke(true), OnPointerLeave = _ => Hovered?.Invoke(false),
+            Key = "bar", Ref = _root, TabIndex = 0, Class = $"root selbar {AnnotationToolbar.Tone}", OnKeyDown = KeyDown, OnPointerEnter = _ => Hovered?.Invoke(true), OnPointerLeave = _ => Hovered?.Invoke(false),
             // The right button opens the same menu as the last button.
             OnPointerDown = e => { if (e.Button == PointerButtons.Right) { e.StopPropagation(); More?.Invoke(_slots[^1].Left); } },
             Children = [new Div { Class = "tb", Role = Role.Toolbar, Children = bar }],

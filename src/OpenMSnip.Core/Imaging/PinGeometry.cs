@@ -58,6 +58,23 @@ public static class PinGeometry
     public static PixelRect Zoomed(PixelRect start, PixelSize size, int x, int y) => new(
         (int)Math.Round(x - (x - start.X) / (double)start.Width * size.Width), (int)Math.Round(y - (y - start.Y) / (double)start.Height * size.Height), size.Width, size.Height);
 
+    /// <summary>What always stays on a display in both directions, in points, so that a pin can be taken back with the mouse.</summary>
+    public const int Reach = 48;
+
+    /// <summary>Moves a pin that is nearly out of all displays back to the closest one.</summary>
+    public static PixelRect Reachable(PixelRect pin, IReadOnlyList<(PixelRect Area, float Scale)> displays)
+    {
+        (PixelRect Bounds, long Way)? best = null;
+        foreach (var (area, scale) in displays)
+        {
+            int keep = (int)MathF.Round(Reach * scale), w = Math.Min(keep, Math.Min(pin.Width, area.Width)), h = Math.Min(keep, Math.Min(pin.Height, area.Height));
+            int x = Math.Clamp(pin.X, area.X + w - pin.Width, area.X + area.Width - w), y = Math.Clamp(pin.Y, area.Y + h - pin.Height, area.Y + area.Height - h);
+            long way = Math.Abs((long)x - pin.X) + Math.Abs((long)y - pin.Y);
+            if (best is null || way < best.Value.Way) best = (new PixelRect(x, y, pin.Width, pin.Height), way);
+        }
+        return best?.Bounds ?? pin;
+    }
+
     /// <summary>Moves a pin to the nearest edge of the work area or of another pin, each direction on its own.</summary>
     public static PixelRect Snapped(PixelRect moving, PixelRect work, IEnumerable<PixelRect> others, float scale)
     {

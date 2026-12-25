@@ -5,6 +5,12 @@ namespace OpenMSnip.Core;
 
 public enum ToolKind { Text = 0, Rect = 1, Ellipse = 2, Arrow = 3, Line = 4, Pen = 5, Highlighter = 6, Step = 7, Mosaic = 8, Blur = 9, Eraser = 10, Spotlight = 11 }
 
+/// <summary>What an arrow looks like. The numbers are stored in the settings.</summary>
+public enum ArrowStyle { Classic = 0, Tapered = 1, Open = 2, Double = 3 }
+
+/// <summary>How a rectangle or an ellipse is drawn.</summary>
+public enum ShapeStyle { Outline = 0, Dashed = 1, Filled = 2 }
+
 /// <summary>Annotation style. Sizes are logical points of the captured display.</summary>
 public sealed record AnnotationStyle
 {
@@ -19,6 +25,10 @@ public sealed record AnnotationStyle
     public float FontSize { get; init; } = 18;
     public float BlockSize { get; init; } = 10;
     public bool TextCapsule { get; init; }
+    public ArrowStyle Arrow { get; init; }
+    public ShapeStyle Shape { get; init; }
+    /// <summary>Lines and arrows.</summary>
+    public bool Dashed { get; init; }
 
     public float HighlighterWidth => MathF.Max(14, LineWidth * 4.2f);
     public float StepRadius => MathF.Max(12, 9 + LineWidth * 1.4f);
@@ -34,8 +44,13 @@ public closed record Annotation
     /// <summary>Rectangle, ellipse, mosaic, blur and spotlight.</summary>
     public sealed record Shape(ToolKind Kind, Rect Box) : Annotation;
 
-    /// <summary>Arrow and line.</summary>
-    public sealed record Line(ToolKind Kind, Point Start, Point End) : Annotation;
+    /// <summary>Arrow and line. It bends through its anchors, when it has some.</summary>
+    public sealed record Line(ToolKind Kind, Point Start, Point End) : Annotation
+    {
+        public ImmutableArray<Point> Anchors { get; init; } = [];
+        public bool Equals(Line? o) => base.Equals(o) && Kind == o.Kind && Start == o.Start && End == o.End && Anchors.AsSpan().SequenceEqual(o.Anchors.AsSpan());
+        public override int GetHashCode() => Id.GetHashCode();
+    }
 
     /// <summary>Pen and highlighter.</summary>
     public sealed record Freehand(ToolKind Kind, ImmutableArray<Point> Points) : Annotation
@@ -48,8 +63,8 @@ public closed record Annotation
     /// <summary>A numbered badge, which points somewhere when it has a tail.</summary>
     public sealed record Step(int Number, Point Center, Point? Tail = null) : Annotation;
 
-    /// <summary>Text and the frame that it needs.</summary>
-    public sealed record Label(string Text, Rect Box) : Annotation;
+    /// <summary>Text and the frame that it needs. A line leads to its tail, when it has one.</summary>
+    public sealed record Label(string Text, Rect Box, Point? Tail = null) : Annotation;
 
     /// <summary>What a press with a tool begins to draw. Text has its own editor, and the eraser leaves no mark.</summary>
     public static Annotation? Begin(ToolKind tool, AnnotationStyle style, Point at, int number) => tool switch
@@ -82,10 +97,11 @@ public closed record Annotation
             {
                 Shape { Kind: ToolKind.Rect or ToolKind.Ellipse } s => s.Box.Inflate(pad),
                 Shape s => s.Box,
-                Line l => Geometry.Normalized(l.Start, l.End).Inflate(l.Kind == ToolKind.Arrow ? MathF.Max(pad, MathF.Max(12, Style.LineWidth * 4.2f) * 0.5f) : pad),
+                Line l => Geometry.Bounds(Curve.Path(l), l.Kind == ToolKind.Arrow ? MathF.Max(pad, MathF.Max(12, Style.LineWidth * 4.2f) * (Style.Arrow == ArrowStyle.Open ? 0.65f : 0.5f)) : pad),
                 Freehand f => Geometry.Bounds(f.Points.AsSpan(), f.Kind == ToolKind.Highlighter ? Style.HighlighterWidth * 0.5f + 2 : pad),
                 Step { Tail: { } tail } s => Around(s.Center, Style.StepRadius + 4).Union(Around(tail, 10)),
                 Step s => Around(s.Center, Style.StepRadius + 4),
+                Label { Tail: { } tail } => HandleBox!.Value.Inflate(4, 2).Union(Around(tail, 12)),
                 Label => HandleBox!.Value.Inflate(4, 2),
             };
         }
@@ -109,10 +125,10 @@ public closed record Annotation
             Shape { Kind: ToolKind.Rect } s => s.Box.Inflate(half).Contains(p) && !(s.Box.Inflate(-half) is { IsEmpty: false } inner && inner.Contains(p)),
             Shape { Kind: ToolKind.Ellipse } s => Geometry.HitEllipseOutline(p, s.Box, half),
             Shape s => s.Box.Inflate(tolerance).Contains(p),
-            Line l => Geometry.DistanceToSegment(p, l.Start, l.End) <= half,
+            Line l => Geometry.DistanceToPolyline(p, Curve.Path(l)) <= half,
             Freehand f => Geometry.DistanceToPolyline(p, f.Points.AsSpan()) <= (f.Kind == ToolKind.Highlighter ? Style.HighlighterWidth * 0.5f + tolerance : half),
             Step s => Geometry.Distance(p, s.Center) <= Style.StepRadius + tolerance || s.Tail is { } tail && Geometry.DistanceToSegment(p, s.Center, tail) <= half,
-            Label => Bounds.Contains(p),
+            Label l => HandleBox!.Value.Inflate(4, 2).Contains(p) || l.Tail is { } tail && Leader.Hit(p, HandleBox!.Value, tail, tolerance),
         };
     }
 
@@ -122,10 +138,10 @@ public closed record Annotation
         return this switch
         {
             Shape s => s with { Box = s.Box.Offset(dx, dy) },
-            Line l => l with { Start = Move(l.Start), End = Move(l.End) },
+            Line l => l with { Start = Move(l.Start), End = Move(l.End), Anchors = Geometry.Map(l.Anchors, Move) },
             Freehand f => f with { Points = Geometry.Map(f.Points, Move) },
             Step s => s with { Center = Move(s.Center), Tail = s.Tail is { } tail ? Move(tail) : null },
-            Label l => l with { Box = l.Box.Offset(dx, dy) },
+            Label l => l with { Box = l.Box.Offset(dx, dy), Tail = l.Tail is { } tail ? Move(tail) : null },
         };
     }
 }

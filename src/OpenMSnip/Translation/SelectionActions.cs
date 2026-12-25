@@ -120,7 +120,12 @@ public sealed class SelectionActions(ActiveProgram program, SelectionReading.Sel
     {
         var hidden = All.Where(id => !IsContext(id) && !App.Config.SelectionBarActions.Contains(id)).Select(id => { var (icon, name) = Describe(id); return (MenuEntry)new MenuEntry.Command(icon, name, () => { if (id == "Copy") CopyPlain(); else Run(id); }); }).ToList();
         if (hidden.Count > 0) hidden.Add(new MenuEntry.Line());
-        return [.. hidden, new MenuEntry.Command("settings", L.T("Customize this bar…"), () => SettingsView.Show(SettingsPage.Selection)), new MenuEntry.Command("close", L.T("Turn off this bar"), TurnOff)];
+        bool below = App.Config.SelectionBarPosition == BarPosition.Below, compact = App.Config.SelectionBarCompact;
+        return [.. hidden,
+            new MenuEntry.Command("", L.T("Below the text"), () => { App.Config.SelectionBarPosition = below ? BarPosition.Above : BarPosition.Below; App.SaveConfig(); Toast.Show(L.T(below ? "The bar appears above the text now" : "The bar appears below the text now"), ToastKind.Success); }, Checked: below),
+            new MenuEntry.Command("", L.T("Only an icon at first"), () => { App.Config.SelectionBarCompact = !compact; App.SaveConfig(); Toast.Show(L.T(compact ? "The bar shows all its buttons at once now" : "The bar is a small icon now. Point at it to open it"), ToastKind.Success); }, Checked: compact),
+            new MenuEntry.Line(),
+            new MenuEntry.Command("settings", L.T("Customize this bar…"), () => SettingsView.Show(SettingsPage.Selection)), new MenuEntry.Command("close", L.T("Turn off this bar"), TurnOff)];
     }
 
     static void TurnOff()

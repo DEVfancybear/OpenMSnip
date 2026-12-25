@@ -4,9 +4,38 @@ All notable changes to OpenMSnip. The format is based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+This version catches up with the original MSnip for macOS.
+
 ### Added
 
+- **Arrows in four styles**: classic, tapered, open and with two heads. Lines and arrows can be dashed.
+- **Curved arrows and lines.** Choose a line and pull out one of the fainter dots between its ends. A line can have up to eight such points. A double click on a point removes it, and a button makes the line straight again.
+- **Frames and ellipses can be dashed or lightly filled.**
+- **A text can point at something.** Drag with the text tool, from the thing to the place of the text. A button adds such a line to a text or takes it away, and both ends can be moved.
+- **Marks can be brought forward or sent back**, with two buttons or Ctrl+] and Ctrl+[. With Shift they go to the very front or back.
+- **The bar for selected text can stand below the text**, and it can begin as a small icon that opens when you point at it or press Ctrl twice. Both are in the settings and in the menu of the bar.
 - **A message tells when a new version is ready**, with a button that installs it at once. Before, a downloaded version waited without a word until nobody used the computer for a minute. It still installs itself then. The message comes once for each version, and not during a capture, a recording or a film.
+
+### Changed
+
+- A text looks the same while it is typed as when it is done. The tip below it now names Shift+Enter for a new line.
+- Marks have a softer shadow, and texts without a background have a thin outline, so that they can be read on any picture.
+- Reading aloud uses the voice that is chosen in the settings of Windows when it speaks the language of the text.
+- A pin cannot be pushed off the screen any more. A part of it always stays where the mouse can take it.
+- The bar for selected text works with up to 16,000 characters instead of 4,000.
+- The windows are drawn with AwAUI 0.3.22.
+
+### Fixed
+
+- **A capture could end by itself right after the area was chosen**, when a dictionary or translation program sent Ctrl+C after every drag of the mouse.
+- **The bar for selected text did not appear in some terminals**: when a program inside the terminal copies the selection by itself, when the terminal needs a moment for the copy, and after a long drag. Spaces that a terminal adds at the ends of lines are removed.
+- The path of a picture that is pasted into a terminal has quotation marks when it holds characters that the terminal would otherwise understand as commands.
+- **A new version is downloaded in spite of a bad connection.** A download that breaks off goes on where it stopped, up to three attempts.
+- The spotlight could be moved out of the picture.
+- A pen stroke that is nearly level became many times too long when its corner was dragged with Shift held.
+- **An older copy came back after a restart.** When a new version was downloaded into another folder, "Start with Windows" and links went on opening the old copy. The newer one takes them over now at its first start.
 
 ## [0.3.6] - 2026-12-24
 

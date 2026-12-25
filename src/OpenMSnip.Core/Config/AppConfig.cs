@@ -76,6 +76,10 @@ public sealed class AppConfig
     public float FontSize { get; set; } = 18;
     public float BlockSize { get; set; } = 10;
     public bool TextCapsule { get; set; }
+    /// <summary>The last look of arrows, of rectangles and ellipses, and of lines.</summary>
+    public ArrowStyle ArrowStyle { get; set; }
+    public ShapeStyle ShapeStyle { get; set; }
+    public bool DashedLines { get; set; }
     public string? SaveDirectory { get; set; }
     /// <summary>Folders chosen in the save dialog, newest first.</summary>
     public List<string> RecentFolders { get; set; } = [];
@@ -91,6 +95,9 @@ public sealed class AppConfig
     public bool SelectionBarEnabled { get; set; } = true;
     /// <summary>Asks programs that do not report their selection for a copy. The clipboard is put back.</summary>
     public bool SelectionBarCopies { get; set; } = true;
+    public BarPosition SelectionBarPosition { get; set; }
+    /// <summary>Shows only an icon at first, which opens into the bar.</summary>
+    public bool SelectionBarCompact { get; set; }
     /// <summary>In the order of the buttons. The bar has a menu with the other ones.</summary>
     public List<string> SelectionBarActions { get; set; } = ["OpenLink", "OpenPath", "Translate", "Speak", "Search", "Copy", "Pin", "Shelf"];
     /// <summary>Offers a copied picture as a file in Explorer and as a path in terminals.</summary>
@@ -186,6 +193,7 @@ public sealed class AppConfig
     {
         Color = AnnotationStyle.Presets[Math.Clamp(ColorIndex, 0, AnnotationStyle.Presets.Length - 1)],
         LineWidth = Math.Clamp(LineWidth, 1, 18), FontSize = Math.Clamp(FontSize, 10, 96), BlockSize = Math.Clamp(BlockSize, 4, 40), TextCapsule = TextCapsule,
+        Arrow = ArrowStyle, Shape = ShapeStyle, Dashed = DashedLines,
     };
 
     // ---- persistence ----

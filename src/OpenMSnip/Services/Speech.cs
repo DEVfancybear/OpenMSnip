@@ -49,11 +49,21 @@ public static class Speech
         Changed?.Invoke();
     }
 
+    /// <summary>The voice that is chosen in the settings of Windows when it speaks this language, otherwise the first one that does.</summary>
+    internal static string? Choose(IReadOnlyList<(string Id, string Language)> voices, string? preferred, string language)
+    {
+        var fitting = voices.Where(v => v.Language.Split('-')[0].Equals(language.Split('-')[0], StringComparison.OrdinalIgnoreCase)).ToList();
+        // The two kinds of Chinese are told apart by the region of the voice.
+        if (language.StartsWith("zh", StringComparison.Ordinal) && fitting.FindAll(v => v.Language.EndsWith("TW", StringComparison.OrdinalIgnoreCase) == (language == "zh-Hant")) is { Count: > 0 } region) fitting = region;
+        return fitting.Find(v => v.Id == preferred).Id ?? fitting.FirstOrDefault().Id;
+    }
+
+    /// <summary>Asks Windows every time, because voices are installed and chosen while the program runs.</summary>
     static VoiceInformation? VoiceFor(string language)
     {
-        // The two kinds of Chinese are told apart by the region of the voice.
-        var voices = SpeechSynthesizer.AllVoices.Where(v => v.Language.StartsWith(language[..2], StringComparison.OrdinalIgnoreCase)).ToList();
-        return voices.Find(v => language != "zh-Hant" || v.Language.EndsWith("TW", StringComparison.Ordinal)) ?? voices.FirstOrDefault();
+        var voices = SpeechSynthesizer.AllVoices;
+        var id = Choose([.. voices.Select(v => (v.Id, v.Language))], SpeechSynthesizer.DefaultVoice?.Id, language);
+        return voices.FirstOrDefault(v => v.Id == id);
     }
 
     static async Task SpeakAsync(string text, CancellationToken cancel)

@@ -58,5 +58,16 @@
   "{0} cannot be reached, so it is in {1}": "Không truy cập được {0} nên ảnh nằm trong {1}",
   "Copy file": "Sao chép tệp",
   "Saved files and whole screens": "Khi lưu tệp và khi chụp cả màn hình",
-  "Every screenshot": "Sau mọi ảnh chụp"
+  "Every screenshot": "Sau mọi ảnh chụp",
+  "Position of the bar": "Vị trí của thanh",
+  "It takes the other side where there is no room.": "Nếu không đủ chỗ, thanh sẽ hiện ở phía còn lại.",
+  "Above the text": "Phía trên chữ",
+  "Below the text": "Phía dưới chữ",
+  "Only an icon at first": "Thu gọn thành biểu tượng nhỏ",
+  "Point at the icon or press Ctrl twice to open the bar.": "Trỏ chuột vào biểu tượng hoặc nhấn Ctrl hai lần để mở thanh.",
+  "Show the buttons": "Hiện các nút",
+  "The bar appears above the text now": "Từ giờ thanh hiện phía trên chữ",
+  "The bar appears below the text now": "Từ giờ thanh hiện phía dưới chữ",
+  "The bar shows all its buttons at once now": "Từ giờ thanh hiện ngay mọi nút",
+  "The bar is a small icon now. Point at it to open it": "Từ giờ thanh thu thành biểu tượng nhỏ. Trỏ chuột vào để mở"
 }

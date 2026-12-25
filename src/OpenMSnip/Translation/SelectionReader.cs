@@ -40,6 +40,7 @@ public static class SelectionReader
         // A program that hangs answers after a long time or never.
         try { reading = await Task.Run(() => programs.Read(limit)).WaitAsync(TimeSpan.FromSeconds(2)); }
         catch (TimeoutException) { return new SelectionReading.Unknown(); }
+        if (reading is SelectionReading.Selected told && ProgramKinds.IsTerminal(active.Name, active.WindowClass)) return told with { Text = SelectedText.WithoutLineEnds(told.Text) };
         if (reading is SelectionReading.Selected or SelectionReading.Secret || !copy || !ProgramKinds.MayCopy(active.Name, active.WindowClass)) return reading;
         // Some text boxes are only a small helper of the real text and report nothing although something is selected.
         var empty = reading as SelectionReading.Empty;

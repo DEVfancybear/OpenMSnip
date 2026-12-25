@@ -115,8 +115,7 @@ public static class SmartClipboard
         var items = new List<ClipboardItem>();
         foreach (var format in (uint[])[raw.Format(Png), Picture, raw.Format(Token)])
             if (content.TryRead(format, long.MaxValue, out var data) && data is not null) items.Add(new(format, data));
-        // Terminals split a path at its spaces.
-        if (form == Form.Path) items.Add(BorrowedClipboard.TextItem(copied.File!.Contains(' ') ? $"\"{copied.File}\"" : copied.File));
+        if (form == Form.Path) items.Add(BorrowedClipboard.TextItem(ShellPath.Quote(copied.File!, OtherPrograms.Current.Active.Name.Equals("cmd", StringComparison.OrdinalIgnoreCase))));
         else if (copied.Path is { } path) items.Add(BorrowedClipboard.TextItem(path));
         // Without the second format Explorer could move the file instead of copying it.
         if (form != Form.Picture) items.AddRange([new(Files, ClipboardBytes.Files(copied.File!)), new(raw.Format("Preferred DropEffect"), [1, 0, 0, 0])]);

@@ -23,6 +23,8 @@ public closed record SelectedThing
 public static partial class SelectedText
 {
     const int LongestPath = 1024, LongestSentence = 320, LongestLink = 2048;
+    /// <summary>More than this is a document and no selection.</summary>
+    public const int Longest = 16_000;
 
     /// <summary>Opening one of these runs something, installs something or changes settings.</summary>
     public static IReadOnlySet<string> RunnableExtensions { get; } = (FrozenSet<string>)[with(StringComparer.OrdinalIgnoreCase),
@@ -45,8 +47,14 @@ public static partial class SelectedText
         return string.Concat(original.AsSpan(0, start), text.AsSpan().Trim(), original.AsSpan(start + body.Length));
     }
 
+    /// <summary>Terminals fill each line with spaces up to the edge of the window.</summary>
+    public static string WithoutLineEnds(string text) => LineEnds().Replace(text, "");
+
+    [GeneratedRegex(@"(?>[ \t\u00A0]+)(?=\r?\n|\z)")]
+    private static partial Regex LineEnds();
+
     /// <summary>A selection worth an offer: some words, but not a whole document and not only signs.</summary>
-    public static bool IsUseful(string text) => text.AsSpan().Trim().Length is > 0 and <= 4000 && text.Any(char.IsLetterOrDigit);
+    public static bool IsUseful(string text) => text.AsSpan().Trim().Length is > 0 and <= Longest && text.Any(char.IsLetterOrDigit);
 
     /// <summary>Everything that the text names. Looks at the disk, so call it on a background thread.</summary>
     public static IReadOnlyList<SelectedThing> Find(string text)

@@ -1,5 +1,6 @@
 using System.Globalization;
 using AwAUI;
+using AwAUI.Platform;
 using AwAUI.UI;
 using OpenMSnip.Core;
 
@@ -75,7 +76,27 @@ public static class AnnotationToolbar
             foreach (var t in group) row.Add(Ui.IconButton(Icon(t), Name(t), _ => { if (ink.Tool != t) ink.ToggleTool(t); }, ink.Tool == t, hover: hover));
         var style = ink.ShownStyle;
         if (kind == ToolKind.Text)
+        {
             row.Add(Ui.IconButton("capsule", L.T("Text background") + $" ({char.ToUpperInvariant(CanvasKeys.Key(App.Config.CanvasKeyOverrides, CanvasAction.TextCapsule))})", _ => ink.ToggleTextBackground(), style.TextCapsule, hover: hover));
+            if (ink.Editing is not null || ink.Selected is not null)
+                row.Add(Ui.IconButton("leader", L.T("Line from the text to what it is about. You can also drag with the text tool"), _ => ink.ToggleLeader(), ink.HasLeader, hover: hover));
+        }
+        if (kind == ToolKind.Arrow)
+        {
+            Separate();
+            foreach (var arrow in Enum.GetValues<ArrowStyle>()) row.Add(Ui.IconButton(IconOf(arrow), NameOf(arrow), _ => ink.SetStyle(s => s with { Arrow = arrow }), style.Arrow == arrow, hover: hover));
+        }
+        if (kind is ToolKind.Arrow or ToolKind.Line)
+        {
+            Separate();
+            row.Add(Ui.IconButton("dashed", L.T("Dashed line"), _ => ink.SetStyle(s => s with { Dashed = !s.Dashed }), style.Dashed, hover: hover));
+            if (ink.IsCurve) row.Add(Ui.IconButton("straighten", L.T("Make this line straight. A double click removes a single point"), _ => ink.Straighten(), hover: hover));
+        }
+        if (kind is ToolKind.Rect or ToolKind.Ellipse)
+        {
+            Separate();
+            foreach (var look in Enum.GetValues<ShapeStyle>()) row.Add(Ui.IconButton(IconOf(look), NameOf(look), _ => ink.SetStyle(s => s with { Shape = look }), style.Shape == look, hover: hover));
+        }
 
         if (kind != ToolKind.Spotlight)
         {
@@ -119,12 +140,22 @@ public static class AnnotationToolbar
         if (ink.Editing is null && ink.Selected is not null)
         {
             Separate();
+            if (ink.Items.Count > 1)
+            {
+                row.Add(Ui.IconButton("layer-down", L.T("Behind the next mark. With Shift: behind all") + " (Ctrl+[)", e => ink.Reorder(false, e.Modifiers.Has(KeyModifiers.Shift)), enabled: ink.Selected > 0, hover: hover));
+                row.Add(Ui.IconButton("layer-up", L.T("In front of the next mark. With Shift: in front of all") + " (Ctrl+])", e => ink.Reorder(true, e.Modifiers.Has(KeyModifiers.Shift)), enabled: ink.Selected < ink.Items.Count - 1, hover: hover));
+            }
             row.Add(Ui.IconButton("copy", L.T("Duplicate this mark") + " (Ctrl+D)", _ => ink.DuplicateSelected(), hover: hover));
             row.Add(Ui.IconButton("trash", L.T("Remove this mark") + " (Del)", _ => ink.RemoveSelected(), hover: hover, css: "danger"));
         }
         // While a text is typed, the row changes it and leaves the keyboard focus with it.
         return new Div { Class = "tb row2", Children = row, OnPointerDownCapture = e => { if (ink.Editing is not null) e.PreventDefault(); } };
     }
+
+    static string IconOf(ArrowStyle arrow) => arrow switch { ArrowStyle.Tapered => "arrow-tapered", ArrowStyle.Open => "arrow-open", ArrowStyle.Double => "arrow-double", _ => "arrow-classic" };
+    static string NameOf(ArrowStyle arrow) => L.T(arrow switch { ArrowStyle.Tapered => "Growing arrow", ArrowStyle.Open => "Open arrow", ArrowStyle.Double => "Arrow with two heads", _ => "Filled arrow" });
+    static string IconOf(ShapeStyle look) => look switch { ShapeStyle.Dashed => "shape-dashed", ShapeStyle.Filled => "shape-filled", _ => "shape-outline" };
+    static string NameOf(ShapeStyle look) => L.T(look switch { ShapeStyle.Dashed => "Dashed outline", ShapeStyle.Filled => "Tinted inside", _ => "Outline" });
 
     static Div Swatch(Color color, bool on, Action click) => new()
     {

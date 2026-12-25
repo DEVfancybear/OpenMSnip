@@ -34,7 +34,7 @@ public static partial class UiTests
         {
             App.Controller.Pins.CloseAll();
             CloseAll();
-            (Displays.Simulated, Win32.SimulatedCursor, PopupMenu.Shown, s_menu, s_platform.DefaultScale) = (null, null, null, null, 1);
+            (Displays.Simulated, Win32.SimulatedCursor, PopupMenu.Shown, s_menu, s_platform.DefaultScale) = (null, s_pointer, null, null, 1);
         }
     }
 

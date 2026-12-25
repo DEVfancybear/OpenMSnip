@@ -69,6 +69,27 @@ public static partial class UiTests
             await Push(await BarFor(program, "For later"), "Add to shelf"); Equal("For later", OpenMSnip.Shelf.Library.Shelf.Items[0].Text);
             App.Controller.Pins.CloseAll();
         }));
+        await TestAsync("ui selection: the bar can stand below the text, and begin as an icon", () => WithBar(async (program, _) =>
+        {
+            var config = App.Config;
+            try
+            {
+                var above = Place(await BarFor(program, "Good morning"));
+                await Push(Bar!, "More"); await Frames(100); await Push(Newest, "Below the text"); True(config.SelectionBarPosition == BarPosition.Below); await Says("The bar appears below the text now");
+                var below = Place(await BarFor(program, "Good morning")); True(below.Y > above.Y + 40, $"{above} {below}");
+                await Push(Bar!, "More"); await Frames(100); await Push(Newest, "Only an icon at first"); True(config.SelectionBarCompact);
+                var w = await BarFor(program, "Good morning"); Equal("Show the buttons", Names(w)); Save(w, "selection-icon"); var icon = Place(w);
+                True(icon.Width < 60 && icon.X > below.X && icon.X + icon.Width < below.X + below.Width && icon.Y > below.Y && icon.Y + icon.Height < below.Y + below.Height, $"{icon} in {below}");
+                Pointer(w, RawPointerEventType.Move, new Point(icon.Width / 2, icon.Height / 2)); await Frames(120);
+                Equal(below, Place(w)); True(Names(w).StartsWith("Translate|Read aloud|", StringComparison.Ordinal)); Save(w, "selection-icon-open"); await Push(w, "Copy"); Equal("Good morning", await Copied());
+                // Ctrl twice opens it for the keyboard.
+                w = await BarFor(program, "Good night"); program.Type(0xA2); program.Type(0xA2); await Frames(150); Equal(below, Place(w)); await Stroke(w, PhysicalKey.Escape); True(Bar is null);
+                // A click beside the icon closes it, where the open bar would be as well.
+                w = await BarFor(program, "Good night"); program.Mouse(MouseKind.Down, below.X + 12, below.Y + 20); await Frames(80); True(Bar is null, "the closed bar takes no clicks");
+                config.SelectionBarActions = ["Copy"]; Equal("Copy|Other ways to copy|More", Names(await BarFor(program, "Good night")), "one button needs no icon");
+            }
+            finally { (config.SelectionBarPosition, config.SelectionBarCompact) = (BarPosition.Above, false); }
+        }));
         await TestAsync("ui selection: a translation started from the bar can replace the text", () => WithProgram(async (program, model) =>
         {
             using var bar = new OpenMSnip.Translation.SelectionBar();
@@ -153,7 +174,7 @@ public static partial class UiTests
             var w = await BarFor(program, "Good morning");
             await Click(w, Named(w, "Copy").GetBoundingClientRect().Center, PointerButtons.Right); await Frames(100);
             var menu = Floating("OpenMSnip Menu")!; Save(menu, "selection-menu");
-            Equal("Read aloud|Search the web|Pin to desktop|Add to shelf|Improve the text|Explain the text|Customize this bar…|Turn off this bar", Names(menu, Role.MenuItem));
+            Equal("Read aloud|Search the web|Pin to desktop|Add to shelf|Improve the text|Explain the text|Below the text|Only an icon at first|Customize this bar…|Turn off this bar", Names(menu, Role.MenuItem));
             await Push(menu, "Add to shelf"); Equal("Good morning", OpenMSnip.Shelf.Library.Shelf.Items[0].Text);
             await Push(await BarFor(program, "Good night"), "More"); await Frames(100); await Push(Floating("OpenMSnip Menu")!, "Customize this bar"); await Frames(200);
             True(Has(Newest, "Move Copy forward"), "the page about the bar"); CloseAll();
@@ -194,6 +215,12 @@ public static partial class UiTests
             await SelectWithMouse(program, () => program.Raw.Write(program.Active.Process, (FakeClipboard.Text, FakeClipboard.Bytes("git status"))));
             await WaitFor(() => Bar is not null, "the bar"); await Push(Bar!, "Add to shelf");
             Equal("git status", OpenMSnip.Shelf.Library.Shelf.Items[0].Text); Equal("", program.Keys); Equal("git status", program.Raw.Text0);
+            // A program in the terminal shows its own selection: the terminal knows of none, and a helper that has ended wrote the text.
+            program.Reports = true; program.Length = 0;
+            await SelectWithMouse(program, () => Ui.After(200, () => program.Raw.Write(0, (FakeClipboard.Text, FakeClipboard.Bytes("in tmux   \r\nsecond line  "))))); await WaitFor(() => Bar is not null, "the bar"); await Push(Bar!, "Add to shelf");
+            Equal("in tmux\r\nsecond line", OpenMSnip.Shelf.Library.Shelf.Items[0].Text);
+            await Push(await BarFor(program, "PS> dir      \r\nnotes.txt     "), "Copy"); Equal("PS> dir\r\nnotes.txt", await Copied(), "the spaces that fill the lines");
+            await Push(await BarFor(program, string.Concat(Enumerable.Repeat("a long log line\n", 900))), "Copy"); program.Length = 0;
             await SelectWithMouse(program, () => program.Raw.Write(99, (FakeClipboard.Text, FakeClipboard.Bytes("from another program")))); await NoBar("for a copy of another program");
         }));
         await TestAsync("ui selection: no bar when nothing new was selected", () => WithBar(async (program, _) =>
@@ -203,7 +230,7 @@ public static partial class UiTests
             await Nothing("after a click", () => { program.Mouse(MouseKind.Down, 100, 200); program.Mouse(MouseKind.Up, 101, 200); return Task.CompletedTask; });
             program.Modifiers = Ctrl; await Nothing("while Ctrl is held", () => SelectWithMouse(program, () => { })); program.Modifiers = KeyModifiers.None;
             await Nothing("after the window was moved", () => SelectWithMouse(program, () => program.WindowBounds = new PixelRect(50, 50, 1000, 700)));
-            foreach (var text in new[] { "-----", new string('x', 4001) }) await Nothing("for " + text[..5], () => SelectWithMouse(program, () => program.Select(text)));
+            foreach (var text in new[] { "-----", new string('x', 16001) }) await Nothing("for " + text[..5], () => SelectWithMouse(program, () => program.Select(text)));
             program.Secret = true; await Nothing("in a password box", () => SelectWithMouse(program, () => { })); program.Secret = false;
             var notes = program.Active; program.Active = notes with { Process = Environment.ProcessId }; await Nothing("in a window of the app", () => SelectWithMouse(program, () => program.Select("own"))); program.Active = notes;
             // A drag of the scroll bar leaves the selection as it was.

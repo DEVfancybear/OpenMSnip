@@ -19,8 +19,10 @@ public sealed partial class SettingsView
         return
         [
             Card(
-                Switch(L.T("Show a bar above selected text"), L.T("Appears after text is selected with the mouse in any program. Press Ctrl twice to use it with the keyboard."), C.SelectionBarEnabled, v => C.SelectionBarEnabled = v),
-                Switch(L.T("Also in programs that do not report their selection"), L.T("They are asked for a copy, and the clipboard is put back at once. Never done in terminals, password managers and remote desktops."), C.SelectionBarCopies, v => C.SelectionBarCopies = v, C.SelectionBarEnabled)),
+                Switch(L.T("Show a bar next to selected text"), L.T("Appears after text is selected with the mouse in any program. Press Ctrl twice to use it with the keyboard."), C.SelectionBarEnabled, v => C.SelectionBarEnabled = v),
+                Switch(L.T("Also in programs that do not report their selection"), L.T("They are asked for a copy, and the clipboard is put back at once. Never done in terminals, password managers and remote desktops."), C.SelectionBarCopies, v => C.SelectionBarCopies = v, C.SelectionBarEnabled),
+                Choice(L.T("Position of the bar"), L.T("It takes the other side where there is no room."), [(BarPosition.Above, L.T("Above the text")), (BarPosition.Below, L.T("Below the text"))], C.SelectionBarPosition, v => C.SelectionBarPosition = v),
+                Switch(L.T("Only an icon at first"), L.T("Point at the icon or press Ctrl twice to open the bar."), C.SelectionBarCompact, v => C.SelectionBarCompact = v, C.SelectionBarEnabled)),
             Group(L.T("Buttons on the bar")),
             Card([.. own.Select((id, i) => BarRow(id, i, shown))]),
             Group(L.T("Extra buttons when the text names something")),

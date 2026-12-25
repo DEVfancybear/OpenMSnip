@@ -344,6 +344,43 @@ public static partial class UiTests
                 Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\OpenMSnip.Tests", false); Directory.Delete(root, true);
             }
         });
+        Test("ui program place: a newer copy takes over the start with Windows and the links of an older one", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("openmsnip-newer").FullName;
+            var saved = (ProgramPlace.Program, Autostart.Key, LinkScheme.Key);
+            string windows = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "notepad.exe");
+            string old = Path.Combine(root, "old", "OpenMSnip.exe"), newer = Path.Combine(root, "newer", "OpenMSnip.exe"), gone = Path.Combine(root, "gone", "OpenMSnip.exe"), here = Path.Combine(Path.GetPathRoot(root)!, "Tools", "OpenMSnip.exe");
+            try
+            {
+                foreach (var file in (string[])[old, newer]) Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                // A file without a version counts as an old one, and Windows is newer than this program.
+                File.WriteAllText(old, "old"); File.Copy(windows, newer);
+                (Autostart.Key, LinkScheme.Key) = (@"Software\OpenMSnip.Tests\Run", @"Software\OpenMSnip.Tests\Scheme");
+                ProgramPlace.Program = here;
+                ProgramPlace.TakeOver(); True(Entries() is (null, null), "what is off stays off");
+                Write(old); ProgramPlace.TakeOver(); Equal(($"\"{here}\" --background", $"\"{here}\" --link \"%1\""), Entries());
+                Write(gone); ProgramPlace.TakeOver(); Equal(($"\"{here}\" --background", $"\"{here}\" --link \"%1\""), Entries());
+                Write(newer); ProgramPlace.TakeOver(); Equal(($"\"{newer}\" --background", $"\"{newer}\" --link \"%1\""), Entries());
+                ProgramPlace.Program = Path.Combine(root, "OpenMSnip.exe"); Write(old); ProgramPlace.TakeOver(); Equal(($"\"{old}\" --background", $"\"{old}\" --link \"%1\""), Entries());
+            }
+            finally
+            {
+                (ProgramPlace.Program, Autostart.Key, LinkScheme.Key) = saved;
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\OpenMSnip.Tests", false); Directory.Delete(root, true);
+            }
+
+            static void Write(string program)
+            {
+                using var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Autostart.Key); run.SetValue("OpenMSnip", $"\"{program}\" --background");
+                using var link = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(LinkScheme.Key + @"\shell\open\command"); link.SetValue(null, $"\"{program}\" --link \"%1\"");
+            }
+            static (string? Run, string? Link) Entries()
+            {
+                using var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Autostart.Key);
+                using var link = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(LinkScheme.Key + @"\shell\open\command");
+                return (run?.GetValue("OpenMSnip") as string, link?.GetValue(null) as string);
+            }
+        });
         Test("ui start menu and desktop: shortcuts are written once, follow the program, and stay away when removed", () =>
         {
             var root = Directory.CreateTempSubdirectory("openmsnip-shortcuts").FullName;

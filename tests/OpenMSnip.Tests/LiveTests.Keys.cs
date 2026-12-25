@@ -36,6 +36,18 @@ public static partial class LiveTests
         }
     }
 
+    /// <summary>All four keys in one call, as programs send them.</summary>
+    static unsafe void CopyLikeAProgram()
+    {
+        var keys = stackalloc Win32.INPUT[4];
+        foreach (var (i, key, up) in ((int, ushort, bool)[])[(0, Ctrl, false), (1, 'C', false), (2, 'C', true), (3, Ctrl, true)])
+        {
+            keys[i] = new Win32.INPUT { type = 1 };
+            keys[i].u.ki.wVk = key; keys[i].u.ki.wScan = (ushort)MapVirtualKeyW(key, 0); keys[i].u.ki.dwFlags = up ? 2u : 0;
+        }
+        Win32.SendInput(4, keys, sizeof(Win32.INPUT));
+    }
+
     /// <summary>Keys go to whoever is in front, so nothing is pressed while that is another program.</summary>
     static async Task PressIn(nint window, params ushort[] keys)
     {
@@ -102,6 +114,8 @@ public static partial class LiveTests
                 nint overlay = await Until("the overlay", () => Overlay());
                 await Until("the keyboard for the overlay", () => Win32.GetForegroundWindow() == overlay);
                 await PostDrag(overlay, region);
+                // Sooner it would look like the copy of a dictionary.
+                await Task.Delay(300);
                 await PressIn(overlay, Ctrl, (ushort)'C');
                 using (var copied = await ClipboardImage(before)) Equal(0.0, Difference(expected, copied), "the toolbar is not in the picture");
                 await Task.Delay(500);
@@ -127,9 +141,38 @@ public static partial class LiveTests
                     await Press(Ctrl, Alt, Shift, 0x78);
                     nint overlay = await Until("the overlay", () => Overlay());
                     await Until("the keyboard for the overlay", () => Win32.GetForegroundWindow() == overlay);
-                    await PostDrag(overlay, region);
+                    await PostDrag(overlay, region); await Task.Delay(300);
                     return overlay;
                 }
+
+                // Dictionaries copy after every drag of the mouse. That must not end the capture, but Ctrl+C of a person does.
+                nint own = 0; uint untouched = 0;
+                for (int i = 0; i < 5; i++)
+                {
+                if (own != 0) { CaptureSession.CancelCurrent(); await Until("the end of the capture", () => !CaptureSession.IsActive); }
+                s_movedMouse = true; s_placed = null; MoveTo(region.X + 30, region.Y + 30);
+                await Press(Ctrl, Alt, Shift, 0x78);
+                own = await Until("the overlay", () => Overlay());
+                await Until("the keyboard for the overlay", () => Win32.GetForegroundWindow() == own);
+                untouched = Win32.GetClipboardSequenceNumber();
+                await RealDrag((region.X, region.Y), (region.X + region.Width, region.Y + region.Height), w => w == own, then: CopyLikeAProgram);
+                await Task.Delay(500);
+                True(CaptureSession.IsActive && Win32.GetClipboardSequenceNumber() == untouched, $"the capture goes on after the copy of another program, round {i + 1}");
+                }
+                await PressIn(own, Ctrl, (ushort)'C');
+                using (var copied = await ClipboardImage(untouched)) Equal(0.0, Difference(expected, copied), "a drag with the real mouse, Ctrl+C");
+                await Until("the end of the capture", () => !CaptureSession.IsActive);
+
+                // An arrow is bent, and a text points at something. The picture is for the eye. Programs for typing
+                // Vietnamese join letters that are pressed one after the other, so these go to the window directly.
+                own = await Capture(); untouched = Win32.GetClipboardSequenceNumber();
+                await PostKey(own, (ushort)'A'); await PostDrag(own, new PixelRect(region.X + 60, region.Y + 60, 240, 20));
+                await PostDrag(own, new PixelRect(region.X + 180, region.Y + 70, 0, 60));
+                await PostKey(own, (ushort)'W'); await PostDrag(own, new PixelRect(region.X + 60, region.Y + 260, 120, -60));
+                foreach (char c in "Look here") PostMessageW(own, 0x102, c, 1); await Task.Delay(300); using (var middle = ScreenCapture.Capture(region)) Keep(middle, "marks-typing");
+                await PostKey(own, 13); await Task.Delay(100); await PostKey(own, 27); await Task.Delay(100); await PressIn(own, Ctrl, (ushort)'C');
+                using (var copied = await ClipboardImage(untouched)) { Keep(copied, "marks"); True(Difference(expected, copied) is > 0.005 and < 0.3, $"{Difference(expected, copied)}"); }
+                await Until("the end of the capture", () => !CaptureSession.IsActive);
 
                 // A mark is drawn, undone, brought back and undone again: the picture is the untouched one.
                 nint window = await Capture();

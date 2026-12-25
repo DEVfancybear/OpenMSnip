@@ -290,6 +290,7 @@ public sealed partial class CaptureView
     // ---- keyboard ----
 
     bool _shiftAlone;
+    readonly StrayCopy _stray = new();
 
     void KeyUp(KeyEvent e)
     {
@@ -301,6 +302,7 @@ public sealed partial class CaptureView
 
     void KeyDown(KeyEvent e)
     {
+        if (_stray.Ignores(e)) return;
         bool isShift = e.PhysicalKey is PhysicalKey.ShiftLeft or PhysicalKey.ShiftRight;
         _shiftAlone = isShift && (_shiftAlone || !e.IsRepeat) && _ink.Editing is null && _drag is null;
         if (_ink.Editing is not null || TranslationKey(e)) return;

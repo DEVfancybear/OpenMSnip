@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -66,35 +67,62 @@ public static class UpdateInstaller
         catch { TryDelete(work); throw; }
     }
 
+    /// <summary>Pauses before the second and the third try. Tests make them shorter.</summary>
+    internal static TimeSpan[] Pauses { get; set; } = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)];
+
+    /// <summary>Gets the package. When the connection breaks, the rest is asked for and what is there already is kept.</summary>
     static async Task DownloadAsync(HttpClient http, UpdateAsset asset, string path, IProgress<double>? progress, CancellationToken cancel)
     {
-        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        try
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
+        for (int i = 0; ; i++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, asset.Url);
-            request.Headers.UserAgent.ParseAdd("OpenMSnip");
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
-            response.EnsureSuccessStatusCode();
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            long total = 0;
-            await using (var input = await response.Content.ReadAsStreamAsync(cancel))
-            await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
+            Exception problem;
+            try
             {
-                var buffer = new byte[1 << 16];
-                while (true)
-                {
-                    stall.CancelAfter(TimeSpan.FromSeconds(60));
-                    int n = await input.ReadAsync(buffer, stall.Token);
-                    if (n == 0) break;
-                    if ((total += n) > asset.Size) throw new UpdateException(L.T("The downloaded file is damaged. Nothing was changed"));
-                    hash.AppendData(buffer, 0, n);
-                    await output.WriteAsync(buffer.AsMemory(0, n), cancel);
-                    progress?.Report((double)total / asset.Size);
-                }
+                if (await DownloadRestAsync(http, asset, output, hash, progress, cancel)) break;
+                problem = new UpdateException(L.T("The downloaded file is damaged. Nothing was changed"));
             }
-            if (total != asset.Size || Convert.ToHexStringLower(hash.GetHashAndReset()) != asset.Sha256) throw new UpdateException(L.T("The downloaded file is damaged. Nothing was changed"));
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { problem = new UpdateException(L.T("The service did not answer in time")); }
+            catch (HttpRequestException e) when (e.StatusCode is null or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError) { problem = e; }
+            if (i >= Pauses.Length) ExceptionDispatchInfo.Throw(problem);
+            Log.Warn("update", $"The download stopped at {output.Position} of {asset.Size} bytes and goes on", problem);
+            await Task.Delay(Pauses[i], cancel);
         }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new UpdateException(L.T("The service did not answer in time")); }
+        if (Convert.ToHexStringLower(hash.GetHashAndReset()) != asset.Sha256) throw new UpdateException(L.T("The downloaded file is damaged. Nothing was changed"));
+    }
+
+    /// <summary>One request for everything that is still missing. False when the answer ended too early.</summary>
+    static async Task<bool> DownloadRestAsync(HttpClient http, UpdateAsset asset, FileStream output, IncrementalHash hash, IProgress<double>? progress, CancellationToken cancel)
+    {
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        stall.CancelAfter(TimeSpan.FromSeconds(60));
+        using var request = new HttpRequestMessage(HttpMethod.Get, asset.Url);
+        request.Headers.UserAgent.ParseAdd("OpenMSnip");
+        if (output.Position > 0) request.Headers.Range = new(output.Position, null);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stall.Token);
+        response.EnsureSuccessStatusCode();
+        // A server that does not know parts sends everything once more.
+        if (output.Position > 0 && !(response.StatusCode == HttpStatusCode.PartialContent && response.Content.Headers.ContentRange?.From == output.Position))
+        {
+            output.SetLength(0);
+            hash.GetHashAndReset();
+            if (response.StatusCode == HttpStatusCode.PartialContent) return false;
+        }
+        await using var input = await response.Content.ReadAsStreamAsync(stall.Token);
+        var buffer = new byte[1 << 16];
+        while (true)
+        {
+            stall.CancelAfter(TimeSpan.FromSeconds(60));
+            int n;
+            // Problems of the disk have the same type, but another try does not help against them.
+            try { n = await input.ReadAsync(buffer, stall.Token); } catch (IOException e) { throw new HttpRequestException(e.Message, e); }
+            if (n == 0) return output.Position == asset.Size;
+            if (output.Position + n > asset.Size) throw new UpdateException(L.T("The downloaded file is damaged. Nothing was changed"));
+            hash.AppendData(buffer, 0, n);
+            await output.WriteAsync(buffer.AsMemory(0, n), cancel);
+            progress?.Report((double)output.Position / asset.Size);
+        }
     }
 
     static void Unpack(string zip, string folder)

@@ -61,6 +61,7 @@ public sealed partial class CaptureView : Component, IDisposable
             int preset = Array.IndexOf(AnnotationStyle.Presets, style.Color);
             if (preset >= 0) Config.ColorIndex = preset;
             (Config.LineWidth, Config.FontSize, Config.BlockSize, Config.TextCapsule) = (style.LineWidth, style.FontSize, style.BlockSize, style.TextCapsule);
+            (Config.ArrowStyle, Config.ShapeStyle, Config.DashedLines) = (style.Arrow, style.Shape, style.Dashed);
             App.SaveConfig();
         };
         var cursor = Win32.CursorPosition;
@@ -206,6 +207,7 @@ public sealed partial class CaptureView : Component, IDisposable
         return new Div
         {
             Class = "root cap " + AnnotationToolbar.Tone, Ref = _root, TabIndex = 0, Children = children,
+            OnPointerDownCapture = e => _stray.PointerDown(e.Position), OnPointerMoveCapture = _stray.PointerMove, OnPointerUpCapture = _ => _stray.PointerUp(),
             OnPointerDown = PointerDown, OnPointerMove = PointerMove, OnPointerUp = PointerUp, OnPointerLeave = _ => { if (_drag is null && _selection is null) { _hasMouse = false; Refresh(); } },
             OnWheel = Wheel, OnKeyDown = KeyDown, OnKeyUp = KeyUp,
         };

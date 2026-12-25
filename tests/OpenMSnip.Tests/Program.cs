@@ -53,6 +53,7 @@ DisplayTests.Run();
 SelectionTests.Run();
 PinTests.Run();
 CropTests.Run();
+DrawingTests.Run();
 await MemoryTests.RunAsync();
 await UiTests.RunAsync();
 Directory.Delete(TestHome.Folder, true);
@@ -84,9 +85,13 @@ namespace OpenMSnip.Tests
             Times.Add((name, clock.Elapsed.TotalSeconds));
         }
 
+        /// <summary>Puts back what a test may have left behind.</summary>
+        public static Action? Before;
+
         public static async Task TestAsync(string name, Func<Task> body)
         {
             if (!Wants(name)) return;
+            Before?.Invoke();
             var clock = Stopwatch.StartNew();
             try { await body(); Passed++; }
             catch (SkipException e) { Skipped++; Console.WriteLine($"SKIP {name}\n     {e.Message}"); }

@@ -49,6 +49,8 @@ public static partial class UiTests
                 (App.Config.HotKeysEnabled, App.Config.LookForUpdates) = (false, false);
                 L.SetLanguage(AppLanguage.English);
                 App.Controller = new AppController(() => { });
+                // The mouse of the person at this computer has no influence.
+                Before = () => Win32.SimulatedCursor = s_pointer;
                 await Scenarios();
             }
             catch (Exception e) { Failed++; Console.WriteLine("FAIL ui: " + e); }
@@ -58,6 +60,7 @@ public static partial class UiTests
 
     // ---- helpers ----
 
+    static readonly POINT s_pointer = new() { X = 640, Y = 360 };
     static async Task Frames(int ms = 60) => await Task.Delay(ms);
     static HeadlessWindow Newest => s_platform.Windows[^1];
     static TimeSpan s_time = TimeSpan.FromSeconds(1);
@@ -228,6 +231,7 @@ public static partial class UiTests
         await MoreKeyScenarios();
         await BarScenarios();
         await CaptureScenarios();
+        await DrawingLooks();
         await RecordingScenarios();
         await LongShotScenarios();
         await TextsScenarios();

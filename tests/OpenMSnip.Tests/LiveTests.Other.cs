@@ -406,6 +406,34 @@ public static partial class LiveTests
                 await Task.Delay(100);
                 Equal("Replaced words", (await Application.Current!.Platform.Clipboard.GetTextAsync())?.Trim());
             });
+            await Live("live mouse: with another program, the bar begins as an icon below the text and opens", async () =>
+            {
+                s_movedMouse = true;
+                (App.Config.SelectionBarPosition, App.Config.SelectionBarCompact) = (BarPosition.Below, true);
+                try
+                {
+                    PixelRect Bounds(nint w) => Win32.GetWindowRect(w, out var r) != 0 ? r.ToPixelRect() : default;
+                    foreach (bool keyboard in new[] { false, true })
+                    {
+                        using var bar = new SelectionBar();
+                        await other.Focus();
+                        // A drag on text that is selected already would move it. The click ends that, and is not the first one of two.
+                        s_placed = null; var (cx, cy) = other.At(13, 28); MoveTo(cx, cy); await Task.Delay(100); Mouse(2); await Task.Delay(40); Mouse(4); await Task.Delay(800);
+                        await RealDrag(other.At(13, 28), other.At(300, 28), w => w == other.Window);
+                        nint window = await Until("the icon", () => OwnWindow("OpenMSnip Selection"));
+                        await Task.Delay(300);
+                        var icon = Bounds(window); float s = Displays.At(icon.X, icon.Y).Scale;
+                        True(icon.Width == icon.Height && icon.Width < 60 * s && icon.Y > other.At(13, 28).Item2, $"{icon}");
+                        if (keyboard) { await Press(Ctrl); await Press(Ctrl); await Until("the keyboard for the bar", () => Win32.GetForegroundWindow() == window); }
+                        else Win32.SetCursorPos(icon.X + icon.Width / 2, icon.Y + icon.Height / 2);
+                        await Task.Delay(300);
+                        var full = Bounds(window);
+                        True(full.Width > icon.Width * 3 && Math.Abs(full.X + full.Width / 2 - icon.X - icon.Width / 2) <= 2 && Math.Abs(full.Y + full.Height / 2 - icon.Y - icon.Height / 2) <= 2, $"{icon} {full}");
+                        using (var picture = ScreenCapture.Capture(full)) Keep(picture, keyboard ? "bar-keyboard" : "bar-hover");
+                    }
+                }
+                finally { (App.Config.SelectionBarPosition, App.Config.SelectionBarCompact) = (BarPosition.Above, false); }
+            });
             await Live("live mouse: with another program, files are dragged from the shelf and onto it", async () =>
             {
                 s_movedMouse = true;

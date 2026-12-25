@@ -18,17 +18,22 @@ public static class TextRendering
         var style = new TextStyle
         {
             FontFamilies = monospace ? s_monospace : s_families, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, Color = color,
-            Shadows = shadow ? [new TextShadow(0, 1, 2, Color.Black.WithAlpha(0.55f))] : null,
+            Shadows = shadow ? [new TextShadow(0, 1, 2.2f, Color.Black.WithAlpha(0.45f))] : null,
         };
         var layout = Engine.CreateLayout(text, new ParagraphStyle { TextStyle = style, WhiteSpace = WhiteSpace.PreWrap, OverflowWrap = breakWords ? OverflowWrap.Anywhere : OverflowWrap.Normal, TextAlign = align }, maxWidth);
         return layout;
     }
 
+    /// <summary>What is free to the left and above the letters of a mark.</summary>
+    public static Size Padding(AnnotationStyle style) => style.TextCapsule ? new(MathF.Max(9, MathF.Round(style.FontSize * 0.52f)), MathF.Max(5, MathF.Round(style.FontSize * 0.28f))) : default;
+
+    public static float LineHeight(float size) => Layout("M", size, Color.White, bold: true).Height;
+
     public static Size MeasureAnnotation(string text, AnnotationStyle style)
     {
         var l = Layout(text, style.FontSize, Color.White, bold: true, maxWidth: 2000);
         if (!style.TextCapsule) return new Size(MathF.Ceiling(MathF.Max(12, l.Width + 4)), MathF.Ceiling(MathF.Max(style.FontSize * 1.25f, l.Height + 2)));
-        float padX = MathF.Max(9, MathF.Round(style.FontSize * 0.52f)), padY = MathF.Max(5, MathF.Round(style.FontSize * 0.28f));
-        return new Size(MathF.Ceiling(MathF.Max(24, l.Width + padX * 2)), MathF.Ceiling(MathF.Max(style.FontSize * 1.5f, l.Height + padY * 2)));
+        var pad = Padding(style);
+        return new Size(MathF.Ceiling(MathF.Max(24, l.Width + pad.Width * 2)), MathF.Ceiling(MathF.Max(style.FontSize * 1.5f, l.Height + pad.Height * 2)));
     }
 }

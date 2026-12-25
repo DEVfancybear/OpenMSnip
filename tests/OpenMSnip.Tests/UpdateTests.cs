@@ -38,6 +38,28 @@ static class UpdateTests
             Task.FromResult(answer(request.RequestUri!) is { } data ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) } : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
+    /// <summary>Sends parts of a file. A number tells after how many bytes the connection breaks, null refuses to send only a part.</summary>
+    sealed class Shaky(byte[] data, params int?[] breaks) : HttpMessageHandler
+    {
+        public readonly List<long?> Asked = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            long? from = request.Headers.Range?.Ranges.First().From;
+            int? length = Asked.Count < breaks.Length ? breaks[Asked.Count] : data.Length;
+            Asked.Add(from);
+            if (length is 0) throw new HttpRequestException("no connection");
+            int start = length is null ? 0 : (int)(from ?? 0);
+            var response = new HttpResponseMessage(start > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = new StreamContent(new Breaking(data.AsSpan(start, Math.Min(length ?? data.Length, data.Length - start)).ToArray(), start + (length ?? data.Length) < data.Length)) };
+            if (start > 0) response.Content.Headers.ContentRange = new(start, data.Length - 1, data.Length);
+            return Task.FromResult(response);
+        }
+
+        sealed class Breaking(byte[] data, bool breaks) : MemoryStream(data)
+        {
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel = default) => breaks && Position == Length ? throw new HttpIOException(HttpRequestError.ResponseEnded) : base.ReadAsync(buffer, cancel);
+        }
+    }
+
     static ReleaseInfo Release(string version, byte[] zip, string? sha = null, long? size = null) =>
         new(Version.Parse(version), "", new UpdateAsset("p.zip", new Uri(UpdateFeed.Repository + "/releases/download/v/p.zip"), sha ?? Convert.ToHexStringLower(SHA256.HashData(zip)), size ?? zip.Length));
 
@@ -68,6 +90,7 @@ static class UpdateTests
 
     public static void Run()
     {
+        UpdateInstaller.Pauses = [TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(5)];
         Test("app: refuses to start on a thread where drag and drop would not work", () =>
         {
             Exception? error = null;
@@ -119,6 +142,22 @@ static class UpdateTests
             var escaping = Package("2.0.0", ("../../../escaped.txt", "x")); Fails<IOException>(() => Prepare(escaping, Release("2.0.0", escaping)), "path outside");
             True(!File.Exists(Path.Combine(root, "escaped.txt"))); byte[] junk = [1, 2, 3]; Fails<InvalidDataException>(() => Prepare(junk, Release("2.0.0", junk)), "not a zip");
             Equal(0, Directory.GetDirectories(UpdateInstaller.Folder).Length);
+        }));
+        Test("update: a broken download goes on where it stopped", () => InFolder(root =>
+        {
+            var zip = Package("2.0.0", ("runtime/a.dll", "a"));
+            string Asked(params int?[] breaks)
+            {
+                var server = new Shaky(zip, breaks);
+                var files = UpdateInstaller.PrepareAsync(new HttpClient(server), Release("2.0.0", zip), null, default).GetAwaiter().GetResult();
+                True(File.Exists(Path.Combine(files, UpdateInstaller.Executable)));
+                return string.Join(" ", server.Asked.Select(a => a?.ToString() ?? "all"));
+            }
+            Equal("all", Asked()); Equal("all 100", Asked(100)); Equal("all 100 150", Asked(100, 50)); Equal("all all", Asked(0));
+            // A server that sends everything again must not spoil the file.
+            Equal("all 100", Asked(100, null));
+            Fails<HttpRequestException>(() => Asked(100, 0, 0), "the third failure is the last one");
+            Fails<HttpRequestException>(() => UpdateInstaller.PrepareAsync(new HttpClient(new Server(_ => null)), Release("2.0.0", zip), null, default).GetAwaiter().GetResult(), "a file that is not there");
         }));
         Test("update: files are replaced, old ones removed, foreign ones kept", () => InFolder(root =>
         {

@@ -18,6 +18,12 @@ public static class LinkScheme
         get { using var key = Registry.CurrentUser.OpenSubKey(Key + @"\shell\open\command"); return key?.GetValue(null) is string s && s.Equals(Command, StringComparison.OrdinalIgnoreCase); }
     }
 
+    /// <summary>The program that opens links, which can be another copy than this one.</summary>
+    internal static string? Owner
+    {
+        get { using var key = Registry.CurrentUser.OpenSubKey(Key + @"\shell\open\command"); return ProgramPlace.FirstQuoted(key?.GetValue(null) as string); }
+    }
+
     /// <summary>The program lies somewhere else now.</summary>
     internal static void Move(string from, string to)
     {

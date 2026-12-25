@@ -47,7 +47,7 @@ public static partial class UiTests
 
             await Offered(program, s_explorer, "picture+file");
             var file = FileOn(raw)!; await CheckSaved(file, picture, ExportFormat.Png); True(raw[raw.Format("Preferred DropEffect")] is [1, 0, 0, 0], "Explorer copies"); True(raw.Has("ExcludeClipboardContentFromMonitorProcessing"), "but only once");
-            await Offered(program, s_terminal, "picture+file+text"); Equal(file.Contains(' ') ? $"\"{file}\"" : file, raw.Text0);
+            await Offered(program, s_terminal, "picture+file+text"); Equal(ShellPath.Quote(file), raw.Text0);
             await Offered(program, s_chat, "picture"); SamePicture(picture, raw[FakeClipboard.Picture]!);
             // The terminal inside an editor counts, its text does not.
             program.Terminal = true; await Offered(program, s_editor, "picture+file+text"); Equal(file, FileOn(raw), "the file is written once");

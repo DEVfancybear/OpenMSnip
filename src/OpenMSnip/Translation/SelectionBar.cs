@@ -15,7 +15,7 @@ namespace OpenMSnip.Translation;
 /// </summary>
 public sealed class SelectionBar : IDisposable
 {
-    const int Longest = 4000, CopyPatience = 350;
+    const int CopyPatience = 350, TerminalPatience = 350;
     /// <summary>How long the bar waits for the pointer, and how long after the pointer left.</summary>
     const int Stay = 4500, StayAfterHover = 1800;
 
@@ -23,8 +23,11 @@ public sealed class SelectionBar : IDisposable
     sealed record Press(int X, int Y, long Time, nint Window, PixelRect Bounds, bool OnText, uint Clipboard);
 
     /// <summary>The bar on the screen.</summary>
-    sealed record Shown(Window Window, BarView View, PixelRect Bounds, ActiveProgram Origin, IDisposable Watch)
+    sealed record Shown(Window Window, BarView View, PixelRect Full, PixelRect Icon, float Scale, ActiveProgram Origin, IDisposable Watch)
     {
+        /// <summary>Only the icon is there until the pointer or the keyboard comes to it.</summary>
+        public volatile bool Compact;
+        public PixelRect Bounds => Compact ? Icon : Full;
         public FloatingMenu? Menu { get; set; }
         /// <summary>The bar has the keyboard, so the keys are for it.</summary>
         public bool Focused { get; set; }
@@ -70,7 +73,7 @@ public sealed class SelectionBar : IDisposable
     bool IsSelecting(Press press, MouseInput up)
     {
         long now = Environment.TickCount64, held = now - press.Time;
-        bool dragged = Math.Abs(up.X - press.X) + Math.Abs(up.Y - press.Y) >= 8 && held is >= 30 and <= 8000;
+        bool dragged = Math.Abs(up.X - press.X) + Math.Abs(up.Y - press.Y) >= 8 && held is >= 30 and <= 20_000;
         bool again = now - _lastUp.Time < 700 && Math.Abs(up.X - _lastUp.X) + Math.Abs(up.Y - _lastUp.Y) < 8;
         _lastUp = (up.X, up.Y, now);
         return (dragged || again) && _programs.BoundsOf(press.Window) == press.Bounds;
@@ -93,7 +96,7 @@ public sealed class SelectionBar : IDisposable
         foreach (int wait in (int[])[40, 80])
         {
             await Task.Delay(wait);
-            reading = await SelectionReader.AskAsync(Longest, copy: false);
+            reading = await SelectionReader.AskAsync(SelectedText.Longest, copy: false);
             if (version != _version || reading is SelectionReading.Secret) return;
             if (reading is not SelectionReading.Selected selection) continue;
             bool fresh = _last is not { } last || last.Window != program.Window || last.Selection.Text != selection.Text || last.Selection.Control != selection.Control;
@@ -102,11 +105,12 @@ public sealed class SelectionBar : IDisposable
             await Offer(program, selection, x, y, version);
             return;
         }
-        if (reading is SelectionReading.Selected || reading is SelectionReading.Empty && !ProgramKinds.IsEditor(program.Name)) return;
+        // Editors report a small helper of the real text, and programs inside a terminal can show a selection of their own.
+        if (reading is SelectionReading.Selected || reading is SelectionReading.Empty && !terminal && !ProgramKinds.IsEditor(program.Name)) return;
 
         await Task.Delay(125);
         if (version != _version || _programs.Active.Window != program.Window) return;
-        var text = terminal ? await CopiedByTerminal(program, press.Clipboard)
+        var text = terminal ? await CopiedByTerminal(program, press.Clipboard, version)
             : App.Config.SelectionBarCopies && press.OnText && _programs.Modifiers == KeyModifiers.None && ProgramKinds.MayCopy(program.Name, program.WindowClass) ? await BorrowedClipboard.CopyAsync(CopyPatience) : null;
         if (text is null || version != _version) return;
         // Editors copy the whole line when nothing is selected.
@@ -125,13 +129,21 @@ public sealed class SelectionBar : IDisposable
         return fresh ? y >= p.Y - 80 && y < p.Y + p.Height + 80 : Inside(p, x, y, 24);
     }
 
-    /// <summary>Some terminals copy what is selected. The text is only read, because the terminal wanted it on the clipboard.</summary>
-    async Task<string?> CopiedByTerminal(ActiveProgram program, uint before)
+    /// <summary>
+    /// Some terminals, and programs inside them, copy what is selected. The text is only read, because they wanted it on the
+    /// clipboard. A helper such as clip.exe has ended by then, so Windows does not know the owner any more.
+    /// </summary>
+    async Task<string?> CopiedByTerminal(ActiveProgram program, uint before, int version)
     {
-        if (_programs.Clipboard is not { } raw || raw.Version == before) return null;
+        if (_programs.Clipboard is not { } raw) return null;
+        for (int waited = 0; raw.Version == before; waited += 25)
+        {
+            if (waited >= TerminalPatience || version != _version) return null;
+            await Task.Delay(25);
+        }
         string? text = null;
-        await Task.Run(() => raw.Use(c => { if (c.Owner == program.Process) text = BorrowedClipboard.TextIn(c); }));
-        return text;
+        await Task.Run(() => raw.Use(c => { if (c.Owner == program.Process || c.Owner == 0) text = BorrowedClipboard.TextIn(c); }));
+        return text is null ? null : SelectedText.WithoutLineEnds(text);
     }
 
     async Task Offer(ActiveProgram program, SelectionReading.Selected selection, int x, int y, int version)
@@ -152,22 +164,25 @@ public sealed class SelectionBar : IDisposable
         IReadOnlyList<BarButton> context = [.. things.SelectMany(actions.For)], own = [.. App.Config.SelectionBarActions.Select(actions.Named).OfType<BarButton>()];
         var d = Displays.At(x, y);
         float width = BarView.Width(context, own), height = BarView.Height;
-        var place = BarPlacement.Place(x, y, selection.Bounds, (int)((width - BarView.Shadow * 2) * d.Scale), (int)((height - BarView.Shadow * 2) * d.Scale), d.WorkArea, d.Scale);
-        int shadow = (int)(BarView.Shadow * d.Scale);
-        var bounds = new PixelRect(place.X - shadow, place.Y - shadow, (int)(width * d.Scale), (int)(height * d.Scale));
+        // A single button is as small as the icon.
+        bool compact = App.Config.SelectionBarCompact && context.Count + own.Count > 1;
+        var place = BarPlacement.Place(x, y, selection.Bounds, (int)((width - BarView.Shadow * 2) * d.Scale), (int)((height - BarView.Shadow * 2) * d.Scale), d.WorkArea, d.Scale, App.Config.SelectionBarPosition);
+        var icon = BarPlacement.Icon(place, (int)(BarView.IconSide * d.Scale));
+        var bounds = WithShadow(compact ? icon : place, d.Scale);
         // The name of a button must not cover the text either.
         var view = new BarView(context, own, new HoverTip(place, below: selection.Bounds is { } text ? place.Y > text.Y : place.Y > y))
         {
+            Compact = compact, Expand = () => { if (_shown is { } shown) Expand(shown); },
             Hovered = on => { if (on) _timer++; else if (_shown?.Focused == false) HideLater(StayAfterHover); }, Close = Hide, More = at => OpenMenu(actions.More(), at), Choices = at => OpenMenu(actions.Copies(), at),
         };
         var window = new Window(new WindowOptions
         {
             Title = "OpenMSnip Selection", Decorations = WindowDecorations.None, TransparentBackground = true, Topmost = true, ShowInTaskbar = false, ShowActivated = false, CanActivate = false,
-            Resizable = false, Size = new Size(width, height), Position = new Point(bounds.X / d.Scale, bounds.Y / d.Scale),
+            Resizable = false, Size = compact ? new Size(BarView.IconSide + BarView.Shadow * 2, BarView.IconSide + BarView.Shadow * 2) : new Size(width, height), Position = new Point(bounds.X / d.Scale, bounds.Y / d.Scale),
         }) { Content = view };
         window.Show();
         window.SetPhysicalBounds(bounds);
-        _shown = new Shown(window, view, place, program, _programs.Watch(key: OnKey, focus: OnFocus));
+        _shown = new Shown(window, view, place, icon, d.Scale, program, _programs.Watch(key: OnKey, focus: OnFocus)) { Compact = compact };
         HideLater(Stay);
 
         void OpenMenu(IReadOnlyList<MenuEntry> entries, float at)
@@ -180,6 +195,21 @@ public sealed class SelectionBar : IDisposable
                 shown.View.Hovered, () => { if (_shown == shown && shown.Focused) Focus(shown); });
             if (shown.Focused) shown.Menu.Focus();
         }
+    }
+
+    static PixelRect WithShadow(PixelRect r, float scale)
+    {
+        int shadow = (int)(BarView.Shadow * scale);
+        return new PixelRect(r.X - shadow, r.Y - shadow, r.Width + shadow * 2, r.Height + shadow * 2);
+    }
+
+    /// <summary>The icon becomes the whole bar.</summary>
+    static void Expand(Shown shown)
+    {
+        if (!shown.Compact) return;
+        shown.Compact = false;
+        Pins.Placing.Place(shown.Window, WithShadow(shown.Full, shown.Scale), shown.Scale);
+        shown.View.Open();
     }
 
     void HideLater(int after)
@@ -225,6 +255,7 @@ public sealed class SelectionBar : IDisposable
         if (_shown != shown) return;
         shown.Focused = true;
         _timer++;
+        Expand(shown);
         shown.Window.ForceForeground();
         shown.View.Focus();
     }

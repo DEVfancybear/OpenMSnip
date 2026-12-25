@@ -48,14 +48,13 @@ public sealed partial class AnnotationRenderer(Bitmap source, float scale) : IDi
             case Annotation.Shape { Box: var box } shape:
                 switch (shape.Kind)
                 {
-                    case ToolKind.Ellipse: dc.StrokePath(VectorPath.FromEllipse(box), color, stroke); break;
+                    case ToolKind.Ellipse: DrawShape(dc, a, VectorPath.FromEllipse(box)); break;
                     case ToolKind.Mosaic or ToolKind.Blur: DrawEffect(dc, box, style.BlockSize, blur: shape.Kind == ToolKind.Blur); break;
                     case ToolKind.Spotlight: dc.StrokeRoundRect(new RoundRect(box, SpotRadius(box)), Color.White.WithAlpha(0.85f), new Stroke(1.5f)); break;
-                    default: dc.StrokeRoundRect(new RoundRect(box, 3), color, stroke); break;
+                    default: DrawShape(dc, a, VectorPath.FromRoundRect(new RoundRect(box, 3))); break;
                 }
                 break;
-            case Annotation.Line { Kind: ToolKind.Arrow } l: DrawArrow(dc, l.Start, l.End, color, style.LineWidth); break;
-            case Annotation.Line l: dc.DrawLine(l.Start, l.End, color, stroke); break;
+            case Annotation.Line l: DrawLine(dc, l); break;
             case Annotation.Freehand { Kind: ToolKind.Highlighter } f: DrawHighlighter(dc, f); break;
             case Annotation.Freehand f: DrawStroke(dc, f.Points.AsSpan(), color, stroke); break;
             case Annotation.Step s: DrawStep(dc, s); break;
@@ -63,11 +62,36 @@ public sealed partial class AnnotationRenderer(Bitmap source, float scale) : IDi
         }
     }
 
-    static void DrawArrow(DrawingContext dc, Point from, Point to, Color color, float width)
+    static readonly Filter s_shadow = new((FilterOperation[])[FilterOperation.DropShadow(0, 1, 1.1f, Color.Black.WithAlpha(0.24f))]);
+
+    /// <summary>Everything until PopLayer gets one soft shadow together, which sets it apart from a busy picture.</summary>
+    static void PushShadow(DrawingContext dc, Annotation a) => dc.PushLayer(new LayerOptions(1, BlendMode.SrcOver, a.Bounds.Inflate(6), s_shadow));
+
+    static Stroke Outline(float width, bool dashed, StrokeCap cap = StrokeCap.Round) => new(width, cap, StrokeJoin.Round, dashes: dashed ? Curve.Dashes(width) : null);
+
+    static void DrawShape(DrawingContext dc, Annotation a, VectorPath path)
     {
-        if (!Geometry.TryArrow(from, to, width, out var shaft, out var left, out var right)) return;
-        dc.DrawLine(from, shaft, color, new Stroke(width));
-        dc.FillPath(new PathBuilder().MoveTo(to).LineTo(left).LineTo(right).Close().ToPath(), color);
+        if (a.Style.Shape == ShapeStyle.Filled) dc.FillPath(path, a.Style.Color.WithAlpha(0.24f));
+        PushShadow(dc, a);
+        dc.StrokePath(path, a.Style.Color, Outline(a.Style.LineWidth, a.Style.Shape == ShapeStyle.Dashed));
+        dc.PopLayer();
+    }
+
+    static void DrawLine(DrawingContext dc, Annotation.Line l)
+    {
+        var path = Curve.Path(l);
+        PushShadow(dc, l);
+        if (l.Kind == ToolKind.Arrow) DrawArrow(dc, path, l.Style);
+        else if (Curve.Length(path) > 0) dc.StrokePath(Curve.ToPath(path), l.Style.Color, Outline(l.Style.LineWidth, l.Style.Dashed));
+        dc.PopLayer();
+    }
+
+    static void DrawArrow(DrawingContext dc, ReadOnlySpan<Point> path, AnnotationStyle style)
+    {
+        if (ArrowShape.Of(path, style.Arrow, style.LineWidth, style.Dashed) is not { } arrow) return;
+        if (arrow.Shaft.Length > 1) dc.StrokePath(Curve.ToPath(arrow.Shaft), style.Color, Outline(style.LineWidth, style.Dashed, arrow.Cap));
+        if (arrow.Filled is { } filled) dc.FillPath(filled, style.Color);
+        if (arrow.Stroked is { } open) dc.StrokePath(open, style.Color, Outline(style.LineWidth, dashed: false));
     }
 
     static void DrawStroke(DrawingContext dc, ReadOnlySpan<Point> pts, Color color, Stroke stroke)
@@ -103,7 +127,7 @@ public sealed partial class AnnotationRenderer(Bitmap source, float scale) : IDi
         if (a.Tail is { } tail && Geometry.Distance(at, tail) is var d && d > r + 5)
         {
             var from = new Point(at.X + (tail.X - at.X) / d * (r - 1), at.Y + (tail.Y - at.Y) / d * (r - 1));
-            DrawArrow(dc, from, tail, color, MathF.Max(2.5f, a.Style.LineWidth));
+            DrawArrow(dc, [from, tail], new AnnotationStyle { Color = color, LineWidth = MathF.Max(2.5f, a.Style.LineWidth) });
         }
         dc.FillCircle(at, r, color);
         dc.StrokePath(VectorPath.FromEllipse(badge.Inflate(-0.5f)), light ? new Color(0.12f, 0.14f, 0.18f, 0.35f) : Color.White.WithAlpha(0.94f), new Stroke(1.8f));
@@ -115,9 +139,25 @@ public sealed partial class AnnotationRenderer(Bitmap source, float scale) : IDi
     static void DrawText(DrawingContext dc, Annotation.Label a)
     {
         var style = a.Style;
+        if (a.Tail is { } tail) DrawLeader(dc, a.HandleBox!.Value, tail, style);
+        if (a.Text.Length == 0)
+        {
+            // The line is being pulled out: this is where the text will be.
+            if (a.Tail is null) return;
+            var place = new RoundRect(a.Box, 7);
+            dc.FillRoundRect(place, style.Color.WithAlpha(style.TextCapsule ? 0.28f : 0.1f));
+            dc.StrokeRoundRect(place, style.Color, new Stroke(1.25f, dashes: s_draft));
+            return;
+        }
         if (!style.TextCapsule)
         {
-            TextRendering.Layout(a.Text, style.FontSize, style.Color, bold: true, maxWidth: 2000, shadow: true).Paint(dc, a.Box.TopLeft);
+            var layout = TextRendering.Layout(a.Text, style.FontSize, style.Color, bold: true, maxWidth: 2000, shadow: true);
+            layout.Paint(dc, a.Box.TopLeft);
+            // An edge between the letters and their shadow keeps them readable on a picture of nearly the same color.
+            var letters = new PathBuilder();
+            layout.AppendOutlines(letters, a.Box.TopLeft);
+            dc.StrokePath(letters.ToPath(), Luma(style.Color) < 72 ? Color.White.WithAlpha(0.78f) : Color.Black.WithAlpha(0.55f), new Stroke(MathF.Max(0.6f, style.FontSize * 0.03f), StrokeCap.Round, StrokeJoin.Round));
+            TextRendering.Layout(a.Text, style.FontSize, style.Color, bold: true, maxWidth: 2000).Paint(dc, a.Box.TopLeft);
             return;
         }
         bool light = Luma(style.Color) > 195;
@@ -129,6 +169,20 @@ public sealed partial class AnnotationRenderer(Bitmap source, float scale) : IDi
         dc.StrokeRoundRect(shape, light ? new Color(0.1f, 0.12f, 0.16f, 0.22f) : Color.White.WithAlpha(0.32f), new Stroke(1.2f));
         var text = TextRendering.Layout(a.Text, style.FontSize, light ? new Color(0.10f, 0.11f, 0.14f) : Color.White, bold: true, maxWidth: 2000);
         text.Paint(dc, new Point(pill.X + (pill.Width - text.Width) / 2, pill.Y + (pill.Height - text.Height) / 2));
+    }
+
+    static readonly float[] s_draft = [4, 3];
+
+    /// <summary>The line from a text to what it is about, with a ring at that end.</summary>
+    public static void DrawLeader(DrawingContext dc, Rect box, Point tail, AnnotationStyle style)
+    {
+        float width = Leader.Width(style), dot = MathF.Max(3.6f, width * 1.45f);
+        dc.PushLayer(new LayerOptions(1, BlendMode.SrcOver, box.Union(new Rect(tail.X - dot, tail.Y - dot, dot * 2, dot * 2)).Inflate(8), s_shadow));
+        if (Leader.Points(box, tail) is { Length: > 1 } line) dc.StrokePath(Curve.ToPath(line), style.Color, Outline(width, dashed: false));
+        dc.FillCircle(tail, dot, style.Color);
+        var ring = new Rect(tail.X - dot, tail.Y - dot, dot * 2, dot * 2).Inflate(-0.25f);
+        dc.StrokePath(VectorPath.FromEllipse(ring), Luma(style.Color) > 200 ? new Color(0.12f, 0.14f, 0.18f, 0.45f) : Color.White.WithAlpha(0.94f), new Stroke(1.5f));
+        dc.PopLayer();
     }
 
     void DrawEffect(DrawingContext dc, Rect box, float blockSize, bool blur)

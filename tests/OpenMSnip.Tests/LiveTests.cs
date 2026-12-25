@@ -466,7 +466,7 @@ public static partial class LiveTests
     }
 
     /// <summary>A real drag. It runs on its own thread because dragging blocks the UI thread. The button is released only over the expected window.</summary>
-    static Task RealDrag((int X, int Y) from, (int X, int Y) to, Func<nint, bool> over) => Task.Run(() =>
+    static Task RealDrag((int X, int Y) from, (int X, int Y) to, Func<nint, bool> over, Action? then = null) => Task.Run(() =>
     {
         nint WindowAt((int X, int Y) p) => Win32.GetAncestor(Win32.WindowFromPoint(new POINT { X = p.X, Y = p.Y }), 2);
         s_placed = null;
@@ -481,6 +481,7 @@ public static partial class LiveTests
             if (!over(WindowAt(to))) { Escape(); throw new AssertException("another window is at the end of the drag: " + Kind(WindowAt(to))); }
         }
         finally { Mouse(4); }
+        then?.Invoke();
         Thread.Sleep(200);
     });
 

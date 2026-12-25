@@ -81,7 +81,13 @@ public static partial class Win32
     [LibraryImport("user32.dll")] public static partial int GetWindowDisplayAffinity(nint hwnd, out uint affinity);
     [LibraryImport("ole32.dll")] public static partial int CoIncrementMTAUsage(out nint cookie);
     [LibraryImport("user32.dll")] public static unsafe partial uint SendInput(uint count, INPUT* inputs, int size);
+    /// <summary>When the input that is being handled was made, which can be long before a busy window gets to it.</summary>
+    [LibraryImport("user32.dll")] public static partial int GetMessageTime();
     [LibraryImport("user32.dll")] public static partial short GetAsyncKeyState(int vk);
+    [LibraryImport("user32.dll")] private static partial int GetCurrentInputMessageSource(out InputSource source);
+    struct InputSource { public uint Device, Origin; }
+    /// <summary>Whether a program made the input that this thread is handling, and not a mouse or a keyboard.</summary>
+    public static bool IsInputInjected() => GetCurrentInputMessageSource(out var source) != 0 && source.Origin == 2;
     [LibraryImport("user32.dll")] public static partial uint GetClipboardSequenceNumber();
     [LibraryImport("user32.dll", SetLastError = true)] public static unsafe partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nuint, nint, nint> proc, nint module, uint thread);
     [LibraryImport("user32.dll")] public static partial int UnhookWindowsHookEx(nint hook);

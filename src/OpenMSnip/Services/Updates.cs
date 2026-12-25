@@ -192,6 +192,12 @@ public static class Autostart
     /// <summary>Version 0.1.0 wrote the entry without the argument that keeps the window closed.</summary>
     public static void Refresh() { if (IsEnabled) Set(true); }
 
+    /// <summary>The program that starts with Windows, which can be another copy than this one.</summary>
+    internal static string? Owner
+    {
+        get { using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key); return ProgramPlace.FirstQuoted(key?.GetValue(Name) as string); }
+    }
+
     /// <summary>The program lies somewhere else now.</summary>
     internal static void Move(string from, string to)
     {

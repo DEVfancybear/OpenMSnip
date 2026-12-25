@@ -38,13 +38,13 @@ OpenMSnip needs 64-bit Windows 10 (version 2004) or later, but not .NET. The pro
 ![A screenshot with arrow, frame, numbered steps, hidden text and the toolbar for drawing](docs/capture.png)
 
 - **Screenshots** of a region, a window (also without what covers it), an element inside a window, the whole screen or the last region again, at once or after a countdown. With a magnifier for color values, and distances between edges.
-- **Drawing on screenshots**: rectangle, ellipse, arrow, line, pen, highlighter, text, numbered steps, mosaic, blur, spotlight and eraser. Marks can be chosen, moved and resized later. Rounded corners, shadow, background and watermark. One button covers e-mail addresses, phone numbers, card numbers and keys; always check the result yourself.
+- **Drawing on screenshots**: rectangle, ellipse, arrows in four styles, straight or curved lines, pen, highlighter, text that can point at something, numbered steps, mosaic, blur, spotlight and eraser. Marks can be chosen, moved, resized and put in front of each other later. Rounded corners, shadow, background and watermark. One button covers e-mail addresses, phone numbers, card numbers and keys; always check the result yourself.
 - **Scrolling screenshots** of long pages. OpenMSnip joins them while you scroll or scrolls by itself, down or sideways, and leaves out headers and footers that stay in place.
 - **Screen recording** of a region or the whole screen as GIF or MP4 (H.264), with system sound, microphone, clicks and keys. Draw while it records. Cut, split, crop, change speed and size afterwards.
 - **Pins**: pictures, text and code stay above all other windows. Zoom, turn, crop, draw, select their text, or drag them out as a file.
 - **Text recognition (OCR)** with the engine built into Windows or a service of your choice: paragraphs, tables, QR codes and bar codes. Language models turn formulas into LaTeX.
 - **Translation** of a region of the screen, in place or beside its text, of selected and of typed text. It can also replace the selected text. Google, Microsoft, DeepL, OpenAI-compatible services, Anthropic, Gemini and others.
-- **Bar above selected text**: copy, translate, search, open links and paths, pin, read aloud.
+- **Bar next to selected text**: copy, translate, search, open links and paths, pin, read aloud. It can begin as a small icon.
 - **Shelf, history and collage**: keep pictures, files and text at the top edge of the screen, find earlier screenshots, and join several pictures into one.
 
 ![The text of a picture is recognized as a table](docs/read-text.png)
@@ -80,7 +80,7 @@ Capturing, recording, drawing, pinning, history, codes and text recognition with
 
 On your computer:
 
-- A shortcut that is pressed twice makes OpenMSnip watch which keys are pressed. It compares them with the shortcut and keeps nothing. The bar above selected text watches the mouse and asks the program in front which text is selected. Both can be turned off.
+- A shortcut that is pressed twice makes OpenMSnip watch which keys are pressed. It compares them with the shortcut and keeps nothing. The bar next to selected text watches the mouse and asks the program in front which text is selected. Both can be turned off.
 - Programs that do not report their selection are asked for a copy, and the clipboard is put back at once. That is never done in terminals, password managers and remote desktops.
 - Recordings that were interrupted stay in your temporary folder for up to seven days, copied ones for three days.
 - "Copy diagnostics" on the About page only fills the clipboard. Names, folders, addresses and keys are taken out; read it before you send it to anybody.
